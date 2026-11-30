@@ -4,9 +4,9 @@
 
 字幕优先的视频笔记、本地学习资料、可追问的 AI 助手。双击启动脚本，在浏览器工作台里阅读、编辑、回到来源；不用注册 LearnNote 账号。
 
-[Windows 安装包](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest/download/LearnNote-Setup-x64.exe) · [完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.21.zip) · [产品与使用流程](https://hurry060215-tech.github.io/learnnote-assistant/) · [安装浏览器扩展](docs/EXTENSION_CONNECTION.md) · [使用帮助](SUPPORT.md)
+[Windows 安装包](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest/download/LearnNote-Setup-x64.exe) · [完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.22.zip) · [产品与使用流程](https://hurry060215-tech.github.io/learnnote-assistant/) · [安装浏览器扩展](docs/EXTENSION_CONNECTION.md) · [使用帮助](SUPPORT.md)
 
-> **当前源码：本机后端 v0.2.21 / 扩展 v0.2.20。** 修复 macOS PDF 解析进程退出时偶发误报无效文件的问题，确保异常清理仍尝试回收子进程，保留现有资料与配置。[版本说明](docs/RELEASE_0221.md)列明更新与验收范围；现有安装需更新对应发布包才能获得修复。商店版本独立审核，AI 笔记仍需核对。
+> **当前源码：本机后端 v0.2.22 / 扩展 v0.2.22。** 修复 Windows 模型连接保存、扩展追问及多任务进度，分享包排除签名网址和本机媒体路径。[版本说明](docs/RELEASE_0222.md)列明更新与验收范围；现有安装需更新对应发布包才能获得修复。商店版本独立审核，AI 笔记仍需核对。
 
 ![LearnNote 阅读工作台](site/assets/learnnote-reader-current.png)
 
@@ -20,7 +20,7 @@ _工作台的界面验收截图，使用演示资料。界面展示不代表真�
 
 已登录的 B 站或课程页面，可以使用浏览器扩展交接当前页面可访问的字幕与资源。在扩展里查看连接和字幕状态，再发送到本机工作台。**只粘贴网址不会自动获取另一个浏览器的登录态。**
 
-[下载离线扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.21/LearnNote-Browser-Extension-v0.2.20.zip) · [离线安装、启动脚本与连接排查](docs/EXTENSION_CONNECTION.md)
+[下载离线扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip) · [离线安装、启动脚本与连接排查](docs/EXTENSION_CONNECTION.md)
 
 ## 从字幕到笔记，每一步清楚可见
 

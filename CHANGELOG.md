@@ -2,6 +2,11 @@
 
 All notable changes to LearnNote are documented here. The project follows semantic versioning while the `0.x` series is under active development.
 
+## 0.2.22 - Reliable installation, extension pairing and private exports
+
+- Restore missing media on re-upload, preserve concurrent answers, and keep local paths and signed URLs out of sanitized bundles.
+- Fix Windows source startup and extension pairing, and reserve browser connections for workspace actions.
+
 ## 0.2.21 - Confirm PDF worker exit and retain cleanup
 
 - Confirm macOS worker exit within a bounded grace period when process counters disappear before exit status becomes visible; live uninspectable workers still fail closed.

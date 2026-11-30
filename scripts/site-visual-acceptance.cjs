@@ -141,7 +141,7 @@ const { execFileSync } = require("node:child_process");
       assert.equal(await page.locator(".hero a.button").getAttribute("href"), `${repo}/releases/latest/download/LearnNote-Setup-x64.exe`);
       assert.equal(await page.locator("#download .all-releases").getAttribute("href"), `${repo}/releases`);
       assert.equal(await page.locator('#extension a[href*="EXTENSION_CONNECTION"]').getAttribute("href"), `${repo}/blob/main/docs/EXTENSION_CONNECTION.md`);
-      assert.equal(await page.locator('#extension a[href$=".zip"]').getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.21/LearnNote-Browser-Extension-v0.2.20.zip");
+      assert.equal(await page.locator('#extension a[href$=".zip"]').getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip");
 
       // Actual keyboard focus, tab wraparound, repeated selection and source return.
       await page.keyboard.press("Tab");
