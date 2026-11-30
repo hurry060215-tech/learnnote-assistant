@@ -79,7 +79,7 @@ def import_check(module: str, *, optional: bool = False, package_label: str | No
             label,
             "WARN" if optional else "FAIL",
             "not importable in the selected Python environment",
-            f"run .\\start-learnnote.ps1{' -InstallAsr' if optional else ''}" if optional else "run .\\start-learnnote.ps1 to create the D-drive venv and install backend requirements",
+            f"run .\\start-learnnote.ps1{' -InstallAsr' if optional else ''}",
         )
     try:
         payload = json.loads(out or "{}")
@@ -100,7 +100,6 @@ def runtime_check() -> Check:
         "  'ffmpeg': ffmpeg_bin() or '',\n"
         "  'ffprobe': ffprobe_bin() or '',\n"
         "  'paths': {key: str(value.resolve()) for key, value in paths.items()},\n"
-        "  'drives': {key: value.resolve().drive for key, value in paths.items()},\n"
         "}, ensure_ascii=False))\n"
     )
     rc, out, err = run_python_snippet(code)
@@ -109,13 +108,8 @@ def runtime_check() -> Check:
     payload = json.loads(out)
     ffmpeg = payload.get("ffmpeg") or ""
     paths = payload.get("paths", {})
-    drives = set(payload.get("drives", {}).values())
-    root_drive = ROOT.resolve().drive
-    bad_drive = any(drive and drive != root_drive for drive in drives)
     if not ffmpeg:
         return Check("backend runtime", "FAIL", f"data={paths.get('data', DATA_DIR)}; ffmpeg not found", "run .\\start-learnnote.ps1 or install ffmpeg / imageio-ffmpeg")
-    if bad_drive:
-        return Check("backend runtime", "FAIL", f"runtime paths are not all on {root_drive}: {paths}", "keep LEARNNOTE_VENV_DIR and project data on the D-drive project path")
     return Check("backend runtime", "PASS", f"ffmpeg={ffmpeg}; data={paths.get('data', DATA_DIR)}")
 
 

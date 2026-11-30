@@ -302,8 +302,15 @@ def _existing_local_task_for_fingerprint(fingerprint: str, options: TaskOptions 
         if options is not None and record.options.model_dump(exclude={"llm_api_key"}) != options.model_dump(exclude={"llm_api_key"}):
             continue
         known = str(record.source_identity.media_sha256 or record.media_integrity.sha256 or "").strip().lower()
-        if known == value:
-            return record
+        if known == value and not record.learning_range and record.status != "cancelling":
+            # The stored digest can outlive the media (for example after moving
+            # a library). Keep the newly uploaded copy if the old one is gone.
+            reusable = task_media_path(record)
+            try:
+                if reusable is not None and reusable.stat().st_size > 0:
+                    return record
+            except OSError:
+                continue
     return None
 
 
@@ -2049,11 +2056,16 @@ def read_task_qa_history(task_id: str) -> list[dict]:
 
 
 def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, result: dict) -> tuple[dict, list[dict]]:
-    return qa_history.append_task_qa_history(
-        task, request, result, read_history=read_task_qa_history, write_json=write_json,
-        filename=QA_HISTORY_FILE, sanitize_citations=_sanitize_citations,
-        new_id=lambda: uuid4().hex[:10], now=now_iso,
-    )
+    with task_state_transaction():
+        try:
+            get_task(task.id)  # Do not recreate a task deleted while the model was answering.
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Task not found") from exc
+        return qa_history.append_task_qa_history(
+            task, request, result, read_history=read_task_qa_history, write_json=write_json,
+            filename=QA_HISTORY_FILE, sanitize_citations=_sanitize_citations,
+            new_id=lambda: uuid4().hex[:10], now=now_iso,
+        )
 
 
 def render_qa_history_markdown(task: TaskRecord, history: list[dict] | None = None) -> str:

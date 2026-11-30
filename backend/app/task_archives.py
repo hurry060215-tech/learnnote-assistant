@@ -14,6 +14,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from .models import TaskRecord
+from .export_privacy import CLAIMS, QA, TRANSCRIPT, VISUAL, project_fields, redact_export_secrets
 
 
 @dataclass(frozen=True)
@@ -97,27 +98,27 @@ def build_sanitized_archive(data: StudyArchive) -> bytes:
             "diagnostics": False,
             "source_paths": False,
         },
-        "task": {"id": data.task.id, "title": data.task.title, "source_type": data.task.source_type, "status": data.task.status},
+        "task": {"id": data.task.id, "title": redact_export_secrets(data.task.title), "source_type": data.task.source_type, "status": data.task.status},
         "artifacts": {"note": bool(data.note.strip()), "transcript": bool(data.transcript.get("segments")), "visual_index": bool(data.visual_index.get("windows")), "qa": bool(data.qa_history), "claim_evidence": bool(data.claim_map)},
     }
     buffer = BytesIO()
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(safe_manifest, ensure_ascii=False, indent=2))
         if data.note.strip():
-            archive.writestr("note.md", data.note)
-        archive.writestr("transcript.json", json.dumps(data.transcript, ensure_ascii=False, indent=2))
-        archive.writestr("visual_index.json", json.dumps(data.visual_index, ensure_ascii=False, indent=2))
+            archive.writestr("note.md", redact_export_secrets(data.note))
+        archive.writestr("transcript.json", json.dumps(project_fields(data.transcript, TRANSCRIPT), ensure_ascii=False, indent=2))
+        archive.writestr("visual_index.json", json.dumps(project_fields(data.visual_index, VISUAL), ensure_ascii=False, indent=2))
         if data.qa_history:
-            archive.writestr("qa_history.json", json.dumps({"schema_version": 1, "items": data.qa_history}, ensure_ascii=False, indent=2))
+            archive.writestr("qa_history.json", json.dumps({"schema_version": 1, "items": project_fields(data.qa_history, QA)}, ensure_ascii=False, indent=2))
         if isinstance(data.claim_map, dict) and data.claim_map:
-            archive.writestr("claim_evidence_map.json", json.dumps({
+            archive.writestr("claim_evidence_map.json", json.dumps(project_fields({
                 "schema_version": data.claim_map.get("schema_version", 1),
                 "task_id": data.task.id,
                 "title": data.task.title,
                 "claims": data.claim_map.get("claims", []),
                 "counts": data.claim_map.get("counts", {}),
                 "quality": data.claim_map.get("quality", {}),
-            }, ensure_ascii=False, indent=2))
+            }, CLAIMS), ensure_ascii=False, indent=2))
     return buffer.getvalue()
 
 

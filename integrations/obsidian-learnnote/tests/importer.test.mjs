@@ -8,6 +8,7 @@ import test, { after } from "node:test";
 import esbuild from "esbuild";
 import { strToU8, zipSync } from "fflate";
 
+globalThis.learnNoteYamlFixture = await import("yaml");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = await mkdtemp(path.join(tmpdir(), "learnnote-importer-"));
 after(() => rm(output, { recursive: true, force: true }));
@@ -23,7 +24,9 @@ await esbuild.build({
   outfile: modulePath, bundle: true, platform: "node", format: "esm",
   plugins: [{ name: "memory-vault", setup(build) {
     build.onResolve({ filter: /^obsidian$/ }, () => ({ path: "obsidian", namespace: "fixture" }));
-    build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ loader: "js", contents: `
+    build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({ loader: "js", resolveDir: root, contents: `
+      export const parseYaml = value => globalThis.learnNoteYamlFixture.parse(value);
+      export const stringifyYaml = value => globalThis.learnNoteYamlFixture.stringify(value);
       export class TFile { constructor(path, content = "") { this.path = path; this.content = content; } }
       export class TFolder { constructor(path) { this.path = path; } }
       export const normalizePath = value => String(value).replace(/\\\\/g, "/").replace(/\\/{2,}/g, "/");
@@ -53,7 +56,7 @@ function fixture(initial = payload()) {
     vault: {
       getAbstractFileByPath: p => files.get(p),
       createFolder: async p => { const folder = new TFolder(p); files.set(p, folder); return folder; },
-      create, modify, read: async file => file.content,
+      create, modify, process: (file, update) => modify(file, update(file.content)), read: async file => file.content,
       createBinary: create, modifyBinary: modify
     },
     workspace: { getLeaf: () => ({ openFile: async () => {} }) }
@@ -257,4 +260,17 @@ test("partial snapshot creation resumes without rewriting the existing half", as
   assert.equal(f.snapshots().length, 1);
   assert.equal(f.snapshots()[0][1].content, preserved);
   assert.ok(f.latest(retried).content.includes(annotation.id));
+});
+
+test("resync retains user YAML properties and tags", async () => {
+  const f = fixture();
+  const first = await f.importer.importTask(task);
+  const note = f.app.vault.getAbstractFileByPath(first.notePath);
+  note.content = note.content.replace("tags:", "aliases: [exam]\ncourse: Biology\ntags:\n  - custom");
+  await f.importer.importTask(task);
+  const { parse } = await import("yaml");
+  const props = parse(note.content.split("---")[1]);
+  assert.deepEqual(props.aliases, ["exam"]);
+  assert.equal(props.course, "Biology");
+  assert.deepEqual(props.tags.sort(), ["custom", "learnnote", "video-note"]);
 });

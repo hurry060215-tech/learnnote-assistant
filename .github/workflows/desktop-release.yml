@@ -43,7 +43,23 @@ env:
   RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
+  signed-macos:
+    if: ${{ !inputs.acceptance_only && !inputs.candidate_artifact_id && (inputs.release_tag || github.ref_type == 'tag') }}
+    uses: ./.github/workflows/macos-release.yml
+    permissions:
+      contents: read
+    with:
+      release_ref: ${{ inputs.release_commit || inputs.release_tag || github.sha }}
+    secrets:
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+      APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
   build-windows:
+    needs: signed-macos
+    if: ${{ !cancelled() && (needs.signed-macos.result == 'success' || needs.signed-macos.result == 'skipped') }}
     runs-on: windows-latest
     env:
       PYINSTALLER_CONFIG_DIR: D:\LearnNoteBuildCache\pyinstaller
@@ -319,9 +335,18 @@ jobs:
             build/release/installed-upgrade/*.log
             build/release/installed-upgrade/*.png
           if-no-files-found: warn
+      - name: Retrieve signed macOS archive
+        if: needs.signed-macos.outputs.signed_artifact_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.signed-macos.outputs.signed_artifact_id }}
+          merge-multiple: true
+          path: build/release/macos
       - name: Package browser extension
         if: env.CANDIDATE_ARTIFACT_ID == ''
         shell: pwsh
+        env:
+          MACOS_ARTIFACT_ID: ${{ needs.signed-macos.outputs.signed_artifact_id }}
         run: |
           $manifest = Get-Content extension/manifest.json -Raw -Encoding UTF8 | ConvertFrom-Json
           $clientVersion = (Get-Content web/release-notes.json -Raw -Encoding UTF8 | ConvertFrom-Json).current
@@ -333,6 +358,12 @@ jobs:
           python scripts/build-provenance.py
           if ($LASTEXITCODE -ne 0) { throw "Build inventory failed" }
           $assets = @("LearnNote-Windows-x64.zip", "LearnNote-Setup-x64.exe", $extensionAsset, "LearnNote-SBOM.json", "LearnNote-Build-Source.json", "LearnNote-Resolved-Requirements.txt")
+          if ($env:MACOS_ARTIFACT_ID) {
+            $macSource = Get-Content -Raw build/release/macos/build/macos/freshness.json | ConvertFrom-Json
+            if ($macSource.status -ne 'pass' -or $macSource.commit -ne $env:BUILD_COMMIT) { throw "macOS archive source mismatch" }
+            Copy-Item -LiteralPath build/release/macos/LearnNote-macOS.zip -Destination LearnNote-macOS.zip
+            $assets += 'LearnNote-macOS.zip'
+          }
           $lines = foreach ($asset in $assets) {
             $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $asset"
@@ -349,6 +380,7 @@ jobs:
           name: LearnNote-release-assets
           path: |
             LearnNote-Windows-x64.zip
+            LearnNote-macOS.zip
             LearnNote-Setup-x64.exe
             LearnNote-Browser-Extension-v*.zip
             SHA256SUMS.txt

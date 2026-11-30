@@ -53,13 +53,28 @@ class MacosFinalArchiveTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(script.count('dist/LearnNote.app LearnNote-macOS.zip'), 1)
         self.assertNotIn('continue-on-error', sign)
-        publish = self.step('Publish signed macOS asset')
-        self.assertNotIn('always()', publish['if'])
-        self.assertNotIn('submission', publish['run'])
-        self.assertIn('LearnNote-macOS.zip', publish['run'])
-        self.assertLess(self.steps.index(sign), self.steps.index(publish))
         upload = next(step for step in self.steps if str(step.get('uses','')).startswith('actions/upload-artifact@'))
+        self.assertLess(self.steps.index(sign), self.steps.index(upload))
         self.assertNotIn('RUNNER_TEMP', upload['with']['path'])
+        self.assertNotIn('gh release upload', self.text)
+
+    def test_signed_archive_enters_verified_inventory_before_immutable_publication(self):
+        desktop = yaml.safe_load((ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8'))
+        mac = desktop['jobs']['signed-macos']
+        self.assertEqual(mac['uses'], './.github/workflows/macos-release.yml')
+        windows = desktop['jobs']['build-windows']
+        self.assertEqual(windows['needs'], 'signed-macos')
+        steps = {step['name']: step for step in windows['steps'] if 'name' in step}
+        self.assertIn('signed_artifact_id', steps['Retrieve signed macOS archive']['with']['artifact-ids'])
+        package = steps['Package browser extension']['run']
+        operations = ['macSource.commit -ne $env:BUILD_COMMIT', 'Copy-Item -LiteralPath build/release/macos/LearnNote-macOS.zip',
+                      "$assets += 'LearnNote-macOS.zip'", 'Get-FileHash -LiteralPath $asset', 'Set-Content -LiteralPath SHA256SUMS.txt']
+        self.assertEqual([package.index(op) for op in operations], sorted(package.index(op) for op in operations))
+        self.assertNotIn('LearnNote-macOS-unsigned.zip', package)
+        ordered = list(steps)
+        for before, after in zip(('Retrieve signed macOS archive', 'Package browser extension', 'Attest release build provenance'),
+                                 ('Package browser extension', 'Attest release build provenance', 'Publish GitHub Release')):
+            self.assertLess(ordered.index(before), ordered.index(after))
 
     def test_unsigned_path_and_credential_guard_are_preserved(self):
         unsigned = self.step('Package unsigned macOS preview')

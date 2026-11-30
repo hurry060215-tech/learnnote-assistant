@@ -74,6 +74,18 @@ responseCode = 422;
 const failed = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", {}, "fallback");
 assert.equal(failed.error, "fixture rejection");
 assert.equal(failed.status, 422);
+responseCode = 401;
+const deniedStart = requests.length;
+const denied = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", {}, "fallback");
+assert.equal(denied.status, 401);
+assert.deepEqual(requests.slice(deniedStart).map(request => new URL(request.url).pathname),
+  ["/api/tasks", "/api/pairing/issue", "/api/tasks"], "a rejected credential can renew once per request");
+let checked = 0;
+const revokeStart = requests.length;
+const revoked = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", {}, "fallback", 1,
+  () => ++checked === 2 ? { ok: false, code: "site_permission_required" } : null);
+assert.equal(revoked.code, "site_permission_required");
+assert.equal(requests.slice(revokeStart).filter(request => request.url.endsWith("/api/tasks")).length, 1);
 hasFetch = false;
 const prior = requests.length;
 assert.equal(await transport.sendBackendHeartbeat("http://127.0.0.1:8765"), false);

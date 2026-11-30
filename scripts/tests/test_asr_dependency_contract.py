@@ -11,7 +11,7 @@ class AsrDependencyContractTests(unittest.TestCase):
         self.assertIn("-r requirements.asr.txt", (ROOT / "backend/requirements.deploy.txt").read_text(encoding="utf-8"))
         startup = (ROOT / "start-backend.ps1").read_text(encoding="utf-8")
         self.assertIn("-r requirements.asr.txt", startup)
-        self.assertIn("av.__version__", startup)
+        self.assertIn('Test-InstalledRequirements "requirements.asr.txt"', startup)
         self.assertIn("backend/requirements.asr.txt /app/backend/", (ROOT / "Dockerfile").read_text(encoding="utf-8"))
         for filename in ("LearnNote.spec", "LearnNote.macos.spec"):
             self.assertIn("backend/requirements.asr.txt", (ROOT / filename).read_text(encoding="utf-8"))

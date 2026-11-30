@@ -184,6 +184,7 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
   if (beforeLoad) await beforeLoad(context, { elements, catalog });
   vm.runInContext(await readFile(new URL("../i18n.js", import.meta.url), "utf8"), context);
   vm.runInContext(await readFile(new URL("../sidepanel-progress.js", import.meta.url), "utf8"), context);
+  vm.runInContext(await readFile(new URL("../backend-transport.js", import.meta.url), "utf8"), context);
   const code = await readFile(new URL("../sidepanel.js", import.meta.url), "utf8");
   vm.runInContext(code, context);
   await new Promise(resolve => setTimeout(resolve, 20));

@@ -52,3 +52,20 @@ finishTranscript({ ok: true, json: async () => ({ segments: [{ start: 0, end: 1,
 await new Promise(resolve => setTimeout(resolve, 20));
 assert.doesNotMatch(late.elements.get('#quickTranscriptPanel').innerHTML, /Wrong source/);
 console.log('Initial failed/cancelled tasks recover existing escaped subtitles once; source switches abort and discard late recovery');
+
+let noteAvailable = false;
+const partial = await createSidepanelHarness({ contexts: [captions], fetchOverride: async url => {
+  if (url.endsWith('/note') && !noteAvailable) return { ok: false, status: 409 };
+  return null;
+} });
+await partial.api.sendToClient();
+await new Promise(resolve => setTimeout(resolve, 20));
+assert.match(partial.elements.get('#quickResultStatus').textContent, /读取失败/);
+assert.notEqual(partial.elements.get('#handoffPercent').textContent, '100%');
+assert.match(partial.elements.get('#quickTranscriptPanel').innerHTML, /字幕/);
+assert.equal(partial.elements.get('#quickSummaryPanel').innerHTML, '');
+noteAvailable = true;
+await partial.elements.get('#progressiveRetry').dispatch('click');
+await new Promise(resolve => setTimeout(resolve, 20));
+assert.equal(partial.elements.get('#handoffPercent').textContent, '100%');
+assert.match(partial.elements.get('#quickSummaryPanel').innerHTML, /快速速记/);

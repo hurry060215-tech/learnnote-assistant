@@ -69,16 +69,20 @@ def main() -> None:
         page_cdp.call("Runtime.enable")
         page_cdp.call("DOM.enable")
 
-        ready = SMOKE.eval_page(page_cdp, """(() => ({
-          title: document.title,
-          create: Boolean(document.querySelector('#welcomeNew')),
-          form: Boolean(document.querySelector('#createForm'))
-        }))()""")
-        if not ready.get("create") or not ready.get("form"):
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            ready = SMOKE.eval_page(page_cdp, """(() => ({
+              title: document.title,
+              create: Boolean(document.querySelector('#homeLocal')?.onclick),
+              form: Boolean(document.querySelector('#createForm'))
+            }))()""")
+            if ready.get("create") and ready.get("form"):
+                break
+            time.sleep(0.1)
+        else:
             raise RuntimeError(f"LearnNote first-run workspace did not render: {ready}")
         SMOKE.eval_page(page_cdp, """(() => {
-          document.querySelector('#welcomeNew').click();
-          document.querySelector('[data-input="file"]').click();
+          document.querySelector('#homeLocal').click();
           return { opened: document.querySelector('#createDialog').open };
         })()""")
         document = page_cdp.call("DOM.getDocument", {"depth": 1, "pierce": True})["root"]
@@ -88,7 +92,6 @@ def main() -> None:
         page_cdp.call("DOM.setFileInputFiles", {"nodeId": file_node, "files": [str(sample_path)]})
         state = SMOKE.eval_page(page_cdp, """(() => {
           const file = document.querySelector('#file');
-          file.dispatchEvent(new Event('change', { bubbles: true }));
           return {
             fileName: file.files?.[0]?.name || '',
             encodingVisible: !document.querySelector('#materialEncodingChoice').hidden
@@ -100,9 +103,22 @@ def main() -> None:
           const select = document.querySelector('#materialEncoding');
           select.value = 'gb18030';
           select.dispatchEvent(new Event('change', { bubbles: true }));
-          document.querySelector('#createSubmit').click();
-          return { submitted: true };
+          return { encoding: select.value };
         })()""")
+
+        # Changing encoding starts a new preview. Only a ready preview can be submitted.
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            preview = SMOKE.eval_page(page_cdp, """(() => ({
+              ready: !document.querySelector('#createSubmit').disabled,
+              detail: document.querySelector('#materialBatchItems').innerText
+            }))()""")
+            if preview.get("ready"):
+                break
+            time.sleep(0.1)
+        else:
+            raise RuntimeError(f"GB18030 preview did not become ready: {preview}")
+        SMOKE.eval_page(page_cdp, "(() => { document.querySelector('#createSubmit').click(); return true; })()")
 
         deadline = time.time() + 40
         latest: dict = {}

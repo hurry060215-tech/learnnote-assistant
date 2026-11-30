@@ -8,14 +8,12 @@ param(
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$python = Join-Path $projectRoot ".venv\Scripts\python.exe"
+$venvDir = if ($env:LEARNNOTE_VENV_DIR) { $env:LEARNNOTE_VENV_DIR } else { Join-Path $projectRoot ".venv" }
+$python = Join-Path $venvDir "Scripts\python.exe"
 $requirements = Join-Path $projectRoot "backend\requirements.desktop.txt"
 $launcher = Join-Path $projectRoot "desktop\main.py"
 $backendBootstrap = Join-Path $projectRoot "start-backend.ps1"
 
-if (-not $projectRoot.StartsWith("D:\", [System.StringComparison]::OrdinalIgnoreCase)) {
-  throw "LearnNote Desktop must run from D: on this machine. Current path: $projectRoot"
-}
 if (-not $SkipInstall) {
   $bootstrapArgs = @{ BootstrapOnly = $true; Port = $Port }
   if ($InstallAsr) {
@@ -25,7 +23,7 @@ if (-not $SkipInstall) {
   $env:PIP_CACHE_DIR = Join-Path $projectRoot "data\pip-cache"
   & $python -c "import webview" 2>$null
   if ($LASTEXITCODE -ne 0) {
-    Write-Host "Installing LearnNote Desktop runtime into the D-drive virtual environment..." -ForegroundColor Cyan
+    Write-Host "Installing LearnNote Desktop runtime into $venvDir..." -ForegroundColor Cyan
     & $python -m pip install -r $requirements
     if ($LASTEXITCODE -ne 0) {
       throw "Desktop runtime installation failed."
@@ -34,7 +32,7 @@ if (-not $SkipInstall) {
 }
 
 if (-not (Test-Path -LiteralPath $python)) {
-  throw "D-drive virtual environment is missing: $python. Run without -SkipInstall to create it."
+  throw "Virtual environment is missing: $python. Run without -SkipInstall to create it."
 }
 
 $arguments = @($launcher, "--port", $Port)
