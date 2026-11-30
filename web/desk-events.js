@@ -19,10 +19,10 @@ export function createTaskEventHub({ connect, onUpdate, onInvalidate = () => {} 
     for (const source of streams.values()) source.close();
     streams.clear();
   }
-  function sync(items, hidden = false) {
+  function sync(items, hidden = false, selectedId = null) {
     if (hidden) { disconnect(); return; }
     // Reserve HTTP/1.1 connections for user actions. Catalog polling covers the remaining tasks.
-    const live = items.filter(item => item.kind === 'task' && !item.awaiting_confirmation && ['queued','running','cancelling'].includes(item.status));
+    const live = items.filter(item => item.kind === 'task' && (!item.awaiting_confirmation || item.id === selectedId) && ['queued','running','cancelling'].includes(item.status));
     const active = new Set(live.slice(0, 2).map(item => item.id));
     for (const [id, source] of streams) {
       if (!active.has(id)) { source.close(); streams.delete(id); }
