@@ -764,8 +764,8 @@ async function main(args) {
   assert.equal(process.platform, 'win32', 'Installed WebView2 acceptance requires Windows');
   const { chromium } = require('playwright');
   // CDP close is transport-only in this pinned implementation:
-  // https://github.com/microsoft/playwright/blob/v1.64.0/packages/playwright-core/src/server/chromium/chromium.ts
-  assert.equal(require('playwright/package.json').version, '1.64.0');
+  // https://github.com/microsoft/playwright/blob/v1.64.1/packages/playwright-core/src/server/chromium/chromium.ts
+  assert.equal(require('playwright/package.json').version, '1.64.1');
   fs.mkdirSync(config.output, { recursive: true });
   const report = { passed: false, synthetic_only: true, installed_ui: true, installed_api: true,
     api_mocked: false, browser_launched: false, native_app_closed: false, expected_version: expectedVersion,
