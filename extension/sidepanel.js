@@ -243,10 +243,13 @@ function showQuickResult(status = t("ui_processing_subtitles")) {
   if (els.quickResultStatus) els.quickResultStatus.textContent = status;
   const extractedOnly = currentTaskContentMode === "subtitles";
   document.querySelectorAll?.('[data-quick-tab="summary"], [data-quick-tab="ask"], #copyQuickSummary, #saveQuickSummary').forEach(item => { item.hidden = extractedOnly; });
+  document.querySelectorAll?.("#copyQuickSummary, #saveQuickSummary").forEach(button => { button.disabled = !quickNoteText; });
 }
 
 function renderQuickTranscript(cues = quickTranscript) {
   if (!els.quickTranscriptPanel) return;
+  const save = document.querySelector("#saveQuickSubtitles");
+  if (save) save.disabled = !cues.length;
   els.quickTranscriptPanel.innerHTML = cues.length
     ? cues.map(cue => `<button type="button" class="quick-transcript-cue" data-seek-time="${Number(cue.start).toFixed(3)}"><time>${formatCueTime(cue.start)}</time><span>${escapeQuickHtml(cue.text)}</span></button>`).join("")
     : `<p>${escapeQuickHtml(t("ui_subtitles_have_not_been_loaded_yet"))}</p>`;
@@ -270,20 +273,28 @@ function setQuickTab(tabName = "summary") {
 }
 
 async function loadQuickArtifacts(task, reader) {
-  const [noteResponse, transcriptResponse] = await Promise.all([
-    fetch(`${reader.base}/note`, { signal: reader.signal, redirect: "error" }),
-    fetch(`${reader.base}/transcript`, { signal: reader.signal, redirect: "error" })
-  ]);
-  const note = noteResponse.ok ? await noteResponse.text() : "";
-  const transcript = transcriptResponse.ok ? await transcriptResponse.json() : {};
-  if (!reader.isCurrent()) return;
-  quickNoteText=note;
-  quickTranscript = Array.isArray(transcript?.segments) ? transcript.segments : [];
-  if (els.quickSummaryPanel) els.quickSummaryPanel.innerHTML = renderQuickMarkdown(note);
-  bindQuickSeek(els.quickSummaryPanel);
-  renderQuickTranscript(quickTranscript);
-  renderSourcePreview();
   const extractedOnly = (task.options?.content_mode || currentTaskContentMode) === "subtitles";
+  const read = path => fetch(reader.base + path, { signal: reader.signal, redirect: "error", cache: "no-store" });
+  const [note, transcript] = await Promise.allSettled([
+    extractedOnly ? null : read("/note").then(r => r.ok && r.text()),
+    read("/transcript").then(r => r.ok && r.json())
+  ]);
+  if (!reader.isCurrent()) return;
+  const noteReady = typeof note.value === "string" && note.value.trim();
+  const cues = transcript.value?.segments;
+  if (noteReady) {
+    quickNoteText = note.value;
+    if (els.quickSummaryPanel) els.quickSummaryPanel.innerHTML = renderQuickMarkdown(quickNoteText);
+    bindQuickSeek(els.quickSummaryPanel);
+  }
+  if (Array.isArray(cues) && cues.length) { quickTranscript = cues; renderQuickTranscript(); }
+  renderSourcePreview();
+  if ((!extractedOnly && !noteReady) || !Array.isArray(cues) || !cues.length) {
+    const message = t("quick_artifacts_unavailable");
+    showQuickResult(message);
+    setProgress(72, message, "error");
+    throw new Error(message); // Keep the progressive reader's bounded retry active.
+  }
   showQuickResult(extractedOnly ? t("ui_transcript_saved_no_model_used") : (task.summary_warning ? t("note_warning", { warning: productMessage(task.summary_warning) }) : t("ui_text_note_complete_no_video_downloaded")));
   if (extractedOnly) setQuickTab("transcript");
 }
@@ -301,7 +312,7 @@ const progressiveReader = globalThis.LearnNoteProgressive.create({
     if (reader.isCurrent() && Array.isArray(transcript.segments)) { quickTranscript = transcript.segments; renderQuickTranscript(); renderSourcePreview(); }
   },
   onTask: async (task, reader) => {
-    if (currentTaskMode !== "subtitle_only" || !task.note_path) return;
+    if (currentTaskMode !== "subtitle_only") return;
     await loadQuickArtifacts(task, reader);
     if (reader.isCurrent()) setProgress(100, currentTaskContentMode === "subtitles" ? t("ui_transcript_extracted_save_the_srt_file_or_choose_to_generate_a") : t("ui_your_text_note_is_ready_to_read_revisit_or_export"), "success");
   }
@@ -1240,30 +1251,15 @@ async function openClient(view = "workspace", taskId = "", tab = "note") {
   }
 }
 
-async function focusClientWindow(view, taskId, tab) {
-  // Share the background worker's short-lived pairing cache. Re-pair once
-  // after a server restart instead of dropping the native focus on a 401.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const headers = { "Content-Type": "application/json" };
-    if (HAS_EXTENSION_API) {
-      const stored = await chrome.storage.local.get({ pairingTokens: {} });
-      let pair = stored.pairingTokens?.[backendUrl];
-      if (attempt || !pair || Number(pair.expiresAt || 0) <= Date.now() + 15000) {
-        const reply = await fetchWithTimeout(`${backendUrl}/api/pairing/issue`, { redirect: "error" }, HEALTH_TIMEOUT_MS);
-        const payload = reply.ok ? await reply.json() : null;
-        if (payload?.token) {
-          pair = { token: String(payload.token), expiresAt: Number(payload.expires_at || 0) * 1000 };
-          await chrome.storage.local.set({ pairingTokens: { ...stored.pairingTokens, [backendUrl]: pair } });
-        }
-      }
-      if (pair?.token) headers["X-LearnNote-Pairing"] = pair.token;
-    }
-    const response = await fetchWithTimeout(`${backendUrl}/api/desktop/focus`, {
-      method: "POST", redirect: "error", headers, body: JSON.stringify({ view, task_id: taskId, tab })
-    }, HEALTH_TIMEOUT_MS);
-    if (response.status === 401 && attempt === 0 && HAS_EXTENSION_API) continue;
-    return response.ok ? await response.json() : null;
-  }
+function panelPost(url, body, timeout, beforeSend) {
+  const transport = globalThis.LearnNoteBackendTransport.createBackendTransport({
+    getStorage: () => globalThis.chrome?.storage, now: Date.now, setTimeout,
+    fetch: (target, init) => fetchWithTimeout(target, init, timeout),
+  });
+  return transport.postJsonWithRetry(url, body, "", 1, beforeSend);
+}
+function focusClientWindow(view, taskId, tab) {
+  return panelPost(`${backendUrl}/api/desktop/focus`, { view, task_id: taskId, tab }, HEALTH_TIMEOUT_MS);
 }
 
 async function openClientNow(view, taskId, tab) {
@@ -1379,9 +1375,9 @@ function bindEvents() {
     const question = String(els.quickAskQuestion?.value || "").trim();
     if (!question || !currentTaskId || !els.quickAskConversation || quickQuestionPending) return;
     quickQuestionPending = true;
-    const taskId = currentTaskId;
+    const taskId = currentTaskId, taskBackend = backendUrl;
     const sourceKey = sourceContinuityKey(displayedIdentity);
-    const isCurrent = () => taskId === currentTaskId && sourceKey === sourceContinuityKey(displayedIdentity);
+    const isCurrent = () => taskBackend === backendUrl && taskId === currentTaskId && sourceKey === sourceContinuityKey(displayedIdentity);
     const submit = els.quickAskForm.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
     els.quickAskForm.setAttribute("aria-busy", "true");
@@ -1391,14 +1387,10 @@ function bindEvents() {
       els.quickAskConversation.appendChild(entry);
     }
     try {
-      const response = await fetchWithTimeout(`${backendUrl}/api/tasks/${encodeURIComponent(taskId)}/qa`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question })
-      });
-      if (!response.ok) throw new Error(t("question_http_failed", { status: response.status }));
-      const result = await response.json();
+      const result = await panelPost(`${backendUrl}/api/tasks/${encodeURIComponent(taskId)}/qa`, { question }, REQUEST_TIMEOUT_MS,
+        () => isCurrent() ? null : { ok: false });
       if (!isCurrent()) return;
+      if (result.ok === false) throw new Error(result.status ? t("question_http_failed", { status: result.status }) : result.error);
       const answer = document.createElement?.("article");
       if (answer) {
         answer.innerHTML = `<strong>LearnNote</strong>${renderQuickMarkdown(result?.answer || t("ui_no_subtitle_evidence_was_found_to_cite"))}`;

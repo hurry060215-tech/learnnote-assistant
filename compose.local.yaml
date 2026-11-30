@@ -17,7 +17,7 @@ services:
       LEARNNOTE_WHISPER_COMPUTE_TYPE: "${LEARNNOTE_WHISPER_COMPUTE_TYPE:-int8}"
     volumes:
       - type: bind
-        source: "${LEARNNOTE_DATA_PATH:-D:/LearnNote/docker-data}"
+        source: "${LEARNNOTE_DATA_PATH:?Set LEARNNOTE_DATA_PATH to your existing or new Docker data directory}"
         target: /app/data
     healthcheck:
       test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3))['ok']"]

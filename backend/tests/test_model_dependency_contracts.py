@@ -2,6 +2,7 @@
 import importlib.util
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,7 +50,7 @@ class ModelPreparationContracts(unittest.TestCase):
 
 class SharedModelCacheContracts(unittest.TestCase):
     def test_shared_blob_snapshot_is_ready_without_rewriting_or_downloading(self):
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory() as root, ExitStack() as links:
             cache = Path(root)
             hub = cache / "huggingface" / "hub"
             repository = hub / "models--Systran--faster-whisper-small"
@@ -68,10 +69,14 @@ class SharedModelCacheContracts(unittest.TestCase):
                 repository_blob = repository / "blobs" / str(index)
                 try:
                     repository_blob.symlink_to(blob)
-                    (snapshot / name).symlink_to(repository_blob)
+                    links.callback(repository_blob.unlink, missing_ok=True)
+                    snapshot_link = snapshot / name
+                    snapshot_link.symlink_to(repository_blob)
+                    links.callback(snapshot_link.unlink, missing_ok=True)
                 except OSError as exc:
                     self.skipTest(f"Host does not support unprivileged symlinks: {type(exc).__name__}")
             with patch.object(local_models, "MODEL_CACHE_DIR", cache), \
+                 patch.object(local_models, "find_spec", return_value=object()), \
                  patch.object(local_models, "_states", {}), \
                  patch.object(local_models.threading, "Thread") as worker:
                 self.assertEqual(local_models.prepare_model("small")["status"], "ready")

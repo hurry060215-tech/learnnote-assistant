@@ -106,7 +106,10 @@ class LocalVideoImportTests(unittest.TestCase):
         digest = "a" * 64
         options = TaskOptions(content_mode="subtitles")
         previous = TaskRecord(id="abc123", source_type="local", status="success", title="Lesson", created_at="2026-10-07T00:00:00Z", updated_at="2026-10-07T00:00:00Z", options=options, media_integrity=MediaIntegrity(sha256=digest))
-        with patch("app.main.list_tasks", return_value=[previous]):
+        with tempfile.TemporaryDirectory() as directory, patch("app.main.list_tasks", return_value=[previous]):
+            media = Path(directory) / "lesson.mp4"
+            media.write_bytes(b"available synthetic media")
+            previous.source_media_path = str(media)
             self.assertIs(_existing_local_task_for_fingerprint(digest, options), previous)
             self.assertIsNone(_existing_local_task_for_fingerprint(digest, TaskOptions()))
             self.assertIsNone(_existing_local_task_for_fingerprint(digest, TaskOptions(content_mode="text")))

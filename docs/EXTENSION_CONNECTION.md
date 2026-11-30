@@ -1,4 +1,9 @@
 # 扩展与本地工作台连接
+## 从 ZIP 安装浏览器扩展
+
+1. 在[最新正式版](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest)的 Assets 列表中下载名称以 `LearnNote-Browser-Extension-` 开头的 ZIP，解压并保留该文件夹。
+2. 打开 Chrome 的 `chrome://extensions` 或 Edge 的 `edge://extensions`，启用“开发者模式”，点击“加载已解压的扩展程序”，选择直接包含 `manifest.json` 的文件夹。
+3. 启动 LearnNote 本机服务，打开扩展侧栏确认连接状态，再从当前视频页面发送学习任务。
 
 ## 0.2.9 客户端候选版
 

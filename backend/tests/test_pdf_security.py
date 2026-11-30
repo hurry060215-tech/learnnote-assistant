@@ -210,7 +210,7 @@ else:
                                         str(source), str(result), '500', '1000'],
                                        timeout=10, capture_output=True)
             self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertIn('pdf-text', result.read_text())
+            self.assertIn('pdf-text', result.read_text(encoding='utf-8'))
 
     def test_small_repeated_page_tree_hits_upstream_copy_budget(self):
         # Scaled-down py-pdf/pypdf#4290: four references, not the large stress input.
@@ -280,7 +280,7 @@ class PdfAdmissionTests(unittest.IsolatedAsyncioTestCase):
         import anyio
         import httpx2 as httpx
         import threading
-        from contextlib import ExitStack
+        from contextlib import AsyncExitStack, ExitStack
         from app import library
         from app.main import app
         from app.routers import pdf_upload
@@ -291,7 +291,7 @@ class PdfAdmissionTests(unittest.IsolatedAsyncioTestCase):
         def blocked_import(*args, **kwargs):
             seen.append(args[0])
             entered.set()
-            if not release.wait(5):
+            if not release.wait(30):
                 raise RuntimeError('test worker deadline')
             return {'material_id': 'fixture'}
 
@@ -303,7 +303,19 @@ class PdfAdmissionTests(unittest.IsolatedAsyncioTestCase):
             with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 stack.enter_context(patch.object(library, 'DATA_DIR', Path(directory)))
                 stack.enter_context(patch('app.routers.library.import_document_material', blocked_import))
-                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client:
+                # Check whether the real health routes can acquire a default
+                # worker. Machine-specific binary and credential probes have
+                # their own contracts and can be slow on a fresh Windows host.
+                stack.enter_context(patch('app.main.ffmpeg_bin', return_value=None))
+                stack.enter_context(patch('app.main.ffprobe_bin', return_value=None))
+                stack.enter_context(patch('app.main.selected_connection_status', return_value={'model': None}))
+                async def finish_workers():
+                    release.set()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client, AsyncExitStack() as cleanup:
+                    # Also on assertion failure: drain in-flight requests before
+                    # closing the client, restoring patches, or removing the lock.
+                    cleanup.push_async_callback(finish_workers)
                     for index in range(2):
                         tasks.append(asyncio.create_task(client.post('/api/library/materials/import', files={'file': (f'{index}-{filename}', b'tiny fixture', content_type)})))
                     for _ in range(100):
@@ -315,17 +327,17 @@ class PdfAdmissionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(len(seen), 1)  # Second import is waiting on the actual catalog lock.
                     self.assertEqual(limiter.borrowed_tokens, 0)
                     for endpoint in ('/api/library/materials/import', '/api/library/materials/preview', '/api/knowledge/import-file'):
-                        rejected = await asyncio.wait_for(client.post(endpoint, files={'file': (filename, b'tiny', content_type)}), 1)
+                        rejected = await asyncio.wait_for(client.post(endpoint, files={'file': (filename, b'tiny', content_type)}), 5)
                         self.assertEqual(rejected.status_code, 429, rejected.text)
                         self.assertEqual(rejected.json()['detail']['code'], 'pdf_import_busy')
                     for endpoint in ('/health', '/api/health'):
-                        response = await asyncio.wait_for(client.get(endpoint), 1)
+                        response = await asyncio.wait_for(client.get(endpoint), 5)
                         self.assertEqual(response.status_code, 200, response.text)
+                        self.assertFalse(release.is_set())
+                        self.assertTrue(all(not task.done() for task in tasks))
                     release.set()
                     self.assertEqual([r.status_code for r in await asyncio.wait_for(asyncio.gather(*tasks), 2)], [200, 200])
         finally:
-            release.set()
-            await asyncio.gather(*tasks, return_exceptions=True)
             limiter.total_tokens = prior_tokens
 
     async def test_overload_does_not_read_upload_and_read_failure_releases_admission(self):

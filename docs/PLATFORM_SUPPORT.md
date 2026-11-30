@@ -13,6 +13,8 @@
 
 Linux 本地服务中的已选模型密钥只保留到服务退出；显式环境变量配置由用户管理，清除已保存连接不会删除该配置。详见[API 密钥隐私边界](../PRIVACY.md#api-keys)。
 
+Windows 本地 Docker 启动器 `scripts/start-docker-local.ps1` 接受 `-DataPath`，也可读取 `LEARNNOTE_DATA_PATH`。首次使用默认在项目的 `data/docker` 下保存资料；若旧版默认目录 `D:\LearnNote\docker-data` 已存在，启动器会继续使用它。直接运行 `docker compose -f compose.local.yaml up` 时，请设置 `LEARNNOTE_DATA_PATH` 为实际数据目录。升级现有部署时这一值应指向之前的挂载目录。
+
 ## 跨平台不变量
 
 - 任务 JSON、`SourceEvidence`、资料库索引、导出 manifest 和脱敏资料包必须带 schema 版本，并能迁移或重建。

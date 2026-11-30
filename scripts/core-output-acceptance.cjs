@@ -3,7 +3,7 @@ const fs=require('node:fs'), path=require('node:path'), os=require('node:os'), a
 function extensionAsset(url) {
   // Keep this finite; new shipped imports need a reviewed fixture entry.
   const allowed = ['sidepanel.html', 'sidepanel.css', 'sidepanel.js', 'sidepanel-progress.js',
-    'i18n.js', 'community-source.js', 'sidepanel-community.js'];
+    'i18n.js', 'backend-transport.js', 'community-source.js', 'sidepanel-community.js'];
   let pathname; try { pathname = new URL(url, 'http://localhost').pathname; } catch { return null; }
   const rawPath = String(url).replace(/^https?:\/\/[^/?#]*/i, '').split(/[?#]/, 1)[0];
   if (rawPath !== pathname || !pathname.startsWith('/__extension/')) return null;

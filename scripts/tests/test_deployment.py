@@ -25,16 +25,18 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertIn("LEARNNOTE_PUBLIC_PASSWORD", compose)
         self.assertIn("restart: unless-stopped", compose)
 
-    def test_local_container_is_loopback_only_and_uses_d_drive_bind_mount(self) -> None:
+    def test_local_container_is_loopback_only_and_reuses_or_accepts_a_data_path(self) -> None:
         compose = (ROOT / "compose.local.yaml").read_text(encoding="utf-8")
         launcher = (ROOT / "scripts" / "start-docker-local.ps1").read_text(encoding="utf-8")
 
         self.assertIn('127.0.0.1:${LEARNNOTE_PORT:-8876}:8765', compose)
         self.assertIn("LEARNNOTE_DEPLOYMENT_MODE: local", compose)
-        self.assertIn("${LEARNNOTE_DATA_PATH:-D:/LearnNote/docker-data}", compose)
+        self.assertIn("${LEARNNOTE_DATA_PATH:?", compose)
         self.assertNotIn("LEARNNOTE_PUBLIC_PASSWORD", compose)
         self.assertIn('D:\\LearnNote\\docker-data', launcher)
-        self.assertIn("Docker data must be stored on the D drive", launcher)
+        self.assertIn('$DataPath = $env:LEARNNOTE_DATA_PATH', launcher)
+        self.assertIn("Test-Path -LiteralPath $legacyDataPath", launcher)
+        self.assertNotIn("$resolvedDataPath.StartsWith", launcher)
 
     def test_public_mode_refuses_short_or_missing_password(self) -> None:
         code = "import app.config"
@@ -82,8 +84,8 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertEqual(release_notes["component_versions"]["client"], client_version)
         self.assertEqual(client_version, installer_version.group(1))
         self.assertIn("https://github.com/hurry060215-tech/learnnote-assistant", site_source)
-        self.assertNotIn("/releases/latest", site_source)
-        self.assertNotIn("/releases/download/", site_source)
+        self.assertIn("/releases/latest/download/LearnNote-Setup-x64.exe", site_source)
+        self.assertIn(f"/releases/download/v{client_version}/LearnNote-Browser-Extension-v{manifest_version}.zip", site_source)
         self.assertIn(f"${{LEARNNOTE_IMAGE_TAG:-{client_version}}}", compose_source)
         self.assertIn(f"${{LEARNNOTE_IMAGE_TAG:-{client_version}}}", local_compose_source)
         self.assertEqual(client_version, release_notes["current"])

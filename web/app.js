@@ -4444,7 +4444,7 @@ function applyTaskStreamPayload(taskId, payload = {}) {
 function syncTaskEventStreams(items = tasks) {
   const EventSourceConstructor = window.EventSource;
   if (typeof EventSourceConstructor !== "function" || document.visibilityState === "hidden") return;
-  const activeIds = new Set((Array.isArray(items) ? items : []).filter(isActiveTask).slice(0, 6).map(task => task.id));
+  const activeIds = new Set((Array.isArray(items) ? items : []).filter(task => isActiveTask(task) && !task.awaiting_confirmation).slice(0, 2).map(task => task.id));
   [...taskEventSources.keys()].forEach(taskId => {
     if (!activeIds.has(taskId)) closeTaskEventStream(taskId);
   });
