@@ -22,6 +22,7 @@ MESSAGES = {
 
 
 def recovery_error(exc: Exception) -> HTTPException:
-    code = str(exc) if str(exc) in MESSAGES else "catalog_recovery_failed"
+    reason = str(exc)
+    code = next((known for known in MESSAGES if known == reason), "catalog_recovery_failed")
     return HTTPException(status_code=409 if code in {"catalog_changed_preview_again", "catalog_busy"} else 422,
                          detail={"code": code, "message": MESSAGES.get(code, "恢复未完成；原数据库与原文件已保留。请检查可用空间和完整备份后重试。")})

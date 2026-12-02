@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { safePath, observe, captureFailure, runWithEvidence } = require('../chat-stream-diagnostics.cjs');
 (async () => {
   assert.equal(safePath('http://127.0.0.1:8765/web/desk.js?v=secret#fragment'), '/web/desk.js');
@@ -25,7 +26,7 @@ const { safePath, observe, captureFailure, runWithEvidence } = require('../chat-
     const p = {
       url: () => 'http://localhost:1234/?secret',
       evaluate: async fn => { assert(fn.toString().includes('ready_state')); assert(fn.toString().includes('url.pathname.length <= 256')); if (captureFails) throw new Error('evaluate failed'); return { ready_state: 'complete', assistant_count: 0, toolbar_count: 1, module_scripts: ['/web/desk.js'] }; },
-      screenshot: async options => { assert.equal(options.timeout, 5000); if (captureFails) throw new Error('screenshot failed'); },
+      screenshot: async options => { assert.equal(options.timeout, 5000); if (captureFails) throw new Error('screenshot failed'); assert.equal(options.path, undefined); return Buffer.from("PNG"); },
     };
     await assert.rejects(runWithEvidence(async () => { throw timeout; }, error => captureFailure(p, evidence, error, '/synthetic', (...args) => { writes.push(args); if (writeFails) throw new Error('write failed'); }), [
       async () => { cleanup.push('release'); if (cleanupFails) throw new Error('release failed'); },
@@ -33,10 +34,11 @@ const { safePath, observe, captureFailure, runWithEvidence } = require('../chat-
       async () => { cleanup.push('server'); if (cleanupFails) throw new Error('server close failed'); },
     ]), error => error === timeout);
     assert.deepEqual(cleanup, ['release', 'browser', 'server']);
-    assert.equal(writes.length, 1);
-    const report = JSON.parse(writes[0][1]);
+    assert.equal(writes.length, captureFails ? 1 : 2);
+    assert(writes.every(([, , options]) => options.flag === 'wx' && options.mode === 0o600));
+    const report = JSON.parse(writes.at(-1)[1]);
     assert.equal(report.passed, false); assert.equal(report.page_path, '/');
-    assert.equal(report.diagnostic_errors.length, captureFails ? 2 : 0);
+    assert.equal(report.diagnostic_errors.length, captureFails ? 2 : Number(writeFails));
   }
   let captures = 0; const cleanup = [];
   assert.equal(await runWithEvidence(async () => 42, async () => captures++, [async () => cleanup.push('browser'), async () => cleanup.push('server')]), 42);
@@ -51,5 +53,18 @@ const { safePath, observe, captureFailure, runWithEvidence } = require('../chat-
   assert.equal(noPageReport.failure, 'browser launch');
   await assert.rejects(runWithEvidence(async () => { throw launchError; }, async () => {}, [async () => {}, async () => { serverClosed = true; }]), error => error === launchError);
   assert(serverClosed);
+  fs.mkdirSync(os.tmpdir(), { recursive: true });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learnnote-chat-test-'));
+  try {
+    const first = fs.mkdtempSync(path.join(root, 'run-'));
+    const second = fs.mkdtempSync(path.join(root, 'run-'));
+    await Promise.all([first, second].map(out => captureFailure(undefined, {}, launchError, out)));
+    await assert.rejects(captureFailure(undefined, {}, timeout, first), { code: 'EEXIST' });
+    for (const out of [first, second]) {
+      assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'failure.json'), 'utf8')).failure, launchError.message);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
   console.log('diagnostic fault cases passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

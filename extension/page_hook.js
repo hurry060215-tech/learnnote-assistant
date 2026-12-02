@@ -824,11 +824,11 @@
     return parts.join(" ");
   }
 
-  function kindFromJsonContext(keys, url, parent) {
+  function kindFromJsonContext(keys, url, mime) {
     if (IMAGE_URL_RE.test(String(url || ""))) return { kind: "unknown", mime: "" };
     const urlKind = mediaKind(url, "");
     const keyContext = keys.join(" ").toLowerCase();
-    const mimeContext = jsonContextMime(parent).toLowerCase();
+    const mimeContext = mime.toLowerCase();
     if (urlKind === "fragment" && (keyContext.includes("audio") || mimeContext.includes("audio/"))) {
       return { kind: "audio", mime: "audio/mp4" };
     }
@@ -1024,7 +1024,7 @@
             continue;
           }
           if (!url || seen.has(url)) continue;
-          const { kind, mime } = kindFromJsonContext(nextKeys, url, node);
+          const { kind, mime } = kindFromJsonContext(nextKeys, url, jsonContextMime(node));
           if (kind === "unknown") continue;
           seen.add(url);
           resources.push(applyResponseMeta({
@@ -1126,7 +1126,7 @@
           if (!looksLikeJsonUrlCandidate(candidateValue)) continue;
           const url = normalizeUrl(candidateValue);
           if (url && !seen.has(url)) {
-            const { kind, mime } = kindFromJsonContext(nextKeys, url, node);
+            const { kind, mime } = kindFromJsonContext(nextKeys, url, jsonContextMime(node));
             if (kind !== "unknown") {
               seen.add(url);
               const item = applyResponseMeta({
@@ -1149,7 +1149,7 @@
           if (!looksLikeJsonUrlCandidate(candidateValue)) continue;
           const url = normalizeUrl(candidateValue);
           if (!url || seen.has(url)) continue;
-          const { kind, mime } = kindFromJsonContext(nextKeys, url, node);
+          const { kind, mime } = kindFromJsonContext(nextKeys, url, jsonContextMime(node));
           if (kind === "unknown") continue;
           seen.add(url);
           const item = applyResponseMeta({
@@ -1204,7 +1204,7 @@
         if (!looksLikeJsonUrlCandidate(rawUrl)) continue;
         const url = normalizeUrl(rawUrl);
         if (!url || seen.has(url)) continue;
-        const { kind, mime } = kindFromJsonContext([key], url, {});
+        const { kind, mime } = kindFromJsonContext([key], url, "");
         if (kind === "unknown") continue;
         seen.add(url);
         output.push(applyResponseMeta({
@@ -1468,7 +1468,9 @@
           if (!trimmed || trimmed.length > MAX_TEXT_BYTES) continue;
           const direct = looksLikeJsonUrlCandidate(trimmed) ? normalizeUrl(trimmed) : "";
           if (direct && !seen.has(direct)) {
-            const { kind, mime: detectedMime } = kindFromJsonContext([key], direct, { [key]: value });
+            const { kind, mime: detectedMime } = kindFromJsonContext(
+              [key], direct, JSON_MIME_KEY_RE.test(key) && typeof value === "string" ? value : "",
+            );
             if (kind !== "unknown") {
               seen.add(direct);
               resources.push(applyResponseMeta({

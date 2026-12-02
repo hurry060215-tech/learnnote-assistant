@@ -31,6 +31,14 @@ RESTORE = "如需撤回：完全退出 LearnNote 及后端；将当前 library.s
 MAX_BYTES = 512 * 1024 * 1024
 MAX_FILES = 20000
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
+_SOURCE_ERROR_CODES = (
+    "catalog_source_path_unsafe",
+    "catalog_recovery_too_large",
+    "task_recovery_manifest_invalid",
+    "task_recovery_source_missing",
+    "task_recovery_no_tasks",
+    "task_recovery_tasks_active",
+)
 
 
 def _redirected(path: Path) -> bool:
@@ -178,8 +186,11 @@ def _plan() -> tuple[dict, list, dict, dict]:
     if not code:
         try:
             selected, sources = _sources(root)
-        except (ValueError, OSError) as exc:
-            code = str(exc) if isinstance(exc, ValueError) else "task_recovery_source_missing"
+        except OSError:
+            code = "task_recovery_source_missing"
+        except ValueError as exc:
+            reason = str(exc)
+            code = next((known for known in _SOURCE_ERROR_CODES if known == reason), "catalog_recovery_failed")
     if family != _family(root):
         raise ValueError("catalog_changed_preview_again")
     if not code:
