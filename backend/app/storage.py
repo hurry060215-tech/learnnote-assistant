@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -82,7 +83,16 @@ def atomic_write_text(path: Path, text: str) -> None:
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8")
-        tmp.replace(path)
+        # Windows readers can briefly hold the destination without delete sharing.
+        # Keep the previous file intact and retry the same atomic replacement.
+        for attempt in range(6):
+            try:
+                tmp.replace(path)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 5:
+                    raise
+                time.sleep(0.01 * 2**attempt)
     finally:
         if tmp.exists():
             tmp.unlink()
@@ -289,6 +299,12 @@ def mark_task_cancelled(task_id: str, *, expected_generation: str | None = None)
         generation = task_generation(record)
         if expected_generation is not None and generation != expected_generation:
             raise TaskControlConflict("stale_generation")
+        # The processor can acknowledge cancellation before unwinding to the
+        # queue callback. Its first receipt is final for this generation; the
+        # queue records callback_finished separately, once work really returns.
+        if (record.status == "cancelled" and record.phase == "cancelled" and record.cancelled_at
+                and record.cancellation_receipt.generation == generation and record.cancellation_receipt.acknowledged_at):
+            return record
         receipt = record.cancellation_receipt.model_copy(deep=True)
         if receipt.generation != generation:
             from .models import TaskCancellationReceipt

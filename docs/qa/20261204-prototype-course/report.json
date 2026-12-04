@@ -1,0 +1,1220 @@
+{
+  "schema_version": 1,
+  "media_sha256": "4a60b5207af893249882fcde46a4349992bc22e0c28af7f8568e4fad46113eb4",
+  "vtt_sha256": "608a2ad14c452ee25c3054f44070ae37574b08afeaf6d44b92b85102bcf5398b",
+  "reference": "Original authored Mandarin TTS script in eight slide-timed cues; not word-level annotations",
+  "model": "Systran/faster-whisper-tiny",
+  "model_revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+  "model_bin_sha256": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "runtime": {
+    "faster-whisper": "1.2.1",
+    "ctranslate2": "4.8.2",
+    "av": "18.1.0",
+    "onnxruntime": "1.30.0",
+    "rapidocr-onnxruntime": "1.4.4"
+  },
+  "device": "cpu",
+  "compute_type": "int8",
+  "language": "zh",
+  "duration_seconds": 181.023,
+  "audio_extraction_seconds": 0.117,
+  "first_asr_segment_seconds": 1.446,
+  "asr_seconds": 6.508,
+  "rtf_elapsed_over_audio": 0.036,
+  "speed_audio_over_elapsed": 27.82,
+  "process_resources": {
+    "sample_count": 8,
+    "monitoring_supported": true,
+    "process_cpu_percent_mean": 296.232,
+    "process_cpu_percent_peak": 333.173,
+    "rss_peak_bytes": 258142208,
+    "disk_free_before_bytes": 9268412416,
+    "disk_free_min_bytes": 9268412416,
+    "disk_free_after_bytes": 9268412416
+  },
+  "asr_segments": [
+    {
+      "start": 0.0,
+      "end": 3.52,
+      "text": "今天用一个虚够接触的四个读数练习读表"
+    },
+    {
+      "start": 3.52,
+      "end": 8.24,
+      "text": "同意条件,两种温度解决的是两个不同的问题"
+    },
+    {
+      "start": 8.24,
+      "end": 10.4,
+      "text": "走到没有这音的路面上"
+    },
+    {
+      "start": 10.4,
+      "end": 13.92,
+      "text": "我们觉得这,到了数下,感觉会改变"
+    },
+    {
+      "start": 13.92,
+      "end": 19.04,
+      "text": "但如果只记录一个温度,别人不容易判断我们亮的是什么"
+    },
+    {
+      "start": 19.04,
+      "end": 26.75,
+      "text": "为了比较,这堂课把两次观察安排在同一天下无两点"
+    },
+    {
+      "start": 26.75,
+      "end": 30.75,
+      "text": "一个测点没有这音,另一个在相铃的数音下"
+    },
+    {
+      "start": 31.07,
+      "end": 35.07,
+      "text": "我们只用这两个虚够测点练习读和解释数据"
+    },
+    {
+      "start": 35.07,
+      "end": 43.92,
+      "text": "实际走坊时,还应当另外记下测点的位置,测量时间和所用一起"
+    },
+    {
+      "start": 43.92,
+      "end": 46.16,
+      "text": "先看地面的两小记录"
+    },
+    {
+      "start": 46.16,
+      "end": 51.2,
+      "text": "没有这音的路面为42设施度,数音下是34设施度"
+    },
+    {
+      "start": 51.2,
+      "end": 56.4,
+      "text": "两个温度都只向路面,条件相近,所以可以并排比较"
+    },
+    {
+      "start": 56.4,
+      "end": 59.6,
+      "text": "这两个数相仅相查发设施度"
+    },
+    {
+      "start": 59.6,
+      "end": 64.96,
+      "text": "读数本身不告诉我们周围空气的温度"
+    },
+    {
+      "start": 64.96,
+      "end": 71.28,
+      "text": "现在换一个问题,记录表中的空气温度分别是31和30设施度"
+    },
+    {
+      "start": 71.28,
+      "end": 76.24,
+      "text": "这里比较的是相近高度的空气,两个读数仅差1设施度"
+    },
+    {
+      "start": 76.32,
+      "end": 85.92,
+      "text": "若把无着音的路面和数音下的空气相仅,就混合了不同测量对象"
+    },
+    {
+      "start": 85.92,
+      "end": 88.4,
+      "text": "把这四个读数排成两行"
+    },
+    {
+      "start": 88.4,
+      "end": 94.48,
+      "text": "很像看同一种测量对象,总想用来提醒我们一系和对象温度不同"
+    },
+    {
+      "start": 94.48,
+      "end": 98.32,
+      "text": "路面一行相查发度,空气一行相查一度"
+    },
+    {
+      "start": 98.32,
+      "end": 107.89,
+      "text": "这两个结论可以同时成立,没有必要从中选一个来代表所有的热"
+    },
+    {
+      "start": 107.89,
+      "end": 115.09,
+      "text": "我们每处只做了一次观测,还不知道分速,云亮和太阳位置变化以后会发生什么"
+    },
+    {
+      "start": 115.09,
+      "end": 117.89,
+      "text": "一次结果只能遥述这次观测"
+    },
+    {
+      "start": 117.89,
+      "end": 121.81,
+      "text": "如果要说整条街都一样,应该增加测点"
+    },
+    {
+      "start": 121.81,
+      "end": 133.86,
+      "text": "如果要说全天都一样,应该不上不同时刻的数据"
+    },
+    {
+      "start": 133.86,
+      "end": 138.02,
+      "text": "红外测温一只向路面时,记录的是表面温度"
+    },
+    {
+      "start": 138.02,
+      "end": 161.84,
+      "text": "要遥述行人呼吸高度的空气,需要再通风,这两个位置测量"
+    },
+    {
+      "start": 162.0,
+      "end": 168.0,
+      "text": "回到天夜手机,把时间,位置测量对象和这际情况分别写下"
+    },
+    {
+      "start": 168.0,
+      "end": 173.04,
+      "text": "这样,下次读到热和凉,就能回到当时的测量条件"
+    },
+    {
+      "start": 173.04,
+      "end": 178.16,
+      "text": "以可以打开配套观测表的第二热,再检查一遍这两个温差"
+    }
+  ],
+  "caption_alignment": {
+    "reference_characters": 601,
+    "hypothesis_characters": 598,
+    "edit_distance": 87,
+    "edits": {
+      "substitutions": 84,
+      "deletions": 3,
+      "insertions": 0
+    },
+    "character_error_rate": 0.1448,
+    "exactly_matched_characters": 514,
+    "segment_midpoints_inside_cue": 514,
+    "matched_midpoint_rate": 1.0,
+    "median_cue_start_error_seconds": 0.08,
+    "cues": [
+      {
+        "cue_start": 0.0,
+        "cue_end": 22.0,
+        "matching_characters": 75,
+        "character_segment_midpoints_inside_cue": 75,
+        "first_matching_segment_start": 0.0,
+        "start_abs_error_seconds": 0.0
+      },
+      {
+        "cue_start": 22.0,
+        "cue_end": 44.0,
+        "matching_characters": 73,
+        "character_segment_midpoints_inside_cue": 73,
+        "first_matching_segment_start": 19.04,
+        "start_abs_error_seconds": 2.96
+      },
+      {
+        "cue_start": 44.0,
+        "cue_end": 65.0,
+        "matching_characters": 61,
+        "character_segment_midpoints_inside_cue": 61,
+        "first_matching_segment_start": 43.92,
+        "start_abs_error_seconds": 0.08
+      },
+      {
+        "cue_start": 65.0,
+        "cue_end": 86.0,
+        "matching_characters": 63,
+        "character_segment_midpoints_inside_cue": 63,
+        "first_matching_segment_start": 64.96,
+        "start_abs_error_seconds": 0.04
+      },
+      {
+        "cue_start": 86.0,
+        "cue_end": 108.0,
+        "matching_characters": 69,
+        "character_segment_midpoints_inside_cue": 69,
+        "first_matching_segment_start": 85.92,
+        "start_abs_error_seconds": 0.08
+      },
+      {
+        "cue_start": 108.0,
+        "cue_end": 134.0,
+        "matching_characters": 77,
+        "character_segment_midpoints_inside_cue": 77,
+        "first_matching_segment_start": 107.89,
+        "start_abs_error_seconds": 0.11
+      },
+      {
+        "cue_start": 134.0,
+        "cue_end": 162.0,
+        "matching_characters": 35,
+        "character_segment_midpoints_inside_cue": 35,
+        "first_matching_segment_start": 133.86,
+        "start_abs_error_seconds": 0.14
+      },
+      {
+        "cue_start": 162.0,
+        "cue_end": 181.0,
+        "matching_characters": 61,
+        "character_segment_midpoints_inside_cue": 61,
+        "first_matching_segment_start": 162.0,
+        "start_abs_error_seconds": 0.0
+      }
+    ]
+  },
+  "frame_extraction_seconds": 0.297,
+  "ocr_seconds": 5.175,
+  "ocr_frames": [
+    {
+      "timestamp": 44.5,
+      "image_url": "",
+      "image_sha256": "abff5e8b2d6700fa79821e3ba4e32adc77a2b6fb3c715b654587f1bc74db662a",
+      "lines": [
+        {
+          "text": "LearnNote/街区微气候",
+          "confidence": 0.9663,
+          "bbox": [
+            [
+              44.0,
+              34.0
+            ],
+            [
+              301.0,
+              34.0
+            ],
+            [
+              301.0,
+              58.0
+            ],
+            [
+              44.0,
+              58.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "第一组，比较路面",
+          "confidence": 0.9978,
+          "bbox": [
+            [
+              46.0,
+              82.0
+            ],
+            [
+              410.0,
+              82.0
+            ],
+            [
+              410.0,
+              128.0
+            ],
+            [
+              46.0,
+              128.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "红外测温仪指向地面",
+          "confidence": 0.9981,
+          "bbox": [
+            [
+              46.0,
+              155.0
+            ],
+            [
+              298.0,
+              156.0
+            ],
+            [
+              298.0,
+              183.0
+            ],
+            [
+              46.0,
+              182.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "无遮挡42°℃",
+          "confidence": 0.8943,
+          "bbox": [
+            [
+              60.0,
+              247.0
+            ],
+            [
+              226.0,
+              247.0
+            ],
+            [
+              226.0,
+              278.0
+            ],
+            [
+              60.0,
+              278.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "树荫下34°℃",
+          "confidence": 0.8995,
+          "bbox": [
+            [
+              501.0,
+              246.0
+            ],
+            [
+              666.0,
+              246.0
+            ],
+            [
+              666.0,
+              277.0
+            ],
+            [
+              501.0,
+              277.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "先看地面的两条记录。没有遮阴的路面为四十二摄氏度，树荫下是三十四摄氏度。",
+          "confidence": 0.9966,
+          "bbox": [
+            [
+              47.0,
+              361.0
+            ],
+            [
+              892.0,
+              361.0
+            ],
+            [
+              892.0,
+              383.0
+            ],
+            [
+              47.0,
+              383.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "两个温度都指向路面，条件相近，所以可以并排比较。这两个数相减，相差八摄氏",
+          "confidence": 0.9986,
+          "bbox": [
+            [
+              46.0,
+              394.0
+            ],
+            [
+              910.0,
+              394.0
+            ],
+            [
+              910.0,
+              418.0
+            ],
+            [
+              46.0,
+              418.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "度。读数本身不告诉我们周围空气的温度。",
+          "confidence": 0.9982,
+          "bbox": [
+            [
+              46.0,
+              428.0
+            ],
+            [
+              484.0,
+              428.0
+            ],
+            [
+              484.0,
+              452.0
+            ],
+            [
+              46.0,
+              452.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "合成课程材料·中文语音",
+          "confidence": 0.9976,
+          "bbox": [
+            [
+              44.0,
+              501.0
+            ],
+            [
+              250.0,
+              503.0
+            ],
+            [
+              249.0,
+              525.0
+            ],
+            [
+              44.0,
+              523.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        }
+      ],
+      "status": "text_detected",
+      "requires_review": true
+    },
+    {
+      "timestamp": 65.5,
+      "image_url": "",
+      "image_sha256": "1c828b9d17dade71a68a6d90a72d2f5513e96b61390c817076fbf3b61a4453bf",
+      "lines": [
+        {
+          "text": "LearnNote/街区微气候",
+          "confidence": 0.9667,
+          "bbox": [
+            [
+              43.0,
+              32.0
+            ],
+            [
+              302.0,
+              34.0
+            ],
+            [
+              301.0,
+              58.0
+            ],
+            [
+              43.0,
+              56.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "第二组，比较空气",
+          "confidence": 0.997,
+          "bbox": [
+            [
+              46.0,
+              82.0
+            ],
+            [
+              411.0,
+              82.0
+            ],
+            [
+              411.0,
+              128.0
+            ],
+            [
+              46.0,
+              128.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "保持相同测量高度",
+          "confidence": 0.998,
+          "bbox": [
+            [
+              48.0,
+              155.0
+            ],
+            [
+              271.0,
+              155.0
+            ],
+            [
+              271.0,
+              184.0
+            ],
+            [
+              48.0,
+              184.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "无遮挡31°C",
+          "confidence": 0.9071,
+          "bbox": [
+            [
+              60.0,
+              247.0
+            ],
+            [
+              226.0,
+              247.0
+            ],
+            [
+              226.0,
+              278.0
+            ],
+            [
+              60.0,
+              278.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "树荫下30°℃",
+          "confidence": 0.9581,
+          "bbox": [
+            [
+              501.0,
+              247.0
+            ],
+            [
+              666.0,
+              245.0
+            ],
+            [
+              667.0,
+              277.0
+            ],
+            [
+              501.0,
+              278.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "现在换一个问题。记录表中的空气温度分别是三十一和三十摄氏度。这里比较的是",
+          "confidence": 0.9981,
+          "bbox": [
+            [
+              45.0,
+              360.0
+            ],
+            [
+              908.0,
+              360.0
+            ],
+            [
+              908.0,
+              384.0
+            ],
+            [
+              45.0,
+              384.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "相近高度的空气，两个读数仅差一摄氏度。若把无遮阴的路面和树荫下的空气相减",
+          "confidence": 0.9976,
+          "bbox": [
+            [
+              45.0,
+              393.0
+            ],
+            [
+              910.0,
+              394.0
+            ],
+            [
+              910.0,
+              418.0
+            ],
+            [
+              45.0,
+              417.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "，就混合了不同测量对象。",
+          "confidence": 0.9978,
+          "bbox": [
+            [
+              48.0,
+              429.0
+            ],
+            [
+              316.0,
+              429.0
+            ],
+            [
+              316.0,
+              451.0
+            ],
+            [
+              48.0,
+              451.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "合成课程材料·中文语音",
+          "confidence": 0.997,
+          "bbox": [
+            [
+              45.0,
+              501.0
+            ],
+            [
+              250.0,
+              503.0
+            ],
+            [
+              249.0,
+              525.0
+            ],
+            [
+              45.0,
+              523.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        }
+      ],
+      "status": "text_detected",
+      "requires_review": true
+    },
+    {
+      "timestamp": 86.5,
+      "image_url": "",
+      "image_sha256": "7aab1de667f47fd2dffadcd86ce65eee19ba9087d165eb77a01b8fff498055be",
+      "lines": [
+        {
+          "text": "LearnNote/街区微气候",
+          "confidence": 0.9667,
+          "bbox": [
+            [
+              43.0,
+              32.0
+            ],
+            [
+              302.0,
+              34.0
+            ],
+            [
+              301.0,
+              58.0
+            ],
+            [
+              43.0,
+              56.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "为什么要分两行？",
+          "confidence": 0.9966,
+          "bbox": [
+            [
+              47.0,
+              84.0
+            ],
+            [
+              386.0,
+              84.0
+            ],
+            [
+              386.0,
+              128.0
+            ],
+            [
+              47.0,
+              128.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "14:00·同时观测",
+          "confidence": 0.9878,
+          "bbox": [
+            [
+              46.0,
+              155.0
+            ],
+            [
+              253.0,
+              155.0
+            ],
+            [
+              253.0,
+              184.0
+            ],
+            [
+              46.0,
+              184.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "路面温差8°℃",
+          "confidence": 0.956,
+          "bbox": [
+            [
+              60.0,
+              247.0
+            ],
+            [
+              236.0,
+              245.0
+            ],
+            [
+              236.0,
+              277.0
+            ],
+            [
+              60.0,
+              278.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "空气温差1°C",
+          "confidence": 0.901,
+          "bbox": [
+            [
+              501.0,
+              247.0
+            ],
+            [
+              677.0,
+              247.0
+            ],
+            [
+              677.0,
+              278.0
+            ],
+            [
+              501.0,
+              278.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "把这四个读数排成两行。横向看同一种测量对象，纵向用来提醒我们仪器和对象均",
+          "confidence": 0.9968,
+          "bbox": [
+            [
+              45.0,
+              360.0
+            ],
+            [
+              909.0,
+              360.0
+            ],
+            [
+              909.0,
+              384.0
+            ],
+            [
+              45.0,
+              384.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "有不同。路面一行相差八度，空气一行相差一度。这两个结论可以同时成立，没有",
+          "confidence": 0.9994,
+          "bbox": [
+            [
+              45.0,
+              393.0
+            ],
+            [
+              909.0,
+              393.0
+            ],
+            [
+              909.0,
+              419.0
+            ],
+            [
+              45.0,
+              419.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "必要从中选一个来代表所有的热",
+          "confidence": 0.9955,
+          "bbox": [
+            [
+              44.0,
+              429.0
+            ],
+            [
+              386.0,
+              426.0
+            ],
+            [
+              386.0,
+              450.0
+            ],
+            [
+              44.0,
+              453.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "合成课程材料·中文语音",
+          "confidence": 0.997,
+          "bbox": [
+            [
+              45.0,
+              501.0
+            ],
+            [
+              250.0,
+              503.0
+            ],
+            [
+              249.0,
+              525.0
+            ],
+            [
+              45.0,
+              523.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        }
+      ],
+      "status": "text_detected",
+      "requires_review": true
+    },
+    {
+      "timestamp": 134.5,
+      "image_url": "",
+      "image_sha256": "969fc543196b1fefe60f5e749ce3de48d821777aacb3ef60e1fe267970d84703",
+      "lines": [
+        {
+          "text": "LearnNote/街区微气候",
+          "confidence": 0.9675,
+          "bbox": [
+            [
+              43.0,
+              32.0
+            ],
+            [
+              302.0,
+              34.0
+            ],
+            [
+              301.0,
+              58.0
+            ],
+            [
+              43.0,
+              56.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "先分清路面与空气",
+          "confidence": 0.9938,
+          "bbox": [
+            [
+              47.0,
+              84.0
+            ],
+            [
+              410.0,
+              84.0
+            ],
+            [
+              410.0,
+              127.0
+            ],
+            [
+              47.0,
+              127.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "可核对的课程字幕",
+          "confidence": 0.9962,
+          "bbox": [
+            [
+              48.0,
+              156.0
+            ],
+            [
+              271.0,
+              156.0
+            ],
+            [
+              271.0,
+              183.0
+            ],
+            [
+              48.0,
+              183.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "红外测温仪→表面温度",
+          "confidence": 0.9907,
+          "bbox": [
+            [
+              61.0,
+              248.0
+            ],
+            [
+              349.0,
+              248.0
+            ],
+            [
+              349.0,
+              277.0
+            ],
+            [
+              61.0,
+              277.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "通风、遮阳位置→空气温度",
+          "confidence": 0.9669,
+          "bbox": [
+            [
+              503.0,
+              248.0
+            ],
+            [
+              844.0,
+              248.0
+            ],
+            [
+              844.0,
+              277.0
+            ],
+            [
+              503.0,
+              277.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "红外测温仪指向路面时，记录的是表面温度。要描述行人呼吸高度的空气，需要在",
+          "confidence": 0.9975,
+          "bbox": [
+            [
+              45.0,
+              359.0
+            ],
+            [
+              910.0,
+              360.0
+            ],
+            [
+              909.0,
+              384.0
+            ],
+            [
+              45.0,
+              383.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "通风、遮阳的位置测量。",
+          "confidence": 0.9983,
+          "bbox": [
+            [
+              45.0,
+              394.0
+            ],
+            [
+              293.0,
+              394.0
+            ],
+            [
+              293.0,
+              418.0
+            ],
+            [
+              45.0,
+              418.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        },
+        {
+          "text": "合成课程材料·中文语音",
+          "confidence": 0.9975,
+          "bbox": [
+            [
+              45.0,
+              501.0
+            ],
+            [
+              250.0,
+              503.0
+            ],
+            [
+              249.0,
+              525.0
+            ],
+            [
+              45.0,
+              523.0
+            ]
+          ],
+          "language": "und-Hani",
+          "language_source": "script_hint",
+          "verification": "unreviewed",
+          "uncertain": false
+        }
+      ],
+      "status": "text_detected",
+      "requires_review": true
+    }
+  ],
+  "remote_model_calls": 0
+}

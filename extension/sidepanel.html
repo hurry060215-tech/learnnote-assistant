@@ -63,30 +63,12 @@
       <section class="handoff-card">
         <h2 class="section-title" data-i18n="processingMode">如何整理这个视频</h2>
         <div class="processing-mode-choices" role="radiogroup" aria-label="选择处理方式" data-i18n-aria="chooseProcessingMode">
-          <button type="button" data-processing-mode="quick" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="subtitleOnly">保存字幕原文</strong><small><span data-i18n="ui_save_the_verbatim_transcript_without_a_summary">只保存逐字内容，不生成总结</span></small></button>
-          <button type="button" data-processing-mode="study" role="radio" class="active" aria-checked="true" tabindex="0"><strong data-i18n="summaryNote">生成总结笔记</strong><small><span data-i18n="ui_summarize_key_points_outline_and_conclusions_with_source_links">提炼要点、大纲与结论，保留视频出处</span></small></button>
-          <button type="button" data-processing-mode="deep" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="visualNote">图文笔记</strong><small><span data-i18n="ui_combine_subtitles_and_frames_requires_a_vision_model">结合字幕与画面，需要视觉模型</span></small></button>
+          <button type="button" data-processing-mode="quick" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="subtitleOnly">保存字幕原文</strong></button>
+          <button type="button" data-processing-mode="study" role="radio" class="active" aria-checked="true" tabindex="0"><strong data-i18n="summaryNote">生成总结笔记</strong></button>
+          <button type="button" data-processing-mode="deep" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="visualNote">图文笔记</strong></button>
         </div>
-        <p id="modeDescription" class="mode-description"><span data-i18n="ui_uses_existing_subtitles_first_if_unavailable_confirm_local_spe_2">优先读取已有字幕；缺少字幕时，在工作台确认后使用本地语音识别。不分析画面。</span></p>
-        <details id="learningRangeOptions" class="extension-options"><summary><span data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
-          <label for="learningRangeMode" data-i18n="range_mode_label">学习范围</label><select id="learningRangeMode"><option value="whole" data-i18n="range_whole">完整视频</option><option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option><option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option><option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option><option value="chapter" data-i18n="range_current_chapter">当前章节（需要原始章节线索）</option><option value="custom" data-i18n="range_custom">自定义起止时间</option></select><p id="learningChapterHint" class="muted" role="status"></p><div class="generation-fields"><label for="learningRangeStart"><span data-i18n="ui_start_seconds">开始（秒）</span><input id="learningRangeStart" type="number" min="0" step="0.1" placeholder="0"></label><label for="learningRangeEnd"><span data-i18n="ui_end_seconds">结束（秒）</span><input id="learningRangeEnd" type="number" min="0.1" step="0.1" placeholder="当前视频末尾" data-i18n-placeholder="ui_end_of_the_current_video"></label></div>
-          <button id="useCurrentPositionAsRangeEnd" class="secondary-button" type="button"><span data-i18n="ui_use_current_playback_position_as_the_end">用当前播放位置填结束</span></button>
-          <p class="muted"><span data-i18n="ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_">点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。</span></p>
-          <p id="learningRangeStatus" role="status"></p>
-        </details>
         <div id="modelReadiness" class="model-readiness" hidden><span id="modelReadinessText"></span><button type="button" id="configureModelButton" data-client-view="settings" hidden><span data-i18n="ui_set_up_model">设置模型</span></button></div>
-        <details id="permissionDetails" class="extension-options">
-          <summary><span data-i18n="ui_site_permissions_and_data_flow">站点权限与数据流</span></summary>
-          <p class="muted"><span data-i18n="ui_opening_the_panel_reads_subtitle_and_player_evidence_from_the_">打开侧栏时读取当前标签的字幕与播放器线索；媒体预检和任务发送只对已授权站点进行。撤销后会清除该站点缓存并停止后续捕获。</span></p>
-          <div id="permissionList" class="permission-list" aria-live="polite"></div>
-          <p id="permissionStatus" role="status"></p>
-        </details>
-        <details id="extensionOptions" class="extension-options"><summary><span data-i18n="ui_note_preferences">笔记偏好</span></summary>
-        <div class="generation-fields">
-          <label><span data-i18n="ui_summary_style">总结风格</span><select id="extensionStyle"><option value="" data-i18n="ui_use_selected_mode">跟随上方模式</option><option value="study" data-i18n="ui_study_notes">学习笔记</option><option value="lecture" data-i18n="ui_lecture_handout">课程讲义</option><option value="concise" data-i18n="ui_key_points">重点速记</option><option value="code" data-i18n="ui_code_tutorial">代码教程</option><option value="academic" data-i18n="ui_paper_guide">论文导读</option><option value="exam" data-i18n="ui_exam_revision">考点复习</option></select></label>
-          <label><span data-i18n="ui_note_format">笔记格式</span><select id="extensionTemplate"><option value="" data-i18n="ui_use_selected_mode">跟随上方模式</option><option value="standard" data-i18n="ui_structured_notes">结构化笔记</option><option value="timeline" data-i18n="ui_timeline">时间轴</option><option value="cornell" data-i18n="ui_cornell_notes">康奈尔笔记</option><option value="qa" data-i18n="ui_q_a_review">问答复习</option><option value="mindmap" data-i18n="ui_hierarchical_outline">层级导图</option></select></label>
-        </div>
-        <label for="extensionPrompt"><span data-i18n="ui_additional_instructions">额外整理要求</span></label><textarea id="extensionPrompt" maxlength="4000" rows="3" placeholder="例如：保留关键代码、操作顺序与原文中的例子" data-i18n-placeholder="ui_for_example_keep_key_code_step_order_and_examples_from_the_sou"></textarea><button id="useClientPreferences" class="secondary-button" type="button"><span data-i18n="ui_load_workspace_note_preferences">载入工作台笔记偏好</span></button><p id="extensionOptionsStatus" role="status"></p></details>
+        <p id="actionDestination" class="action-destination" hidden></p>
         <button id="sendButton" class="primary-button" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
           <span id="sendButtonLabel"><span data-i18n="sendToClient">发送到客户端</span></span>
@@ -99,7 +81,31 @@
           <span id="handoffPercent" hidden>0%</span>
         </div>
         <button id="openTaskButton" class="secondary-button" type="button" hidden><span data-i18n="openTask">在客户端查看任务</span></button>
+        <details id="learningRangeOptions" class="extension-options"><summary><span data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
+          <label for="learningRangeMode" data-i18n="range_mode_label">学习范围</label><select id="learningRangeMode"><option value="whole" data-i18n="range_whole">完整视频</option><option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option><option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option><option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option><option value="chapter" data-i18n="range_current_chapter">当前章节（需要原始章节线索）</option><option value="custom" data-i18n="range_custom">自定义起止时间</option></select><p id="learningChapterHint" class="muted" role="status"></p><div class="generation-fields"><label for="learningRangeStart"><span data-i18n="ui_start_seconds">开始（秒）</span><input id="learningRangeStart" type="number" min="0" step="0.1" placeholder="0"></label><label for="learningRangeEnd"><span data-i18n="ui_end_seconds">结束（秒）</span><input id="learningRangeEnd" type="number" min="0.1" step="0.1" placeholder="当前视频末尾" data-i18n-placeholder="ui_end_of_the_current_video"></label></div>
+          <button id="useCurrentPositionAsRangeEnd" class="secondary-button" type="button"><span data-i18n="ui_use_current_playback_position_as_the_end">用当前播放位置填结束</span></button>
+          <p class="muted"><span data-i18n="ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_">点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。</span></p>
+          <p id="learningRangeStatus" role="status"></p>
+        </details>
+
+        <details id="permissionDetails" class="extension-options">
+          <summary><span data-i18n="ui_site_permissions_and_data_flow">站点权限与数据流</span></summary>
+          <p class="muted"><span data-i18n="ui_opening_the_panel_reads_subtitle_and_player_evidence_from_the_">打开侧栏时读取当前标签的字幕与播放器线索；媒体预检和任务发送只对已授权站点进行。撤销后会清除该站点缓存并停止后续捕获。</span></p>
+          <p data-i18n="site_permission_data_flow"></p>
+        <p id="modeDescription" class="mode-description"><span data-i18n="ui_uses_existing_subtitles_first_if_unavailable_confirm_local_spe_2">优先读取已有字幕；缺少字幕时，在工作台确认后使用本地语音识别。不分析画面。</span></p>
+          <p id="modelDataDetail" hidden></p>
+          <div id="permissionList" class="permission-list" aria-live="polite"></div>
+          <p id="permissionStatus" role="status"></p>
+        </details>
+        <details id="extensionOptions" class="extension-options"><summary><span data-i18n="ui_note_preferences">笔记偏好</span></summary>
+        <div class="generation-fields">
+          <label><span data-i18n="ui_summary_style">总结风格</span><select id="extensionStyle"><option value="" data-i18n="ui_use_selected_mode">跟随上方模式</option><option value="study" data-i18n="ui_study_notes">学习笔记</option><option value="lecture" data-i18n="ui_lecture_handout">课程讲义</option><option value="concise" data-i18n="ui_key_points">重点速记</option><option value="code" data-i18n="ui_code_tutorial">代码教程</option><option value="academic" data-i18n="ui_paper_guide">论文导读</option><option value="exam" data-i18n="ui_exam_revision">考点复习</option></select></label>
+          <label><span data-i18n="ui_note_format">笔记格式</span><select id="extensionTemplate"><option value="" data-i18n="ui_use_selected_mode">跟随上方模式</option><option value="standard" data-i18n="ui_structured_notes">结构化笔记</option><option value="timeline" data-i18n="ui_timeline">时间轴</option><option value="cornell" data-i18n="ui_cornell_notes">康奈尔笔记</option><option value="qa" data-i18n="ui_q_a_review">问答复习</option><option value="mindmap" data-i18n="ui_hierarchical_outline">层级导图</option></select></label>
+        </div>
+        <label for="extensionPrompt"><span data-i18n="ui_additional_instructions">额外整理要求</span></label><textarea id="extensionPrompt" maxlength="4000" rows="3" placeholder="例如：保留关键代码、操作顺序与原文中的例子" data-i18n-placeholder="ui_for_example_keep_key_code_step_order_and_examples_from_the_sou"></textarea><button id="useClientPreferences" class="secondary-button" type="button"><span data-i18n="ui_load_workspace_note_preferences">载入工作台笔记偏好</span></button><p id="extensionOptionsStatus" role="status"></p></details>
       </section>
+
+
 
 
 

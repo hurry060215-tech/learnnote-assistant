@@ -121,6 +121,13 @@ async function run() {
       phase="connect";
       await page.evaluate(()=>__localeFixture.connect());await page.waitForFunction(()=>__learnnoteSidepanel.getState().clientConnected);
       assert.equal(await page.locator("#videoTitle").innerText(),FIXTURE.title);
+      if (item.width === 390 && item.zoom === 100) {
+        assert.match(await page.locator("#videoMeta").innerText(), /P1/);
+        assert.deepEqual((await page.locator("#actionDestination").innerText()).match(/https?:\/\/[^\s。]+/gu)?.map(url => new URL(url.replace(/[.,;]+$/, "")).hostname).filter(host => host === "www.bilibili.com"), ["www.bilibili.com"]);
+        assert(await page.locator("#sendButton").evaluate(button => button.getBoundingClientRect().bottom <= innerHeight),
+          "The current-page action should be visible on the initial panel");
+        await page.screenshot({path:path.join(out, `${prefix}-first-screen.png`)});
+      }
       assert.equal(await page.locator("html").getAttribute("lang"),item.locale.startsWith("en")?"en":"zh-CN");
       phase="range-and-options";
       await page.locator("#learningRangeOptions > summary").click();await page.locator("#learningRangeMode").selectOption("chapter");

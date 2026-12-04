@@ -54,7 +54,7 @@
     "message": "客户端功能"
   },
   "site_permission_data_flow": {
-    "message": "已授权站点在需要来源预检时，页面候选会交给本机工作台。视频处理可能读取页面和媒体候选域的相关 Cookie，并只发送给本机工作台；仅字幕模式不读取 Cookie。总结模型会接收来源标题、页面链接、必要字幕和整理要求；图文模式另含选定画面。本任务开始前另行同意后，才会发送最多 4,000 字符页面上下文；页面全文兜底需单独审阅同意（页面最多 50,000 字符，字幕线索最多 10,000 字符）。本机网关也可能转发。Cookie 请求字段不会发送给模型；标题、链接和页面文本按已有规则遮盖常见凭据，但遮盖不是完整的隐私检查。"
+    "message": "授权后，媒体预检将候选资源发送给本机工作台。视频处理可能读取当前页面与媒体站点的 Cookie，仅发给本机服务。Cookie 请求字段不会发送给模型。仅字幕模式不读取 Cookie。"
   },
   "incompatible_client_title": {
     "message": "扩展与客户端协议不兼容"
@@ -958,5 +958,26 @@
   },
   "community_invalid_destination": {
     "message": "需要有效的本地服务地址；尚未发送请求。"
+  },
+  "action_local_handoff": {
+    "message": "需要站点权限：{site}。发送到本机工作台。"
+  },
+  "action_caption_model": {
+    "message": "所选字幕将发送给你配置的模型 {model}（{host}）。"
+  },
+  "action_deferred_model": {
+    "message": "在工作台确认后，字幕将发送给模型 {model}（{host}）。"
+  },
+  "action_visual_model": {
+    "message": "在工作台确认后，所选字幕和画面将发送给模型 {model}（{host}）。"
+  },
+  "action_local_transcript": {
+    "message": "需要站点权限：{site}。字幕交给本机工作台保存，不调用模型。"
+  },
+  "model_host_unconfirmed": {
+    "message": "服务地址待确认"
+  },
+  "part_unconfirmed": {
+    "message": "分 P 待确认"
   }
 }
