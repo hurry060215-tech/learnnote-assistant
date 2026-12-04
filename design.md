@@ -259,34 +259,28 @@ resize.
 
 ## Public website
 
-The existing `site/index.html`, `site/privacy.html`, and `site/security.html` share
-`site/home.css`. They reuse the light canvas, panel, ink, muted, line, accent, and
-tint values above, with the same 7px control / 12px bounded-preview radii. The site
-has no dark-mode control. Do not imply that app theme preferences apply to it.
+The static homepage and the privacy and security documents share `site/home.css`.
+They follow the operating system's light or dark setting using the workspace's
+semantic palette. The existing self-hosted `LearnNote Site Sans` subset and the
+Chinese system font stack also work offline. Keep paragraph, caption, and control
+text at 16px or larger. Focus rings, 44px minimum primary navigation targets,
+reduced-motion and forced-colors support apply across the site.
 
-- Main container: min(1120px, viewport minus 64px), centered; 20px side gutters
-  at <=700px. Hero text has its own centered 760px maximum column (700px at
-  <=1000px); it deliberately does not share the wider preview's leading edge.
-- Website body: 16px / 1.8, weight 400. Hero title: clamp(36px, 3.8vw, 52px) /
-  1.35, weight 600; <=700px uses clamp(30px, 8.5vw, 42px) / 1.4. Hero explanation:
-  18px / 1.85, becoming 16px on narrow screens.
-- Main sections have 64px vertical padding and 72px two-column gaps; <=1000px
-  gaps reduce to 40px; <=700px sections stack with 40px padding and 32px gaps.
-  Section titles are 34–36px desktop and 29px narrow; supporting text is 15–18px.
-- Legal reading column: min(760px, viewport minus 64px), 56px top / 72px bottom
-  spacing; <=700px uses 20px side gutters and 36px / 48px vertical spacing.
-  Legal title is 36px (30px narrow), subheadings 22px (21px narrow), body 16px / 1.85.
-- Links and tabs have >=44px targets; primary CTA has >=48px height. Hover uses
-  the same 140ms color transition; reduced-motion removes smooth scrolling and
-  transitions. The product illustration is labeled as an interactive example,
-  with synthetic content and a release-version caveat, not a live user record.
+The homepage opens with the Windows download and a link to the sample note.
+The adjacent light and dark screenshots show the actual local reading workspace,
+captured in Edge with a synthetic completed task titled “理解梯度下降”. The sample
+note uses the same teaching example throughout. A reader can follow its key point
+to the subtitle at 00:42 and then to a personal reflection. Arrow keys, Home and
+End navigate its tabs. With JavaScript disabled, all three excerpts remain
+readable and linked by ordinary fragments.
 
-`LearnNote Site Sans` is the existing licensed, self-hosted character subset,
-followed by the app's Chinese-capable sans stack. It is not a full arbitrary-text
-font: see `site/assets/fonts/README.md` for coverage and fallback limits. The site
-visual gate records actual rendered fonts, including legal text fallback. Keep
-download, documentation, store, privacy, and security destinations on their
-existing routes; visual changes do not authorize analytics or external scripts.
+The page uses a centered 1280px maximum, two columns above 850px and a single
+column below. The three download choices stack below 620px. Desktop and mobile
+prose align left. Source selection, privacy, and offline first-use requirements
+remain visible in text. Preserve the Windows installer, browser extension ZIP,
+and macOS source links on a confirmed public release tag while the repository is
+preparing its next release. The screenshots present teaching data, without
+implying a model-quality benchmark.
 
 ## Required visual review
 

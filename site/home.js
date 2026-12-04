@@ -1,57 +1,58 @@
 "use strict";
-// These are educational examples, never a simulated live task.
-function selectTab(button, panels) {
-  const group = button.closest('[role="tablist"]');
-  for (const tab of group.querySelectorAll('[role="tab"]')) {
-    const selected = tab === button;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
+
+// The unenhanced page exposes all three excerpts and ordinary fragment links.
+const tabs = [...document.querySelectorAll(".note-tabs a")];
+const panels = [...document.querySelectorAll(".sample-paper")];
+const group = document.querySelector(".note-tabs");
+
+function showPanel(id, focus = false) {
+  const selected = tabs.find(tab => tab.hash === "#" + id);
+  if (!selected) return;
+  for (const tab of tabs) {
+    tab.setAttribute("aria-selected", String(tab === selected));
+    tab.tabIndex = tab === selected ? 0 : -1;
   }
-  for (const panel of panels)
-    panel.hidden = panel.id !== button.getAttribute("aria-controls");
+  for (const panel of panels) panel.hidden = panel.id !== id;
+  if (focus) selected.focus({ preventScroll: true });
 }
-function installTabs(attribute, panels) {
-  const tabs = [...document.querySelectorAll(`[${attribute}]`)];
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => selectTab(tab, panels));
-    tab.addEventListener("keydown", (event) => {
-      const directions = {
-        ArrowRight: 1,
-        ArrowLeft: -1,
-        Home: -index,
-        End: tabs.length - 1 - index,
-      };
-      if (!Object.hasOwn(directions, event.key)) return;
-      event.preventDefault();
-      const next =
-        tabs[(index + directions[event.key] + tabs.length) % tabs.length];
-      next.click();
-      next.focus();
-    });
+
+function panelFromLocation() {
+  const id = location.hash.slice(1);
+  if (panels.some(panel => panel.id === id)) showPanel(id);
+}
+
+group.setAttribute("role", "tablist");
+tabs.forEach((tab, index) => {
+  const panel = document.getElementById(tab.hash.slice(1));
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", panel.id);
+  panel.setAttribute("role", "tabpanel");
+  panel.tabIndex = 0;
+  tab.addEventListener("click", event => {
+    event.preventDefault();
+    showPanel(panel.id, true);
   });
-}
-installTabs("data-demo", document.querySelectorAll(".sample-paper"));
-installTabs("data-route", [
-  document.getElementById("caption-route"),
-  document.getElementById("transcription-route"),
-]);
-document.querySelectorAll("[data-open-source]").forEach((button) =>
-  button.addEventListener("click", () => {
-    const tab = document.getElementById("demo-source-tab");
-    tab.click();
-    tab.focus({ preventScroll: true });
-  }),
-);
-document.querySelectorAll("[data-open-heading]").forEach((button) =>
-  button.addEventListener("click", () => {
-    const tab = document.getElementById("demo-note-tab");
-    tab.click();
-    const heading = document.getElementById(`demo-${button.dataset.openHeading}`);
-    if (heading) {
-      heading.focus({ preventScroll: true });
-      heading.scrollIntoView({ block: "nearest", behavior: "auto" });
-    } else {
-      tab.focus({ preventScroll: true });
-    }
-  }),
-);
+  tab.addEventListener("keydown", event => {
+    let next;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    showPanel(tabs[next].hash.slice(1), true);
+  });
+});
+document.querySelectorAll("[data-view]").forEach(link => {
+  link.addEventListener("click", event => {
+    event.preventDefault();
+    showPanel(link.dataset.view, true);
+  });
+});
+showPanel("demo-note");
+panelFromLocation();
+window.addEventListener("hashchange", panelFromLocation);
+
+const screenshot = document.querySelector(".product img");
+screenshot.addEventListener("load", () => { screenshot.closest("a").href = screenshot.currentSrc; });
+if (screenshot.complete && screenshot.currentSrc) screenshot.closest("a").href = screenshot.currentSrc;

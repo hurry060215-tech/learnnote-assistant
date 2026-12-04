@@ -439,10 +439,10 @@ def build_matrix(*, include_acceptance_gate: bool = True) -> list[ReadinessItem]
             "faster-whisper",
             "extension",
             "LEARNNOTE_LLM_API_KEY",
-            "D:\\Projects\\learnnote-assistant",
             "audit-learning-platform.ps1",
             "audit-product-acceptance.ps1",
         ])
+        and has_all(launcher, ["$env:LEARNNOTE_DATA_DIR", "$configuredDataDir", 'Join-Path $projectRoot "data"'])
         and has_all(web_html + web_js + backend_main, ["startupReadiness", "startupReadinessItems", "yt_dlp_available"])
         and has_all(doctor, ["project location", "backend runtime", "script_check"])
         and startup_bootstrap_contract(launcher, backend_start, desktop_start, desktop_requirements)
@@ -504,6 +504,10 @@ def build_matrix(*, include_acceptance_gate: bool = True) -> list[ReadinessItem]
     ))
 
     public_site_content_contract = (
+        has_all(public_site_html, ["看一篇示例笔记", "理解梯度下降", 'id="demo-note"', 'id="demo-source"',
+                                   'id="demo-personal"', "learnnote-gradient-reader.png", "下载 Windows 版",
+                                   "下载扩展 ZIP", "下载 macOS 源码", "/releases/download/", "privacy.html"])
+        or
         has_all(public_site_html, ['id="demo-note"', 'id="demo-source"', 'id="demo-outline"', 'id="caption-route"', 'id="transcription-route"', 'id="download"', '/releases/latest', 'privacy.html', '示例'])
         or
         has_all(public_site_html, ["查看来源", "修改正文", "字幕摘录", "/releases/latest", "隐私说明"])
@@ -535,9 +539,8 @@ def build_matrix(*, include_acceptance_gate: bool = True) -> list[ReadinessItem]
         "The static no-login site shows a reproducible teaching case, real client evidence, clear data boundaries, and verified release links without exposing processing APIs." if public_site_ready else "Public-site case, privacy, visual acceptance, or deployment evidence is incomplete.",
         [
             (ROOT / "site" / "index.html", "public product, reproducible case, privacy, and download content"),
-            (ROOT / "site" / "assets" / "learnnote-workspace-v0126.png", "real desktop workspace screenshot"),
-            (ROOT / "site" / "assets" / "learnnote-case-gradient.png", "real completed teaching-note task screenshot"),
-            (ROOT / "site" / "assets" / "learnnote-case-grid.jpg", "real visual-window frame grid"),
+            (ROOT / "site" / "assets" / "learnnote-gradient-reader.png", "desktop reader with a synthetic learning-rate lesson"),
+            (ROOT / "site" / "assets" / "learnnote-gradient-reader-dark.png", "dark reader for the same teaching case"),
             (ROOT / "PRIVACY.md", "data handling and external-service disclosure"),
             (ROOT / "SECURITY.md", "supported version and vulnerability reporting"),
             (ROOT / "scripts" / "site-visual-acceptance.cjs", "desktop/mobile visual and interaction acceptance"),
