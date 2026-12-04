@@ -58,6 +58,17 @@ class ClaimQuotationBoundaryTests(unittest.TestCase):
                 self.assertEqual(result["verification"], "direct")
                 self.assertFalse(result["review_required"])
 
+    def test_canonical_spelling_preserves_saved_spans_and_significant_symbols(self):
+        claim = "Un cafe\u0301 frais."
+        result = self.projection(claim, "Un café frais.")
+        item = result["claims"][0]
+        self.assertEqual(item["verification"], "direct")
+        self.assertEqual(claim[item["source_span"]["start"]:item["source_span"]["end"]], claim)
+        self.assertEqual(item["text"], claim)
+        for changed, anchor in (("Un cafe frais.", "Un café frais."),
+                                ("The area is 4 m2.", "The area is 4 m².")):
+            self.assertNotEqual(self.projection(changed, anchor)["claims"][0]["verification"], "direct")
+
     def test_legacy_and_future_contracts_downgrade_without_losing_candidate_links(self):
         original = self.projection("电机才能运行。", "只有盖板锁紧后，电机才能运行。")
         for version in (1, 3, 4, 5, 6, "7", 7.9, True, CLAIM_SCHEMA_VERSION + 1):

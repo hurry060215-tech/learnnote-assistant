@@ -9,6 +9,22 @@ from app.models import FrameSample
 
 
 class LocalOcrTests(unittest.TestCase):
+    def test_low_contrast_monochrome_input_retains_pixel_coordinates_and_original_bytes(self):
+        from PIL import Image
+        from app.local_ocr import _frame_for_ocr
+        sample = Image.new("RGB", (3, 1))
+        sample.putdata([(104, 104, 104), (170, 170, 170), (236, 236, 236)])
+        original = sample.tobytes()
+        prepared = _frame_for_ocr(sample)
+        self.assertEqual(prepared.size, sample.size)
+        self.assertEqual(prepared.getextrema(), (0, 255))
+        self.assertEqual(sample.tobytes(), original)
+        color = Image.new("RGB", (3, 1))
+        color.putdata([(90, 180, 180), (180, 90, 180), (180, 180, 90)])
+        self.assertIs(_frame_for_ocr(color), color)
+        for unchanged in (Image.new("L", (1, 1), 124), prepared):
+            self.assertIs(_frame_for_ocr(unchanged), unchanged)
+
     @unittest.skipUnless(ocr_available(), 'Optional OCR runtime is not installed')
     def test_installed_engine_recognizes_a_real_local_image(self):
         from PIL import Image, ImageDraw, ImageFont
