@@ -2,7 +2,6 @@
 (function (root) {
 function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersion, now, setTimeout, clearTimeout, createAbortController, defaultBackendUrl: DEFAULT_BACKEND_URL, protocolVersion: EXTENSION_PROTOCOL_VERSION }) {
   async function storedBackendUrl() {
-    if (!getStorage()?.local?.get) return DEFAULT_BACKEND_URL;
     try {
       const stored = await getStorage().local.get(["backendUrl"]);
       const value = String(stored?.backendUrl || "").trim();
@@ -13,13 +12,13 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return DEFAULT_BACKEND_URL;
   }
 
-  async function pairingHeaders(backendUrl, headers = {}) {
+  async function pairingHeaders(backendUrl, headers = {}, rejected = null) {
     const normalized = String(backendUrl || DEFAULT_BACKEND_URL).replace(/\/$/, "");
     try {
       const stored = await getStorage().local.get({ pairingTokens: {} });
       const cached = stored?.pairingTokens?.[normalized];
-      if (!cached || Number(cached.expiresAt || 0) <= now() + 15000) {
-        const response = await fetch(`${normalized}/api/pairing/issue`);
+      if (!cached || cached.token === rejected || Number(cached.expiresAt || 0) <= now() + 15000) {
+        const response = await fetch(`${normalized}/api/pairing/issue`, { redirect: "error" });
         const payload = await response.json().catch(() => ({}));
         if (response.ok && payload?.token) {
           const pairingTokens = { ...(stored?.pairingTokens || {}), [normalized]: {
@@ -86,18 +85,25 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return payload;
   }
 
+  async function sendPaired(url, send) {
+    const origin = new URL(url).origin, json = { "Content-Type": "application/json" };
+    const headers = await pairingHeaders(origin, json);
+    const response = await send(headers);
+    if (response.status !== 401) return response;
+    // A 401 rejects the action before execution. Recheck any source guard on resend.
+    return send(await pairingHeaders(origin, json, headers["X-LearnNote-Pairing"]));
+  }
+
   async function postJsonWithRetry(url, body, fallback, attempts = 2, beforeSend = null) {
     let lastError = null;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
-        const headers = await pairingHeaders(new URL(url).origin, { "Content-Type": "application/json" });
-        const blocked = beforeSend ? await beforeSend() : null;
-        if (blocked) return blocked;
-        const response = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body)
+        let blocked;
+        const response = await sendPaired(url, async headers => {
+          blocked = await beforeSend?.();
+          return blocked || fetch(url, { method: "POST", headers, redirect: "error", body: JSON.stringify(body) });
         });
+        if (blocked) return blocked;
         if (response.ok !== false || response.status < 500 || attempt === attempts - 1) {
           return await backendJsonResponse(response, fallback);
         }
@@ -110,10 +116,8 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return { ok: false, error: lastError?.message || fallback };
   }
 
-  return Object.freeze({ storedBackendUrl, pairingHeaders, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry });
+  return Object.freeze({ storedBackendUrl, pairingHeaders, sendPaired, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry });
 }
 
-root.LearnNoteBackendTransport = Object.freeze({
-  createBackendTransport,
-});
+root.LearnNoteBackendTransport = Object.freeze({ createBackendTransport });
 })(globalThis);

@@ -839,6 +839,9 @@
   "progress_reconnecting": {
     "message": "Reconnecting and syncing. Visible sections remain unverified drafts."
   },
+  "quick_artifacts_unavailable": {
+    "message": "Some task results could not be read. Available results can still be saved. Open the workspace to check the task."
+  },
   "progress_paused": {
     "message": "Reading paused. Check the workspace connection and retry. Visible sections remain unverified drafts."
   },

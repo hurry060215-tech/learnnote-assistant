@@ -107,7 +107,9 @@ async function until(check, label, timeout = 20000) {
     assert(!(await page.locator("#courseUpgradeDownload").isChecked())); assert(!(await page.locator("#courseUpgradeShare").isChecked()));
     assert(await page.locator("#courseUpgradeConfirm").isDisabled());
     const disclosure = await page.locator("#toolBody").innerText();
-    assert.match(disclosure, /www.bilibili.com.*p=1/); assert.match(disclosure, /媒体\/处理预算/); assert.match(disclosure, /下载流量可能超过/);
+    const links = Array.from(disclosure.matchAll(/https?:\/\/[^\s<>，。；]+/g), ([link]) => URL.parse(link));
+    assert(links.some(url => url?.origin === "https://www.bilibili.com"
+      && !url.username && !url.password && url.searchParams.getAll("p").join(",") === "1")); assert.match(disclosure, /媒体\/处理预算/); assert.match(disclosure, /下载流量可能超过/);
     assert.match(disclosure, /字幕文本、上方模型来源标题与网址/); assert.match(disclosure, /synthetic-vision/); assert.match(disclosure, /发送给模型的来源标题/); assert.match(disclosure, /发送给模型的来源网址/);
     await capture("review"); await page.locator("#courseUpgradeDownload").check(); assert(await page.locator("#courseUpgradeConfirm").isDisabled()); await capture("consent", true);
     const cancelled = await completedAction(page, "DELETE", `${base}${prefix}/upgrade-preview/${cancelledReview.preview_id}`, () => page.locator("#courseUpgradeCancel").click());

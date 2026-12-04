@@ -107,20 +107,22 @@ if ($previousBackendOrigin -and $previousBackendOrigin -ne $backendUrl) {
 }
 Set-Location $backendDir
 
-function Test-PythonImports {
-  param([string]$Code)
+function Test-InstalledRequirements {
+  param([string]$Requirements)
 
   $previousErrorActionPreference = $ErrorActionPreference
   try {
     $ErrorActionPreference = "Continue"
-    & $python -c $Code 2>$null | Out-Null
+    # Ask the installer to check the declared versions, markers and transitive
+    # dependencies. A complete environment works offline without being changed.
+    & $python -m pip install --disable-pip-version-check --dry-run --no-index -r $Requirements 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
   } finally {
     $ErrorActionPreference = $previousErrorActionPreference
   }
 }
 
-if (-not (Test-PythonImports "import fastapi, uvicorn, requests, PIL, yt_dlp, openai, imageio_ffmpeg")) {
+if (-not (Test-InstalledRequirements "requirements.txt")) {
   Write-Host "Installing backend dependencies..."
   Write-Host "Network retries are limited; a stalled package source will fail with a retryable error instead of waiting indefinitely." -ForegroundColor DarkYellow
   & $python -m pip install --timeout 30 --retries 2 --upgrade pip
@@ -130,7 +132,7 @@ if (-not (Test-PythonImports "import fastapi, uvicorn, requests, PIL, yt_dlp, op
 }
 
 if ($InstallAsr) {
-  if (-not (Test-PythonImports "import faster_whisper, av; assert int(av.__version__.split('.')[0]) < 19")) {
+  if (-not (Test-InstalledRequirements "requirements.asr.txt")) {
     Write-Host "Installing optional faster-whisper ASR dependency." -ForegroundColor Cyan
     Write-Host "This is a large first-time download and may take several minutes; pip progress will remain visible." -ForegroundColor DarkYellow
     & $python -m pip install --timeout 30 --retries 2 --progress-bar on -r requirements.asr.txt
@@ -143,4 +145,9 @@ if ($BootstrapOnly) {
   return
 }
 
-& $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port
+Push-Location $projectRoot
+try {
+  & $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port --app-dir $backendDir
+} finally {
+  Pop-Location
+}

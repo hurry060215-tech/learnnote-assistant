@@ -28,26 +28,26 @@ async function bounded(operation, ms = 2000) {
 }
 async function captureFailure(page, evidence, error, out, write = fs.writeFileSync) {
   const report = { passed: false, failure: safeError(error), ...evidence, diagnostic_errors: [] };
-  if (!page) {
-    report.page_state = "not-created";
-    write(path.join(out, "failure.json"), JSON.stringify(report, null, 2), "utf8");
-    return report;
+  if (!page) report.page_state = "not-created";
+  else {
+    try {
+      report.page_path = safePath(page.url());
+      report.dom = await bounded(() => page.evaluate(() => ({
+        ready_state: document.readyState,
+        assistant_count: document.querySelectorAll('#aiAssistant').length,
+        toolbar_count: document.querySelectorAll('.toolbar').length,
+        module_scripts: Array.from(document.querySelectorAll('script[type="module"]')).slice(0, 20).map(el => {
+          const url = new URL(el.src, location.href);
+          return url.origin === location.origin && url.pathname.length <= 256 && /^\/web\/[a-zA-Z0-9_.-]+$/.test(url.pathname) ? url.pathname : '[other-script]';
+        }),
+      })));
+    } catch (captureError) { report.diagnostic_errors.push(safeError(captureError)); }
+    try {
+      const screenshot = await page.screenshot({ timeout: 5000, animations: 'disabled' });
+      write(path.join(out, 'failure.png'), screenshot, { flag: 'wx', mode: 0o600 });
+    } catch (captureError) { report.diagnostic_errors.push(safeError(captureError)); }
   }
-  try {
-    report.page_path = safePath(page.url());
-    report.dom = await bounded(() => page.evaluate(() => ({
-      ready_state: document.readyState,
-      assistant_count: document.querySelectorAll('#aiAssistant').length,
-      toolbar_count: document.querySelectorAll('.toolbar').length,
-      module_scripts: Array.from(document.querySelectorAll('script[type="module"]')).slice(0, 20).map(el => {
-        const url = new URL(el.src, location.href);
-        return url.origin === location.origin && url.pathname.length <= 256 && /^\/web\/[a-zA-Z0-9_.-]+$/.test(url.pathname) ? url.pathname : '[other-script]';
-      }),
-    })));
-  } catch (captureError) { report.diagnostic_errors.push(safeError(captureError)); }
-  try { await page.screenshot({ path: path.join(out, 'failure.png'), timeout: 5000, animations: 'disabled' }); }
-  catch (captureError) { report.diagnostic_errors.push(safeError(captureError)); }
-  write(path.join(out, 'failure.json'), JSON.stringify(report, null, 2), 'utf8');
+  write(path.join(out, 'failure.json'), JSON.stringify(report, null, 2), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   return report;
 }
 async function runWithEvidence(action, failure, cleanups) {

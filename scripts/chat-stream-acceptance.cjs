@@ -2,10 +2,13 @@ const { chromium } = require("playwright");
 const { observe, captureFailure, runWithEvidence } = require("./chat-stream-diagnostics.cjs");
 const http = require("node:http"), assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 (async () => {
-  const base = process.argv[2] || "http://127.0.0.1:18940", out = process.argv[3] || path.join(os.tmpdir(), "learnnote-stream-ui");
+  const base = process.argv[2] || "http://127.0.0.1:18940";
+  const evidenceRoot = process.argv[3] || path.join(os.tmpdir(), "learnnote-stream-ui");
   const upstream = new URL(base);
   assert(upstream.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(upstream.hostname), "Test upstream must be loopback HTTP");
-  fs.mkdirSync(out, { recursive: true });
+  fs.mkdirSync(evidenceRoot, { recursive: true });
+  const out = fs.mkdtempSync(path.join(evidenceRoot, "run-"));
+  console.log("Streaming evidence:", out);
   let releaseFirst, releaseFinal, releaseHistory, requests = 0, aborted = false, delayHistory = true;
   const responses = new Set();
   const server = http.createServer((req, res) => {

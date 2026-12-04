@@ -49,7 +49,7 @@ def callback_exception_chain(error):
     return result
 
 
-def configure_fixture(root, data, stack, *, resume=False, contention_diagnostics=False):
+def configure_fixture(root, data, stack, *, resume=False, contention_diagnostics=False, contention_output=None):
     if data.is_symlink() or not data.is_dir():
         raise ValueError("Fixture data must be an existing non-symlink directory")
     marker = data / "progressive-slo-fixture.json"
@@ -318,6 +318,28 @@ def configure_fixture(root, data, stack, *, resume=False, contention_diagnostics
 
         diagnostic_route = main.app.routes[-1]
         stack.callback(lambda: main.app.routes.remove(diagnostic_route))
+        if contention_output is not None:
+            output = contention_output.resolve(strict=True)
+            filenames = {"before-restart": "contention-before-restart.json", "final": "contention-final.json"}
+
+            @main.app.post("/_fixture/contention/{stage}", status_code=204)
+            def save_contention_snapshot(stage: str):
+                filename = filenames.get(stage)
+                if filename is None:
+                    raise HTTPException(404, "Unknown contention stage")
+                snapshot = collector.snapshot()
+                assert snapshot["schema_version"] == 1
+                encoded = json.dumps(snapshot, indent=2, allow_nan=False).encode("utf-8")
+                if len(encoded) > 8 * 1024 * 1024:
+                    raise HTTPException(500, "Contention snapshot exceeded its byte limit")
+                try:
+                    with (output / filename).open("xb") as file:
+                        file.write(encoded)
+                except FileExistsError:
+                    raise HTTPException(409, "Contention snapshot already exists") from None
+
+            save_route = main.app.routes[-1]
+            stack.callback(lambda: main.app.routes.remove(save_route))
         metadata["contention_diagnostics"] = True
     return main.app, metadata
 
@@ -327,10 +349,11 @@ def main():
     parser.add_argument("--data-dir", required=True, type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--contention-diagnostics", action="store_true")
+    parser.add_argument("--contention-output", type=Path)
     args = parser.parse_args()
     with ExitStack() as stack:
         app, fixture = configure_fixture(Path(__file__).resolve().parents[1], args.data_dir.absolute(), stack, resume=args.resume,
-            contention_diagnostics=args.contention_diagnostics)
+            contention_diagnostics=args.contention_diagnostics, contention_output=args.contention_output)
         import uvicorn
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
             listener.bind(("127.0.0.1", 0))

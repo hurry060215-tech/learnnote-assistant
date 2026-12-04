@@ -1,7 +1,7 @@
 /* Independent local community handoff. No media capture, cookies, or model calls. */
 (function (root) {
   "use strict";
-  function create({ chrome, fetch, pairingHeaders, now = Date.now, setTimeout, clearTimeout, AbortController }) {
+  function create({ chrome, fetch, sendPaired, now = Date.now, setTimeout, clearTimeout, AbortController }) {
     const epochs = new Map(), operations = new Map(), previews = new Map();
     let permissionEpoch = 0;
     const canonical = value => root.LearnNoteCommunitySource.canonicalPage(value);
@@ -24,9 +24,11 @@
       if (scope.permissionEpoch !== permissionEpoch || epoch(scope.tab) !== scope.epoch || (operation && operations.get(operation.id) !== operation)) fail("community_source_changed");
     }
     async function request(scope, operation, path, method, body) {
-      const headers = await pairingHeaders(scope.base, { "Content-Type": "application/json" });
-      await verify(scope, operation);
-      const response = await fetch(scope.base + path, { method, headers, redirect: "error", signal: operation.controller.signal, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const url = scope.base + path;
+      const response = await sendPaired(url, async headers => {
+        await verify(scope, operation);
+        return fetch(url, { method, headers, redirect: "error", signal: operation.controller.signal, ...(body ? { body: JSON.stringify(body) } : {}) });
+      });
       const value = await response.json();
       await verify(scope, operation);
       if (!response.ok) fail(value?.detail?.code || "community_local_request_failed");
@@ -86,7 +88,7 @@
   }
   root.LearnNoteCommunityTransport = Object.freeze({ create });
   if (root.chrome?.runtime?.id) {
-    const transport = create({ chrome, fetch: (...args) => fetch(...args), pairingHeaders: (...args) => root.pairingHeaders(...args), setTimeout, clearTimeout, AbortController });
+    const transport = create({ chrome, fetch: (...args) => fetch(...args), sendPaired: (...args) => root.sendPaired(...args), setTimeout, clearTimeout, AbortController });
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!["community-settings", "community-preview", "community-save", "community-cancel"].includes(message?.type)) return;
       transport.handle(message, sender).then(respond, error => respond({ error: /^community_[a-z_]+$/.test(error?.message) ? error.message : "community_request_failed" }));

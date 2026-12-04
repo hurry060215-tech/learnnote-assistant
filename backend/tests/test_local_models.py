@@ -5,6 +5,20 @@ from unittest.mock import patch
 from app import local_models
 
 class LocalModelTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(local_models, "find_spec", return_value=object()))
+
+    def test_missing_runtime_shows_install_step_and_never_downloads(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(local_models, "MODEL_CACHE_DIR", Path(root)), \
+             patch.object(local_models, "find_spec", return_value=None), patch.object(local_models.threading, "Thread") as worker:
+            for platform, hint in (("win32", "-InstallAsr"), ("darwin", "requirements.asr.txt")):
+                with self.subTest(platform=platform), patch.object(local_models.sys, "platform", platform):
+                    result = local_models.prepare_model("small")
+                    self.assertEqual(result["status"], "runtime_missing")
+                    self.assertIn(hint, result["message"])
+                    self.assertFalse(result["weights_ready"])
+            worker.assert_not_called()
+
     def test_missing_files_invalidate_success_state_and_allow_reprepare(self):
         with tempfile.TemporaryDirectory() as root, patch.object(local_models, "MODEL_CACHE_DIR", Path(root)), patch.object(local_models, "_states", {"tiny": {"status": "ready"}}), patch.object(local_models.threading, "Thread") as thread:
             self.assertEqual(local_models.model_status("tiny")["status"], "not_downloaded")

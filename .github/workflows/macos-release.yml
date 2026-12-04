@@ -2,20 +2,55 @@ name: macOS Desktop Preview
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_ref:
+        required: true
+        type: string
+    secrets:
+      APPLE_SIGNING_IDENTITY: {}
+      APPLE_CERTIFICATE_BASE64: {}
+      APPLE_CERTIFICATE_PASSWORD: {}
+      APPLE_NOTARY_APPLE_ID: {}
+      APPLE_NOTARY_PASSWORD: {}
+      APPLE_TEAM_ID: {}
+    outputs:
+      signed_artifact_id:
+        value: ${{ jobs.build-macos.outputs.artifact_id }}
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   ORT_DISABLE_TELEMETRY: "1"
   HF_HUB_DISABLE_TELEMETRY: "1"
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+    steps:
+      - id: select
+        env:
+          RELEASE_REF: ${{ inputs.release_ref }}
+          CAN_SIGN: ${{ secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_CERTIFICATE_BASE64 != '' && secrets.APPLE_NOTARY_APPLE_ID != '' && secrets.APPLE_NOTARY_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          # The release calls the signed build. Tags keep an independent unsigned preview.
+          build=true
+          if [[ -n "$RELEASE_REF" && "$CAN_SIGN" != 'true' ]] || [[ -z "$RELEASE_REF" && "$GITHUB_EVENT_NAME" == 'push' && "$CAN_SIGN" == 'true' ]]; then
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
   build-macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: macos-latest
+    outputs:
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
     timeout-minutes: 45
     env:
       APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -26,6 +61,8 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.release_ref || github.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -43,9 +80,12 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - name: Verify macOS checkout freshness
+        env:
+          SOURCE_REF: ${{ inputs.release_ref || github.sha }}
         run: |
           mkdir -p build/macos
-          python scripts/reliability-freshness.py --commit "$GITHUB_SHA" --require-current-ref --output build/macos/freshness.json
+          expected="$(git rev-parse --verify --end-of-options "$SOURCE_REF^{commit}")"
+          python scripts/reliability-freshness.py --commit "$expected" --require-current-ref --output build/macos/freshness.json
       - name: Run macOS contract and desktop tests
         env:
           PYTHONPATH: backend
@@ -94,15 +134,11 @@ jobs:
         if: env.APPLE_SIGNING_IDENTITY == '' || env.APPLE_CERTIFICATE_BASE64 == '' || env.APPLE_NOTARY_APPLE_ID == '' || env.APPLE_NOTARY_PASSWORD == '' || env.APPLE_TEAM_ID == ''
         run: ditto -c -k --sequesterRsrc --keepParent dist/LearnNote.app LearnNote-macOS-unsigned.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: archive
         with:
-          name: LearnNote-macOS-${{ github.run_id }}
+          name: LearnNote-macOS-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             LearnNote-macOS*.zip
             build/macos/freshness.json
           if-no-files-found: error
           retention-days: 14
-      - name: Publish signed macOS asset
-        if: startsWith(github.ref, 'refs/tags/v') && env.APPLE_SIGNING_IDENTITY != '' && env.APPLE_CERTIFICATE_BASE64 != '' && env.APPLE_NOTARY_APPLE_ID != '' && env.APPLE_NOTARY_PASSWORD != '' && env.APPLE_TEAM_ID != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.ref_name }}" LearnNote-macOS.zip --repo "${{ github.repository }}"

@@ -1,4 +1,4 @@
-import { App, normalizePath, TFile, TFolder } from "obsidian";
+import { App, normalizePath, parseYaml, stringifyYaml, TFile, TFolder } from "obsidian";
 import { strFromU8, unzipSync } from "fflate";
 import { annotationSnapshot } from "./annotations";
 import {
@@ -240,11 +240,26 @@ export class LearnNoteImporter {
       `> LearnNote 任务：\`${task.id}\` · 最近同步：${new Date().toLocaleString()}`
     ].join("\n");
     const existingFile = this.app.vault.getAbstractFileByPath(notePath);
-    const existing = existingFile instanceof TFile ? await this.app.vault.read(existingFile) : "";
     const created = !(existingFile instanceof TFile);
     const syncedAt = new Date().toISOString();
-    const merged = mergeGeneratedNote(existing, noteFrontmatter(task, syncedAt), generated);
-    const noteFile = await this.writeText(notePath, merged);
+    const fresh = noteFrontmatter(task, syncedAt);
+    const noteFile = existingFile instanceof TFile
+      ? existingFile
+      : await this.writeText(notePath, mergeGeneratedNote("", fresh, generated));
+    if (existingFile instanceof TFile) {
+      await this.app.vault.process(existingFile, current => {
+        const front = current.startsWith("---") && /^---[^\S\r\n]*\r?\n([\s\S]*?)^---[^\S\r\n]*(?:\r?\n|$)/m.exec(current);
+        if (!front && /^---[^\S\r\n]*(?:\r?\n|$)/.test(current)) {
+          throw new Error("笔记属性区未闭合，请检查后重新同步。");
+        }
+        const prior = front ? parseYaml(front[1]) ?? {} : {};
+        if (typeof prior !== "object" || Array.isArray(prior)) throw new Error("笔记属性区需要是 YAML 映射。");
+        const managed = parseYaml(fresh.split("\n").slice(1, -1).join("\n"));
+        const tags = Array.isArray(prior.tags) ? prior.tags : prior.tags == null ? [] : [prior.tags];
+        const properties = { ...prior, ...managed, tags: [...new Set([...tags, ...managed.tags])] };
+        return mergeGeneratedNote(current, `---\n${stringifyYaml(properties).trimEnd()}\n---`, generated);
+      });
+    }
     await this.writeText(`${folderPath}/_learnnote.json`, JSON.stringify({
       schema_version: 1,
       task_id: task.id,

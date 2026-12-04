@@ -57,3 +57,22 @@ await restarted.api.openClient();
 assert.equal(focusAttempts,2);
 assert.equal(restarted.openedTabs.length,0);
 console.log('Cold start, bounded wait, native focus, duplicate clicks and launch failure passed');
+
+const lesson = videoContext();
+lesson.page.browser_subtitles = Array.from({ length: 12 }, (_, i) => ({ start: i * 55, end: i * 55 + 50, text: `Synthetic cue ${i}` }));
+const questionHeaders = [];
+const qa = await createSidepanelHarness({ contexts: [lesson], stored: {
+  pairingTokens: { 'http://127.0.0.1:8765': { token: 'stale', expiresAt: Date.now() + 600000 } }
+}, fetchOverride: async (url, options) => {
+  if (!url.endsWith('/qa')) return;
+  const token = options.headers['X-LearnNote-Pairing'];
+  questionHeaders.push(token);
+  return token === 'test-pair' ? { ok: true, json: async () => ({ answer: 'Fixture response' }) }
+    : { ok: false, status: 401, json: async () => ({}) };
+} });
+await qa.api.sendToClient();
+qa.elements.get('#quickAskQuestion').value = 'Fixture question';
+await qa.elements.get('#quickAskForm').dispatch('submit');
+assert.deepEqual(questionHeaders, ['stale', 'test-pair']);
+assert.equal(qa.fetchCalls.filter(call => call.url.endsWith('/api/pairing/issue')).length, 1);
+assert.match(qa.elements.get('#quickAskConversation').children.at(-1).innerHTML, /Fixture response/);

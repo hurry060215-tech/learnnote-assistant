@@ -677,7 +677,7 @@ assert_restored()
         self.run_isolated(r"""
 with ExitStack() as enabled_stack:
     enabled_app, enabled_metadata = fixture.configure_fixture(
-        root, data, enabled_stack, resume=True, contention_diagnostics=True)
+        root, data, enabled_stack, resume=True, contention_diagnostics=True, contention_output=data)
     assert enabled_app is app
     assert enabled_metadata['contention_diagnostics'] is True
     diagnostic_routes = [route for route in app.routes if getattr(route, 'path', '') == '/_fixture/contention']
@@ -687,8 +687,29 @@ with ExitStack() as enabled_stack:
     assert report['bounds']['operations'] == 256
     assert report['bounds']['recent_events'] == 256
     assert report['bounds']['slow_events'] == 64
+    from fastapi import HTTPException
+    save = next(route.endpoint for route in app.routes if getattr(route, 'path', '') == '/_fixture/contention/{stage}')
+    try:
+        save('unknown')
+    except HTTPException as error:
+        assert error.status_code == 404
+    else:
+        raise AssertionError('Unexpected snapshot stage accepted')
+    assert not list(data.glob('contention-*.json'))
+    assert save('final') is None
+    saved = data / 'contention-final.json'
+    contents = saved.read_bytes()
+    assert json.loads(contents)['schema_version'] == 1
+    assert len(contents) < 8 * 1024 * 1024
+    try:
+        save('final')
+    except HTTPException as error:
+        assert error.status_code == 409
+    else:
+        raise AssertionError('Previous snapshot was overwritten')
+    assert saved.read_bytes() == contents
     assert_runtime_unchanged()
-assert '/_fixture/contention' not in {getattr(route, 'path', '') for route in app.routes}
+assert not any(getattr(route, 'path', '').startswith('/_fixture/contention') for route in app.routes)
 assert_restored()
 # A changed ownership marker must fail before installation or route exposure.
 (data / 'progressive-slo-fixture.json').write_text('{}', encoding='utf-8')

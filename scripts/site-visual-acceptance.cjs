@@ -137,11 +137,11 @@ const { execFileSync } = require("node:child_process");
       const localTargets = await page.locator('a[href^="#"]').evaluateAll(links => links.map(link => link.getAttribute("href")));
       for (const target of localTargets) assert.equal(await page.locator(target).count(), 1, `Broken anchor ${target}`);
       const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-      assert.equal(await page.locator("#download a.button").getAttribute("href"), repo);
-      assert.equal(await page.locator(".hero a.button").getAttribute("href"), repo);
+      assert.equal(await page.locator("#download a.button").getAttribute("href"), `${repo}/releases/latest/download/LearnNote-Setup-x64.exe`);
+      assert.equal(await page.locator(".hero a.button").getAttribute("href"), `${repo}/releases/latest/download/LearnNote-Setup-x64.exe`);
       assert.equal(await page.locator("#download .all-releases").getAttribute("href"), `${repo}/releases`);
       assert.equal(await page.locator('#extension a[href*="EXTENSION_CONNECTION"]').getAttribute("href"), `${repo}/blob/main/docs/EXTENSION_CONNECTION.md`);
-      assert.equal(new URL(await page.locator('#extension a[href*="chromewebstore"]').getAttribute("href")).hostname, "chromewebstore.google.com");
+      assert.equal(await page.locator('#extension a[href$=".zip"]').getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip");
 
       // Actual keyboard focus, tab wraparound, repeated selection and source return.
       await page.keyboard.press("Tab");
@@ -230,7 +230,7 @@ const { execFileSync } = require("node:child_process");
       await page.goto(base.href);
       await page.evaluate(() => document.fonts.ready);
       assert(await page.locator("#hero-title").isVisible());
-      assert.equal(await page.locator("#download a.button").getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant");
+      assert.equal(await page.locator("#download a.button").getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/latest/download/LearnNote-Setup-x64.exe");
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${mode}: overflow`);
       if (mode === "normal-motion") {
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "smooth");

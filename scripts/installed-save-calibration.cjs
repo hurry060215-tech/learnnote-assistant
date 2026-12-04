@@ -1,5 +1,6 @@
 // Standalone synthetic WinForms calibration. This is not installed acceptance.
 // Reuses the exact installed input helper; never changes WebView download behavior.
+const { withAcceptanceFile, readExpectedBytes } = require('./acceptance-file.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -170,8 +171,11 @@ function bindHost(pid, executable, execute = execFileSync) {
   return { owned_start: start };
 }
 function regularBytes(file, expected) {
-  const stat = fs.lstatSync(file); assert(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1 && stat.size === expected.length);
-  const actual = fs.readFileSync(file); assert.deepEqual(actual, expected);
+  const actual = withAcceptanceFile(file, (fd, stat) => {
+    assert.equal(stat.size, BigInt(expected.length));
+    return readExpectedBytes(fd, expected.length);
+  });
+  assert.deepEqual(actual, expected);
   return { bytes: actual.length, sha256: digest(actual) };
 }
 async function finishCalibration(report, primary, actions) {

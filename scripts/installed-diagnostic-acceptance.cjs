@@ -1,5 +1,6 @@
 // Existing owned installed WebView2 only. No browser launch, context replacement,
 // response mocks, source backend or persisted raw diagnostic/download contents.
+const { withAcceptanceFile, readExpectedBytes } = require('./acceptance-file.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -707,19 +708,27 @@ async function assertSavedBytes(file, expected, timeout = 10000, observation) {
   try {
     do {
       try {
-        const stat = fs.lstatSync(file); observation.stat(stat);
-        assert(stat.isFile() && !stat.isSymbolicLink(), 'Native saved output must be a regular file');
-        assert(stat.size <= expected.length, 'Native saved file exceeded reviewed byte length');
-        const stamp = `${stat.size}:${stat.mtimeMs}`;
-        if (stat.size === expected.length && previous === stamp) {
-          assert(fs.readFileSync(file).equals(expected), 'Native saved bytes differ from the reviewed API response');
+        const sample = withAcceptanceFile(file, (fd, stat) => {
+          const size = Number(stat.size);
+          observation.stat({ size, mtimeMs: Number(stat.mtimeNs) / 1e6,
+            isFile: () => true, isSymbolicLink: () => false });
+          assert(size <= expected.length, 'Native saved file exceeded reviewed byte length');
+          const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+          const bytes = size === expected.length && previous === stamp
+            ? readExpectedBytes(fd, expected.length) : null;
+          return { stamp, bytes };
+        });
+        assert(sample, 'Native saved output must be a regular file');
+        if (sample.bytes) {
+          assert(sample.bytes.equals(expected), 'Native saved bytes differ from the reviewed API response');
           observation.finish('verified');
           return { bytes: expected.length, sha256: createHash('sha256').update(expected).digest('hex'), byte_equality: true, native_saved_file: true };
         }
-        previous = stamp;
+        previous = sample.stamp;
       } catch (error) {
         if (error.code !== 'ERR_ASSERTION') observation.error(error);
-        if (!['ENOENT', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+        if (!['ENOENT', 'EBUSY', 'EACCES', 'EAGAIN'].includes(error.code)) throw error;
+        previous = undefined;
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     } while (Date.now() < deadline);
@@ -764,8 +773,8 @@ async function main(args) {
   assert.equal(process.platform, 'win32', 'Installed WebView2 acceptance requires Windows');
   const { chromium } = require('playwright');
   // CDP close is transport-only in this pinned implementation:
-  // https://github.com/microsoft/playwright/blob/v1.64.0/packages/playwright-core/src/server/chromium/chromium.ts
-  assert.equal(require('playwright/package.json').version, '1.64.0');
+  // https://github.com/microsoft/playwright/blob/v1.64.1/packages/playwright-core/src/server/chromium/chromium.ts
+  assert.equal(require('playwright/package.json').version, '1.64.1');
   fs.mkdirSync(config.output, { recursive: true });
   const report = { passed: false, synthetic_only: true, installed_ui: true, installed_api: true,
     api_mocked: false, browser_launched: false, native_app_closed: false, expected_version: expectedVersion,
