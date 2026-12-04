@@ -5,6 +5,15 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
 
+async function checkVisibleType(page) {
+  const undersized = await page.locator("body *").evaluateAll(elements => elements
+    .filter(el => el.getClientRects().length && !el.matches(".sr, .skip") &&
+      [...el.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim()) &&
+      parseFloat(getComputedStyle(el).fontSize) < 16)
+    .map(el => el.tagName + ": " + el.textContent.slice(0, 40)));
+  assert.deepEqual(undersized, [], "All visible reading and action text must be at least 16 px");
+}
+
 async function verify() {
   const output = path.resolve(__dirname, "../../build/prototype-acceptance");
   const previews = path.join(__dirname, "previews");
@@ -24,14 +33,50 @@ async function verify() {
       for (const screen of ["site", "desk", "extension", "reader"]) {
         await page.locator('.main-nav nav [href="#' + screen + '"]').click();
         await page.locator("main h1").waitFor();
+        await checkVisibleType(page);
+        if (screen === "extension") {
+          await page.waitForFunction(() => {
+            const video = document.querySelector("video");
+            return video && video.readyState >= 2 && video.duration >= 162 && video.currentTime >= 133.9;
+          });
+          const video = page.locator("video");
+          await video.evaluate(async el => { el.muted = true; await el.play(); });
+          await page.waitForFunction(() => document.querySelector("video").currentTime > 134.1);
+          await video.evaluate(el => el.pause());
+        }
         await page.screenshot({ path: path.join(output, mode + "-" + screen + ".png") });
       }
       await page.locator('#para-pdf .ref').click();
       assert.equal(await page.locator('.source-card table').count(), 1);
       await page.screenshot({ path: path.join(previews, mode + ".png") });
+      const pdfLink = page.locator('[data-file="pdf"]');
+      assert.equal(await pdfLink.getAttribute("href"), "samples/observations.pdf#page=2");
+      const pdfOpened = context.waitForEvent("page");
+      await pdfLink.click();
+      const pdf = await pdfOpened;
+      await pdf.waitForURL(url => url.href.endsWith("observations.pdf#page=2"));
+      await pdf.close();
+      await page.locator('#para-video .ref').click();
+      const courseOpened = context.waitForEvent("page");
+      await page.locator('[data-file="video"]').click();
+      const course = await courseOpened;
+      await course.waitForURL(url => url.href.endsWith("microclimate.mp4#t=134,162"));
+      await course.waitForFunction(() => {
+        const media = document.querySelector("video");
+        return media && media.readyState >= 2 && media.currentTime >= 133.9 && media.currentTime <= 162;
+      });
+      await course.close();
       await page.locator('.main-nav nav [href="#site"]').click();
       await page.locator('[data-open-source="old"]').click();
       await page.getByRole("dialog").getByText("田野手记", {exact:false}).waitFor();
+      const noteOpened = context.waitForEvent("page");
+      await page.locator('[data-file="old"]').click();
+      const note = await noteOpened;
+      await note.waitForURL(url => url.href.endsWith("field-notes.html#entry-3"));
+      const original = fs.readFileSync(path.join(__dirname, "samples/field-notes.md"), "utf8").trim().split(/\r?\n\r?\n/);
+      assert.deepEqual(await note.locator(".sample-note p").allTextContents(), original.slice(1, 4));
+      assert.equal(await note.locator("[download]").getAttribute("href"), "field-notes.md");
+      await note.close();
       await page.keyboard.press("Escape");
       await page.locator('.main-nav nav [href="#extension"]').click();
       await page.locator('[data-act="send"]').click();
@@ -59,7 +104,7 @@ async function verify() {
       assert.equal(await page.locator("#my-note").inputValue(), "下次分别记录路面和空气的温度。");
       await page.locator('.main-nav nav [href="#desk"]').click();
       await page.getByRole("link", {name:"继续阅读"}).click();
-      assert.equal(await page.evaluate(() => document.activeElement.closest('.paragraph')?.id), "para-old");
+      await page.waitForFunction(() => document.activeElement.closest('.paragraph')?.id === "para-old");
       await page.locator('[data-act="font"]').click();
       assert.equal(await page.locator('#para-old p').evaluate(el => getComputedStyle(el).fontSize), "20px");
       await page.locator('[data-act="theme"]').click();
@@ -68,6 +113,7 @@ async function verify() {
       for (const screen of ["site", "desk", "extension", "reader"]) {
         await page.locator('.main-nav nav [href="#' + screen + '"]').click();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, mode + " " + screen);
+        await checkVisibleType(page);
         await page.screenshot({ path: path.join(output, mode + "-" + screen + "-narrow-dark.png") });
       }
       await page.setViewportSize({width:320,height:500}); // Layout viewport equivalent to 200% zoom at 640px.
