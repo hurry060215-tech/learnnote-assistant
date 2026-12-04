@@ -1,6 +1,7 @@
 // Actual Windows Edge, shipped workspace/settings menu and a synthetic native
 // bridge. No desktop exit/copy/config write, real user paths, server, or model.
 // Run in the authorized hosted Windows visual job; do not bypass local denials.
+const { withAcceptanceFile } = require('./acceptance-file.cjs');
 const assert = require("node:assert/strict");
 const { fixtureTaskCatalog, fixtureMaterialPage } = require('./library-browser-fixture.cjs');
 const fs = require("node:fs"), path = require("node:path");
@@ -137,8 +138,10 @@ async function main() {
         assert.equal(url.origin, BASE, "External request blocked"); assert.equal(request.method(), "GET", "Only synthetic reads are expected");
         if (url.pathname === "/" || url.pathname.startsWith("/web/")) {
           const target = path.resolve(ROOT, url.pathname === "/" ? "web/index.html" : decodeURIComponent(url.pathname.slice(1)));
-          assert(target.startsWith(path.join(ROOT, "web") + path.sep)); assert(fs.statSync(target).isFile());
-          return await route.fulfill({ body: fs.readFileSync(target), contentType: ({ ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2" })[path.extname(target)] || "application/octet-stream" });
+          assert(target.startsWith(path.join(ROOT, "web") + path.sep));
+          const body = withAcceptanceFile(target, fd => fs.readFileSync(fd));
+          assert(Buffer.isBuffer(body), "Expected an ordinary web asset");
+          return await route.fulfill({ body, contentType: ({ ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2" })[path.extname(target)] || "application/octet-stream" });
         }
         const response = syntheticResponse(url.pathname, url.search); assert(response, `Unexpected route: ${url.pathname}`);
         return await route.fulfill({ json: response });

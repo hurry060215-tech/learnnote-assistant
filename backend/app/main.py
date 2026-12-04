@@ -58,6 +58,8 @@ from .media import MediaProcessingError, extract_video_clip, probe_duration, pro
 from .knowledge import add_evidence, answer_from_evidence, evidence_for_task, extract_import_text, preserve_raw_import, remove_evidence, search_evidence
 from .integrations import notion_export_payload
 from .document_exports import sanitize_export_text
+from .export_privacy import redact_export_secrets
+from .summary_outcome import safe_summary_text
 from .embeddings import embedding_status
 from .models import CurrentPageTaskRequest, EvidenceCoverage, MediaIntegrity, MediaPreflightRequest, PagePreflightRequest, RerunFromMediaRequest, ResourceCandidate, SourceEvidence, SourceInputRequest, StorageCleanupRequest, StudyCard, StudyCardPositionRequest, StudyCardStatusRequest, StudyPlanUpdateRequest, StudyReviewRequest, TaskOptions, TaskQuestionRequest, TaskRecord, TranscriptResult, now_iso
 from .observability import read_task_events, redacted_support_manifest, support_event_projection
@@ -2049,9 +2051,14 @@ def task_qa_suggestions(task: TaskRecord, limit: int = 7) -> list[dict]:
     return qa_evidence.task_qa_suggestions(task, limit, format_timestamp=_format_timestamp)
 
 
+def _redact_task_qa_text(value: str) -> str:
+    return safe_summary_text(redact_export_secrets(value))
+
+
 def read_task_qa_history(task_id: str) -> list[dict]:
     return qa_history.read_task_qa_history(
         task_id, read_json=read_json, filename=QA_HISTORY_FILE, sanitize_citations=_sanitize_citations,
+        redact_text=_redact_task_qa_text,
     )
 
 
@@ -2063,7 +2070,7 @@ def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, resul
             raise HTTPException(404, "Task not found") from exc
         return qa_history.append_task_qa_history(
             task, request, result, read_history=read_task_qa_history, write_json=write_json,
-            filename=QA_HISTORY_FILE, sanitize_citations=_sanitize_citations,
+            filename=QA_HISTORY_FILE, sanitize_citations=_sanitize_citations, redact_text=_redact_task_qa_text,
             new_id=lambda: uuid4().hex[:10], now=now_iso,
         )
 
