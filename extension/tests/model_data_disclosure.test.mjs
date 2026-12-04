@@ -12,7 +12,7 @@ for (const locale of ["zh-CN", "en"]) {
     await h.api.checkClient(); await h.api.collectContext(true); h.api.setProcessingMode("study", false);
     const text = h.elements.get("#modelDataDetail").textContent;
     const action = h.elements.get("#actionDestination").textContent;
-    assert.match(action, /www\.bilibili\.com/);
+    assert.deepEqual((action).match(/https?:\/\/[^\s。]+/gu)?.map(url => new URL(url.replace(/[.,;]+$/, "")).hostname).filter(host => host === "www.bilibili.com"), ["www.bilibili.com"]);
     assert.match(action, /synthetic-model.*models\.invalid/);
     assert.doesNotMatch(action, /viewer|secret|token=hidden/);
     assert.match(h.elements.get("#videoMeta").textContent, /P1/);

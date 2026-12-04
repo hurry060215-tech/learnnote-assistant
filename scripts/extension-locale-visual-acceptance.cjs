@@ -123,7 +123,7 @@ async function run() {
       assert.equal(await page.locator("#videoTitle").innerText(),FIXTURE.title);
       if (item.width === 390 && item.zoom === 100) {
         assert.match(await page.locator("#videoMeta").innerText(), /P1/);
-        assert.match(await page.locator("#actionDestination").innerText(), /www\.bilibili\.com/);
+        assert.deepEqual((await page.locator("#actionDestination").innerText()).match(/https?:\/\/[^\s。]+/gu)?.map(url => new URL(url.replace(/[.,;]+$/, "")).hostname).filter(host => host === "www.bilibili.com"), ["www.bilibili.com"]);
         assert(await page.locator("#sendButton").evaluate(button => button.getBoundingClientRect().bottom <= innerHeight),
           "The current-page action should be visible on the initial panel");
         await page.screenshot({path:path.join(out, `${prefix}-first-screen.png`)});
