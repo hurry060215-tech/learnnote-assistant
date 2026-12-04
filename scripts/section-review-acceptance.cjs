@@ -1,5 +1,6 @@
 // Actual browser, isolated real backend, and one local synthetic provider.
 // LEARNNOTE_ACCEPTANCE_BROWSER selects an installed Chromium path; default is Edge.
+const { withAcceptanceFile } = require('./acceptance-file.cjs');
 const assert = require("node:assert/strict");
 const { waitForTaskReader } = require('./library-browser-fixture.cjs');
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
@@ -54,7 +55,8 @@ async function until(check, label, timeout = 20000) {
       const output = {};
       for (const id of [fixture.task_id, fixture.partial_task_id]) for (const name of fs.readdirSync(path.join(data, "tasks", id))) {
         const file = path.join(data, "tasks", id, name);
-        if (fs.statSync(file).isFile()) output[`${id}/${name}`] = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+        const hash = withAcceptanceFile(file, fd => createHash("sha256").update(fs.readFileSync(fd)).digest("hex"));
+        if (hash !== undefined) output[`${id}/${name}`] = hash;
       }
       return output;
     }

@@ -10,7 +10,17 @@ from collections.abc import Callable
 from .models import TaskRecord, TaskQuestionRequest
 from .qa_evidence import clip_text as _clip_text
 
-def read_task_qa_history(task_id: str, *, read_json: Callable, filename: str, sanitize_citations: Callable) -> list[dict]:
+def _redact_history_value(value, redact_text: Callable[[str], str]):
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {key: _redact_history_value(item, redact_text) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_history_value(item, redact_text) for item in value]
+    return value
+
+
+def read_task_qa_history(task_id: str, *, read_json: Callable, filename: str, sanitize_citations: Callable, redact_text: Callable[[str], str]) -> list[dict]:
     data = read_json(task_id, filename, {"items": []})
     if isinstance(data, list):
         items = data
@@ -24,17 +34,17 @@ def read_task_qa_history(task_id: str, *, read_json: Callable, filename: str, sa
             continue
         sanitized = dict(item)
         citations = item.get("citations") if isinstance(item.get("citations"), list) else []
-        trusted_citations = sanitize_citations(citations)
+        accepted_citations = sanitize_citations(citations)
         # A historical answer whose entire evidence trail is player chrome or
         # danmaku should not remain visible after the evidence is rejected.
-        if citations and not trusted_citations:
+        if citations and not accepted_citations:
             continue
-        sanitized["citations"] = trusted_citations
-        sanitized_items.append(sanitized)
+        sanitized["citations"] = accepted_citations
+        sanitized_items.append(_redact_history_value(sanitized, redact_text))
     return sanitized_items
 
 
-def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, result: dict, *, read_history: Callable, write_json: Callable, filename: str, sanitize_citations: Callable, new_id: Callable, now: Callable) -> tuple[dict, list[dict]]:
+def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, result: dict, *, read_history: Callable, write_json: Callable, filename: str, sanitize_citations: Callable, redact_text: Callable[[str], str], new_id: Callable, now: Callable) -> tuple[dict, list[dict]]:
     history = read_history(task.id)
     item = {
         "id": new_id(),
@@ -64,6 +74,7 @@ def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, resul
             if isinstance(citation, dict)
         ],
     }
+    item = _redact_history_value(item, redact_text)
     history.append(item)
     write_json(task.id, filename, {"schema_version": 1, "items": history})
     return item, history

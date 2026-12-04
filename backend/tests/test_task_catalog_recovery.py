@@ -261,6 +261,35 @@ class TaskCatalogRecoveryTests(unittest.TestCase):
         self.assertFalse(blocked["can_apply"])
         self.assertTrue(blocked["diagnostic"])
 
+    def test_recovery_http_errors_expose_only_known_diagnostics(self):
+        from app.routers import task_catalog_recovery as router
+        payload = {"confirm_scope": recovery.SCOPE, "preview_token": "a" * 64}
+        for route in ("preview", "apply"):
+            for exc, status, code in (
+                (ValueError("catalog_busy"), 409, "catalog_busy"),
+                (OSError("private-path-canary"), 422, "catalog_recovery_failed"),
+                (sqlite3.OperationalError("private-sql-canary"), 422, "catalog_recovery_failed"),
+            ):
+                with self.subTest(route=route, code=code), patch.object(router, route + "_task_recovery", side_effect=exc):
+                    response = self.client.post(f"/api/library/catalog/tasks/{route}", json=payload)
+                    self.assertEqual(response.status_code, status)
+                    self.assertEqual(response.json()["detail"]["code"], code)
+                    self.assertNotIn("canary", response.text)
+
+    def test_preview_uses_public_codes_for_source_validation_failures(self):
+        self.corrupt()
+        for exc, code in (
+            (ValueError("task_recovery_manifest_invalid"), "task_recovery_manifest_invalid"),
+            (ValueError("private-schema-canary"), "catalog_recovery_failed"),
+            (OSError("private-source-canary"), "task_recovery_source_missing"),
+        ):
+            with self.subTest(code=code), patch.object(recovery, "_sources", side_effect=exc):
+                response = self.client.post("/api/library/catalog/tasks/preview")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["code"], code)
+                self.assertFalse(response.json()["can_apply"])
+                self.assertNotIn("canary", response.text)
+
     def test_sidecar_writer_at_move_is_preserved_and_blocks_publication(self):
         self.corrupt()
         wal = self.root / "library.sqlite3-wal"
