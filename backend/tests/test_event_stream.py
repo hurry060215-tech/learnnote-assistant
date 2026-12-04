@@ -110,6 +110,7 @@ class EventStreamTests(unittest.TestCase):
 
     def test_sse_frame_preserves_chinese_and_has_reconnect_id(self) -> None:
         frame = sse_frame(7, "draft_ready", {"message": "字幕大纲已可阅读", "progress": 42})
+        self.assertIn("\nretry: 1000\n", frame)
         self.assertTrue(frame.startswith("id: 7\nevent: draft_ready\n"))
         data = next(line[6:] for line in frame.splitlines() if line.startswith("data: "))
         self.assertEqual(json.loads(data)["message"], "字幕大纲已可阅读")
