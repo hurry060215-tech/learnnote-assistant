@@ -51,6 +51,15 @@
         </details>
       </section>
 
+      <details id="sourcePreviewCard" class="quick-result-card source-preview" hidden>
+        <summary><span data-i18n="ui_transcript_preview">原文预览</span> <span id="sourcePreviewCount"></span></summary>
+        <label class="subtitle-search" for="subtitleSearch"><span data-i18n="ui_search_subtitles">搜索字幕</span></label>
+        <input id="subtitleSearch" type="search" placeholder="输入关键词，点击原文回到视频" maxlength="200" data-i18n-placeholder="ui_search_keywords_click_the_transcript_to_revisit_the_video">
+        <p class="preview-caption"><span data-i18n="ui_grouped_by_pauses_and_paragraph_length_keeping_each_original_t">按停顿与段落长度分组，保留每句原始时间；分组不代表 AI 章节。</span></p>
+        <p id="sourceSeekStatus" role="status"></p>
+        <div id="sourcePreviewContent" class="subtitle-sections"></div>
+      </details>
+
       <section class="handoff-card">
         <h2 class="section-title" data-i18n="processingMode">如何整理这个视频</h2>
         <div class="processing-mode-choices" role="radiogroup" aria-label="选择处理方式" data-i18n-aria="chooseProcessingMode">
@@ -98,14 +107,7 @@
 
 
 
-      <details id="sourcePreviewCard" class="quick-result-card source-preview" hidden>
-        <summary><span data-i18n="ui_transcript_preview">原文预览</span> <span id="sourcePreviewCount"></span></summary>
-        <label class="subtitle-search" for="subtitleSearch"><span data-i18n="ui_search_subtitles">搜索字幕</span></label>
-        <input id="subtitleSearch" type="search" placeholder="输入关键词，点击原文回到视频" maxlength="200" data-i18n-placeholder="ui_search_keywords_click_the_transcript_to_revisit_the_video">
-        <p class="preview-caption"><span data-i18n="ui_grouped_by_pauses_and_paragraph_length_keeping_each_original_t">按停顿与段落长度分组，保留每句原始时间；分组不代表 AI 章节。</span></p>
-        <p id="sourceSeekStatus" role="status"></p>
-        <div id="sourcePreviewContent" class="subtitle-sections"></div>
-      </details>
+
 
       <section id="progressiveCard" class="quick-result-card" hidden aria-labelledby="progressiveTitle">
         <h2 id="progressiveTitle" data-i18n="progress_title">逐步阅读</h2>
