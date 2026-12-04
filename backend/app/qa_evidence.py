@@ -348,10 +348,10 @@ def rank_citations_for_question(
 
 def summary_citations(citations: list[dict], limit: int = 6, *, sanitize_citations: Callable, rank_citations: Callable) -> list[dict]:
     """Prefer non-overlapping transcript windows spanning the full timeline."""
-    trusted = sanitize_citations(citations)
+    accepted_citations = sanitize_citations(citations)
     windows = sorted(
         (
-            item for item in trusted
+            item for item in accepted_citations
             if item.get("source") == "transcript" and item.get("granularity") == "window"
         ),
         key=lambda item: float(item.get("start") or 0),
@@ -375,4 +375,4 @@ def summary_citations(citations: list[dict], limit: int = 6, *, sanitize_citatio
             if len(selected) >= limit:
                 break
         return sorted(selected, key=lambda item: float(item.get("start") or 0))
-    return rank_citations(trusted, set(), limit=limit)
+    return rank_citations(accepted_citations, set(), limit=limit)

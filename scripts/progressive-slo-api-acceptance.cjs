@@ -311,7 +311,7 @@ async function main(output = "build/progressive-slo-ui", contentionDiagnostics =
     for (const [key, value] of Object.entries(process.env))
       if (/^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TEMP|TMP|LANG|LC_ALL)$/i.test(key)) env[key] = value;
     Object.assign(env, { PYTHONUTF8: "1", PYTHONUNBUFFERED: "1", PYTHONDONTWRITEBYTECODE: "1" });
-    backend = spawn(process.env.LEARNNOTE_ACCEPTANCE_PYTHON || "python", [path.join(__dirname, "progressive-slo-fixture.py"), "--data-dir", data, ...(resume ? ["--resume"] : []), ...(contentionDiagnostics ? ["--contention-diagnostics"] : [])],
+    backend = spawn(process.env.LEARNNOTE_ACCEPTANCE_PYTHON || "python", [path.join(__dirname, "progressive-slo-fixture.py"), "--data-dir", data, ...(resume ? ["--resume"] : []), ...(contentionDiagnostics ? ["--contention-diagnostics", "--contention-output", out] : [])],
       { cwd: path.resolve(__dirname, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
     backend.on("error", error => { failure = error; });
     backend.on("exit", code => { failure = new Error(`Fixture exited ${code}`); });
@@ -333,11 +333,13 @@ async function main(output = "build/progressive-slo-ui", contentionDiagnostics =
     if (!contentionDiagnostics || !base || !backend || backend.exitCode !== null || backend.signalCode !== null) return;
     report.contention_diagnostics ||= { enabled: true, snapshots: [], errors: [] };
     try {
-      const response = await fetch(base + "/_fixture/contention", { signal: AbortSignal.timeout(5000) });
-      assert(response.ok, "Contention snapshot unavailable");
-      const value = await response.json();
-      const filename = `contention-${label}.json`;
-      fs.writeFileSync(path.join(out, filename), JSON.stringify(value, null, 2));
+      const filenames = new Map([["before-restart", "contention-before-restart.json"], ["final", "contention-final.json"]]);
+      const filename = filenames.get(label);
+      assert(filename, "Unknown contention stage");
+      const response = await fetch(base + "/_fixture/contention/" + label, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(response.status, 204, "Contention snapshot unavailable");
       report.contention_diagnostics.snapshots.push(filename);
     } catch (error) {
       // Optional diagnosis must never mask the original acceptance failure.
