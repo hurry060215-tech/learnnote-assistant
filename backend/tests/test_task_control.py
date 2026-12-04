@@ -110,6 +110,15 @@ class TaskControlTests(unittest.TestCase):
         result = read_task_control(task.id)
         self.assertTrue(result["worker_acknowledged"])
         self.assertFalse(result["callback_finished"])
+        generation = task_generation(task)
+        acknowledged = storage.task_file(task.id).read_bytes()
+        with patch.object(storage, "update_task", wraps=storage.update_task) as write:
+            storage.mark_task_cancelled(task.id, expected_generation=generation)
+            with self.assertRaises(TaskControlConflict):
+                storage.mark_task_cancelled(task.id, expected_generation="stale")
+            write.assert_not_called()
+        self.assertEqual(storage.task_file(task.id).read_bytes(), acknowledged)
+        self.assertFalse(read_task_control(task.id)["callback_finished"])
         finish.set()
         future.result(3)
         self.assertTrue(read_task_control(task.id)["callback_finished"])

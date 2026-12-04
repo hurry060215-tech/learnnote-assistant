@@ -299,6 +299,12 @@ def mark_task_cancelled(task_id: str, *, expected_generation: str | None = None)
         generation = task_generation(record)
         if expected_generation is not None and generation != expected_generation:
             raise TaskControlConflict("stale_generation")
+        # The processor can acknowledge cancellation before unwinding to the
+        # queue callback. Its first receipt is final for this generation; the
+        # queue records callback_finished separately, once work really returns.
+        if (record.status == "cancelled" and record.phase == "cancelled" and record.cancelled_at
+                and record.cancellation_receipt.generation == generation and record.cancellation_receipt.acknowledged_at):
+            return record
         receipt = record.cancellation_receipt.model_copy(deep=True)
         if receipt.generation != generation:
             from .models import TaskCancellationReceipt
