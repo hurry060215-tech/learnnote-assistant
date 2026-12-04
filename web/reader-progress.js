@@ -53,3 +53,34 @@ export function renderEditionStable(element, scroller, key, revision, render) {
   }
   return true;
 }
+
+// Remember the visible paragraph on this browser without storing note text.
+export function bindReadingPlace(element, scroller, win) {
+  const slot = "learnnote.reading-places.v1";
+  const blocks = () => [...element.querySelectorAll("h1,h2,h3,p,li,pre,blockquote")];
+  function read() {
+    const items = JSON.parse(win.localStorage.getItem(slot) || "[]");
+    return Array.isArray(items) ? items : [];
+  }
+  function save() {
+    const { readerSource: id, readerRevision: revision } = element.dataset;
+    if (!id || !revision || !element.getClientRects().length) return;
+    const parts = blocks();
+    const index = parts.findIndex(node => node.getBoundingClientRect().bottom > 0);
+    if (index < 0) return;
+    try {
+      const items = read().filter(item => item && item.id !== id);
+      if (scroller.scrollTop > 0 && element.getBoundingClientRect().top <= 0) {
+        items.push({ id, revision, index });
+      }
+      win.localStorage.setItem(slot, JSON.stringify(items.slice(-100)));
+    } catch { /* Reading remains available when storage is disabled. */ }
+  }
+  win.addEventListener("pagehide", save);
+  return { save, restore() {
+    try {
+      const item = read().find(row => row && row.id === element.dataset.readerSource && row.revision === element.dataset.readerRevision);
+      if (item && Number.isInteger(item.index)) blocks()[item.index]?.scrollIntoView({block:"start", behavior:"instant"});
+    } catch { /* Older or unavailable local state has no saved position. */ }
+  }};
+}

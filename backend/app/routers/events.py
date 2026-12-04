@@ -22,7 +22,7 @@ def sse_frame(event_id: int, event: str, payload: dict[str, Any]) -> str:
 
     safe_event = "".join(character for character in str(event or "task_event") if character.isalnum() or character in {"_", "-"})
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    return f"id: {max(0, int(event_id))}\nevent: {safe_event or 'task_event'}\ndata: {body}\n\n"
+    return f"id: {max(0, int(event_id))}\nevent: {safe_event or 'task_event'}\nretry: 1000\ndata: {body}\n\n"
 
 
 def _terminal_event_snapshot(task_id: str, cursor: int):

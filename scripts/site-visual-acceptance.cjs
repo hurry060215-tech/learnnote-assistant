@@ -11,11 +11,14 @@ const { execFileSync } = require("node:child_process");
     "Run against a loopback static fixture, not a remote or user-data service.");
   const out = path.resolve(process.argv[3] || "build/redesign-site");
   fs.mkdirSync(out, { recursive: true });
+  const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
+  const published = "v0.2.22";
+  const installer = `${repo}/releases/download/${published}/LearnNote-Setup-x64.exe`;
   const report = {
     source_sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
     scope: "Static website, synthetic educational examples, and existing outbound link destinations. External links are inspected, never opened.",
     visual_review: "Real browser PNGs for human review; geometry checks do not establish aesthetic approval.",
-    reflow: "320 CSS-pixel width; equivalent to 200% scaling of a 640px layout, not native browser zoom.",
+    reflow: "320 CSS pixels plus 195 CSS pixels at device scale 2 for the reflow of a 390px mobile screen at 200%.",
     cases: [],
   };
   const browser = await chromium.launch({
@@ -27,9 +30,11 @@ const { execFileSync } = require("node:child_process");
   const primaryWidths = [1440, 390];
   const legalPages = ["privacy.html", "security.html"];
   try {
-    for (const width of [...primaryWidths, 1280, 768, 320]) {
+    for (const width of [...primaryWidths, 1280, 768, 320, 195]) {
       const context = await browser.newContext({
-        viewport: { width, height: width < 700 ? 844 : 960 },
+        viewport: { width, height: width === 195 ? 422 : width < 700 ? 844 : 960 },
+        deviceScaleFactor: width === 195 ? 2 : 1,
+        colorScheme: "light",
         reducedMotion: "reduce",
       });
       await context.route("**/*", route => {
@@ -128,68 +133,56 @@ const { execFileSync } = require("node:child_process");
       await page.goto(base.href);
       assert((await page.title()).includes("LearnNote"));
       await ready();
-      await capture(`site-${width}-home`, ".hero", ["#hero-title", ".hero-copy", "#demo-note h2", "#demo-note p:not(.sample-meta)"]);
-      for (const id of ["workspace", "workflow", "download", "extension", "privacy"])
-        assert.equal(await page.locator(`#${id}`).count(), 1);
-      for (const control of await page.locator(".hero-actions a, .site-header nav a, .preview-tabs button, .route-tabs button").all()) {
-        if (await control.isVisible()) assert((await control.boundingBox()).height >= 44, "Primary touch target smaller than 44px");
-      }
-      const localTargets = await page.locator('a[href^="#"]').evaluateAll(links => links.map(link => link.getAttribute("href")));
+      await capture(`site-${width}-home`, ".hero", ["#hero-title", ".hero-copy", "#demo-note h3", "#demo-note p"]);
+      assert.equal(await page.locator(".hero-copy").innerText(), "把视频和资料整理成笔记，点回原话，写下自己的理解。笔记保存在你的电脑上。");
+      const screenshot = page.locator(".product img");
+      assert(await screenshot.evaluate(img => img.complete && img.naturalWidth > 1000 && img.currentSrc.endsWith("learnnote-gradient-reader.png")));
+      for (const control of await page.locator(".hero-actions a, .site-header nav a, .note-tabs a, .download-grid a").all())
+        assert((await control.boundingBox()).height >= 44, "Primary touch target smaller than 44px");
+      const localTargets = await page.locator('a[href^="#"]').evaluateAll(links => links.map(link => link.hash));
       for (const target of localTargets) assert.equal(await page.locator(target).count(), 1, `Broken anchor ${target}`);
-      const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-      assert.equal(await page.locator("#download a.button").getAttribute("href"), `${repo}/releases/latest/download/LearnNote-Setup-x64.exe`);
-      assert.equal(await page.locator(".hero a.button").getAttribute("href"), `${repo}/releases/latest/download/LearnNote-Setup-x64.exe`);
-      assert.equal(await page.locator("#download .all-releases").getAttribute("href"), `${repo}/releases`);
-      assert.equal(await page.locator('#extension a[href*="EXTENSION_CONNECTION"]').getAttribute("href"), `${repo}/blob/main/docs/EXTENSION_CONNECTION.md`);
-      assert.equal(await page.locator('#extension a[href$=".zip"]').getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip");
-
-      // Actual keyboard focus, tab wraparound, repeated selection and source return.
+      const siteText = await page.locator("main p, main figcaption, main summary, main a, main code").evaluateAll(nodes =>
+        nodes.filter(node => node.getClientRects().length).map(node => ({ text: node.textContent.trim(), size: parseFloat(getComputedStyle(node).fontSize) })));
+      assert(siteText.every(item => item.size >= 16), `Visible copy below 16px: ${JSON.stringify(siteText.filter(item => item.size < 16))}`);
+      for (const selector of [".hero a.primary", "#download a.primary"])
+        assert.equal(await page.locator(selector).getAttribute("href"), installer);
+      assert.equal(await page.locator("#extension .button").getAttribute("href"), `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`);
+      assert.equal(await page.locator("#macos .button").getAttribute("href"), `${repo}/archive/refs/tags/${published}.zip`);
+      assert.equal(await page.locator(".release-link").getAttribute("href"), `${repo}/releases/tag/${published}`);
       await page.keyboard.press("Tab");
       assert(await page.locator(".skip-link").evaluate(el => el === document.activeElement));
       if (primaryWidths.includes(width))
         await page.screenshot({ path: path.join(out, `site-${width}-keyboard-focus.png`) });
       await page.keyboard.press("Enter");
       assert(await page.locator("#main").evaluate(el => el === document.activeElement));
-      await page.locator("#demo-source-tab").click();
+      await page.locator('.hero a[href="#workspace"]').click();
+      assert.equal(new URL(page.url()).hash, "#workspace");
+      await page.locator('#demo-note [data-view="demo-source"]').click();
       await assertTab("#demo-source-tab", "#demo-source");
-      assert(!(await page.locator("#demo-note").isVisible()));
-      if (primaryWidths.includes(width)) {
-        await page.locator("#workspace").scrollIntoViewIfNeeded();
-        await capture(`site-${width}-source`, "#workspace", ["#demo-source h2", ".sample-cue.highlighted p"]);
-      }
-      await page.locator("#demo-source-tab").press("ArrowRight");
-      await assertTab("#demo-outline-tab", "#demo-outline");
-      await page.locator('[data-open-heading="points"]').click();
+      assert(await page.locator("#demo-source-tab").evaluate(el => el === document.activeElement));
+      if (primaryWidths.includes(width)) await capture(`site-${width}-source`, "#workspace .wrap", ["#demo-source h3", ".quote p"]);
+      await page.locator('#demo-source [data-view="demo-personal"]').click();
+      await assertTab("#demo-personal-tab", "#demo-personal");
+      if (primaryWidths.includes(width)) await capture(`site-${width}-personal`, "#workspace .wrap");
+      await page.locator("#demo-personal-tab").press("ArrowRight");
       await assertTab("#demo-note-tab", "#demo-note");
-      assert(await page.locator("#demo-points").evaluate(el => el === document.activeElement));
-      await page.locator("#demo-note [data-open-source]").click();
+      await page.locator("#demo-note-tab").press("End");
+      await assertTab("#demo-personal-tab", "#demo-personal");
+      await page.locator("#demo-personal-tab").press("ArrowLeft");
       await assertTab("#demo-source-tab", "#demo-source");
       await page.locator("#demo-source-tab").press("Home");
       await assertTab("#demo-note-tab", "#demo-note");
-      await page.locator("#demo-note-tab").press("ArrowLeft");
-      await assertTab("#demo-outline-tab", "#demo-outline");
-      await page.locator('[data-open-heading="summary"]').click();
-      assert(await page.locator("#demo-summary").evaluate(el => el === document.activeElement));
-      await page.locator("#demo-note-tab").click();
-      await page.locator("#demo-note-tab").click();
-      await assertTab("#demo-note-tab", "#demo-note");
-      await page.locator("#transcription-tab").click();
-      await assertTab("#transcription-tab", "#transcription-route");
-      if (primaryWidths.includes(width)) {
-        await page.locator("#workflow").scrollIntoViewIfNeeded();
-        await capture(`site-${width}-transcription`, "#workflow");
-      }
-      await page.locator("#transcription-tab").press("ArrowLeft");
-      await assertTab("#captions-tab", "#caption-route");
+      const details = page.locator(".workflow-copy details").last();
+      await details.locator("summary").focus();
+      await page.keyboard.press("Enter");
+      assert(await details.evaluate(el => el.open));
       await page.locator('.site-header a[href="#download"]').click();
       assert.equal(new URL(page.url()).hash, "#download");
-      if (primaryWidths.includes(width)) await capture(`site-${width}-download`, "#download");
+      if (primaryWidths.includes(width)) await capture(`site-${width}-download`, "#download .wrap");
       await page.goBack();
-      assert.notEqual(new URL(page.url()).hash, "#download");
+      assert.equal(new URL(page.url()).hash, "#workspace");
       await page.goForward();
       assert.equal(new URL(page.url()).hash, "#download");
-      await page.locator('.hero a[href="#extension"]').click();
-      assert.equal(new URL(page.url()).hash, "#extension");
       await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
       if (primaryWidths.includes(width))
         await page.screenshot({ path: path.join(out, `site-${width}.png`), fullPage: true, animations: "disabled" });
@@ -219,10 +212,11 @@ const { execFileSync } = require("node:child_process");
     }
 
     // Appearance fallbacks must retain readable content and functional downloads.
-    for (const mode of ["forced-colors", "font-unavailable", "no-javascript", "normal-motion"]) {
+    for (const mode of ["forced-colors", "font-unavailable", "no-javascript", "normal-motion", "dark"]) {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 },
         reducedMotion: mode === "normal-motion" ? "no-preference" : "reduce",
         forcedColors: mode === "forced-colors" ? "active" : "none",
+        colorScheme: mode === "dark" ? "dark" : "light",
         javaScriptEnabled: mode !== "no-javascript" });
       if (mode === "font-unavailable") await context.route("**/*.woff2", route => route.abort());
       const page = await context.newPage();
@@ -230,11 +224,20 @@ const { execFileSync } = require("node:child_process");
       await page.goto(base.href);
       await page.evaluate(() => document.fonts.ready);
       assert(await page.locator("#hero-title").isVisible());
-      assert.equal(await page.locator("#download a.button").getAttribute("href"), "https://github.com/hurry060215-tech/learnnote-assistant/releases/latest/download/LearnNote-Setup-x64.exe");
+      assert.equal(await page.locator("#download a.primary").getAttribute("href"), installer);
+      if (mode === "no-javascript") {
+        for (const id of ["demo-note", "demo-source", "demo-personal"]) assert(await page.locator("#" + id).isVisible());
+      }
+      if (mode === "dark") {
+        await page.locator(".product img").evaluate(img => img.decode());
+        assert(await page.locator(".product img").evaluate(img => img.currentSrc.endsWith("learnnote-gradient-reader-dark.png")));
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(30, 30, 30)");
+        await page.screenshot({ path: path.join(out, "site-390-dark-full.png"), fullPage: true });
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${mode}: overflow`);
       if (mode === "normal-motion") {
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "smooth");
-        const transition = await page.locator(".hero .button").evaluate(el => getComputedStyle(el).transitionDuration);
+        const transition = await page.locator(".hero .primary").evaluate(el => getComputedStyle(el).transitionDuration);
         assert(transition.split(",").every(value => parseFloat(value) <= 0.16), "Hover motion should remain subtle");
       }
       await page.screenshot({ path: path.join(out, `site-390-${mode}.png`), animations: "disabled" });

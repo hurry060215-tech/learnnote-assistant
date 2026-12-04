@@ -1,7 +1,7 @@
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountQueueControls } from "/web/queue-controls.js";
 import { collapseSourceReviews } from "/web/source-review.js";
-import { preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=native-anchor-20261017";
+import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=native-anchor-20261017";
 import { createSectionReader } from "/web/reader-sections.js?v=source-preview-20261017";
 import {
   installConnections,
@@ -216,6 +216,8 @@ function updateContentMode() {
   $("vision").disabled = true;
   $("vision").closest("label").hidden = true;
   if ($("localOcr")) $("localOcr").disabled = mode !== "visual";
+  const configure = $("configureCreateModel");
+  if (configure) configure.hidden = mode === "subtitles" || state.modelConnectionReady || $("contentModeChoices").hidden;
   $("contentModeExplanation").textContent = batchVideoRoute({
     ...state.processing, llm_base_url: state.model.base_url, llm_model: state.model.model,
     content_mode: mode, visual_understanding: mode === "visual",
@@ -274,8 +276,10 @@ function drawList() {
   }
   if ($("moreMaterials")) $("moreMaterials").hidden = !state.materialBrowser?.value?.has_more;
 }
+state.readingPlace = bindReadingPlace($("document"), document.scrollingElement, window);
 function showHome({ remember = true, check = true } = {}) {
   if (check && !guard()) return;
+  state.readingPlace?.save();
   invalidateSelectedReads();
   state.navigation ||= [];
   if (remember && state.selected)
@@ -568,6 +572,7 @@ async function openItem(item, { remember = true, check = true, openMedia = true 
     if (approvedDraft !== navigationDraftSnapshot() && !guard()) return false;
     item = { ...result.task, kind: "task" };
   }
+  state.readingPlace?.save();
   invalidateSelectedReads();
   state.navigation ||= [];
   if (
@@ -632,6 +637,7 @@ async function openItem(item, { remember = true, check = true, openMedia = true 
     (item.media_path || item.source_media_path)
   )
     await openSource();
+  if (epoch === state.epoch) state.readingPlace?.restore();
   return epoch === state.epoch;
 }
 function navigationDraftSnapshot() {
@@ -844,6 +850,7 @@ function syncTaskEventStreams(items = state.items) {
   const subscriptions = current ? [current, ...items.filter(item => item !== current)] : items;
   taskEventHub.sync(subscriptions, document.hidden, current?.id);
 }
+window.addEventListener("learnnote:selection", () => syncTaskEventStreams());
 window.addEventListener("visibilitychange", () => {
   if (document.hidden) taskEventHub.disconnect();
   else syncTaskEventStreams();
@@ -1461,6 +1468,13 @@ $("newNote").onclick = create;
 $("welcomeNew").onclick = create;
 for (const button of document.querySelectorAll("[data-close]"))
   button.onclick = () => button.closest("dialog").close();
+$("configureCreateModel").onclick = () => {
+  $("settings").click();
+  document.querySelector('[data-settings-section="model"]')?.click();
+};
+$("settingsDialog").addEventListener("close", () => {
+  if ($("createDialog").open) updateCreateInputPresentation();
+});
 function updateCreateInputPresentation() {
   const files = materialBatch.items;
   const hasVideo = files.some(item => item.kind === "task");
@@ -1468,6 +1482,7 @@ function updateCreateInputPresentation() {
   $("contentModeChoices").hidden = hideVideoOptions;
   $("contentModeExplanation").hidden = hideVideoOptions;
   $("generationOptions").hidden = hideVideoOptions;
+  if ($("configureCreateModel")) $("configureCreateModel").hidden = hideVideoOptions || state.modelConnectionReady || document.querySelector('[name="contentMode"]:checked')?.value === "subtitles";
   $("materialEncodingChoice").hidden = !files.some(item => /\.(md|markdown|txt|html?)$/i.test(item.file.name));
   if (state.input !== "file") {
     updateContentMode();
@@ -2092,6 +2107,7 @@ const workspaceTools = installTools({
 });
 
 installProductWorkspace({
+  resolveSource,
   tools: workspaceTools,
   showHome,
   state,

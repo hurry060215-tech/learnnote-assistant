@@ -44,7 +44,11 @@ export function createTaskEventHub({ connect, onUpdate, onInvalidate = () => {} 
       }
       for (const name of ['task_created','task_updated','task_enqueued','pipeline_attempt_started','stage_timing','draft_ready','partial_section_ready']) source.addEventListener(name, event => receive(event));
       for (const name of ['task_terminal','task_missing']) source.addEventListener(name, event => receive(event, true));
-      source.onerror = close;
+      source.onerror = () => {
+        // CONNECTING streams retry with Last-Event-ID. Closing here would leave
+        // a readable draft waiting for the slower catalog poll.
+        if (source.readyState !== 0) close();
+      };
     }
   }
   return {sync, disconnect};

@@ -14,7 +14,7 @@ assert.match(sidepanelScript, /chrome\.permissions\.getAll/);
 assert.match(sidepanelScript, /chrome\.permissions\.remove/);
 assert.match(sidepanelScript, /revoke-site-permission/);
 assert.match(sidepanelScript, /sitePermissionPattern/);
-assert.match(sidepanelScript, /site_permission_data_flow/);
+assert.match(sidepanel, /data-i18n="site_permission_data_flow"/);
 assert.match(sidepanelScript, /site-permission-revoked/);
 assert.match(background, /revoke-site-permission/);
 assert.match(background, /revokeSitePermissionCaches/);

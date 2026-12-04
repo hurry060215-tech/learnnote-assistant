@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from typing import Any
 
 from .models import TranscriptResult, VisualWindow
@@ -56,7 +57,9 @@ def _quotation_text(text: str, *, claim: bool = False) -> str:
         text = re.sub(rf"\s+{citation}(?=[。.!！?？]?\s*$)", "", text)
     # Keep case, word boundaries, underscores, quotes and brackets: removing
     # them can change an identifier, entity or the meaning of reported speech.
-    return re.sub(r"\s+", " ", text).strip().rstrip("。.!！").strip()
+    # Compare canonical Unicode spellings without changing saved text/spans.
+    # Compatibility normalization would collapse meaningful units and exponents.
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip().rstrip("。.!！").strip()
 
 
 def _supports_quotation(claim: str, evidence: str) -> bool:

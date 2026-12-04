@@ -22,7 +22,7 @@
     "summaryNote": "生成总结笔记",
     "visualNote": "图文笔记",
     "clientFeatures": "客户端功能",
-    "site_permission_data_flow": "已授权站点在需要来源预检时，页面候选会交给本机工作台。视频处理可能读取页面和媒体候选域的相关 Cookie，并只发送给本机工作台；仅字幕模式不读取 Cookie。总结模型会接收来源标题、页面链接、必要字幕和整理要求；图文模式另含选定画面。本任务开始前另行同意后，才会发送最多 4,000 字符页面上下文；页面全文兜底需单独审阅同意（页面最多 50,000 字符，字幕线索最多 10,000 字符）。本机网关也可能转发。Cookie 请求字段不会发送给模型；标题、链接和页面文本按已有规则遮盖常见凭据，但遮盖不是完整的隐私检查。",
+    "site_permission_data_flow": "授权后，媒体预检将候选资源发送给本机工作台。视频处理可能读取当前页面与媒体站点的 Cookie，仅发给本机服务。Cookie 请求字段不会发送给模型。仅字幕模式不读取 Cookie。",
     "incompatible_client_title": "扩展与客户端协议不兼容",
     "incompatible_client_detail": "扩展协议 {extension}；本机 LearnNote {version} 使用协议 {protocol}。请更新扩展或客户端后重新连接。",
     "ui_return_to_the_original_video_page_and_try_again": "请回到原视频页面再试。",
@@ -323,7 +323,14 @@
     "community_danmaku": "观众弹幕 · 未核实",
     "community_time_unknown": "来源时间未知",
     "community_seconds": "来源 {seconds} 秒",
-    "community_invalid_destination": "需要有效的本地服务地址；尚未发送请求。"
+    "community_invalid_destination": "需要有效的本地服务地址；尚未发送请求。",
+    "action_local_handoff": "需要站点权限：{site}。发送到本机工作台。",
+    "action_caption_model": "所选字幕将发送给你配置的模型 {model}（{host}）。",
+    "action_deferred_model": "在工作台确认后，字幕将发送给模型 {model}（{host}）。",
+    "action_visual_model": "在工作台确认后，所选字幕和画面将发送给模型 {model}（{host}）。",
+    "action_local_transcript": "需要站点权限：{site}。字幕交给本机工作台保存，不调用模型。",
+    "model_host_unconfirmed": "服务地址待确认",
+    "part_unconfirmed": "分 P 待确认"
   },
   "en": {
     "extensionName": "LearnNote Current Video Assistant",
@@ -344,7 +351,7 @@
     "summaryNote": "Generate study note",
     "visualNote": "Visual note",
     "clientFeatures": "Client features",
-    "site_permission_data_flow": "An authorized source preflight sends page candidates to the local workbench. Video processing may read cookies for the page and media hosts; those cookie fields go only to the local workbench, never to a model. Subtitle-only mode does not read cookies. Summaries send the source title, page URL, necessary subtitles and instructions to the configured model; visual mode also sends selected frames. A captured-page excerpt of up to 4,000 characters requires a fresh choice for this task. Full-page fallback needs a separate review and choice (up to 50,000 page characters and 10,000 subtitle characters). A local gateway may forward requests. Existing rules mask common credentials in titles, URLs and page text, but masking is not a complete privacy check.",
+    "site_permission_data_flow": "An authorized preflight sends page candidates to your local workspace. Video processing may read cookies for the page and media hosts. These cookie fields go only to the local workspace, never to a model. Subtitle-only mode does not read cookies.",
     "incompatible_client_title": "Extension and workbench are incompatible",
     "incompatible_client_detail": "Extension protocol {extension}; LearnNote {version} uses protocol {protocol}. Update the extension or desktop app, then reconnect.",
     "ui_return_to_the_original_video_page_and_try_again": "Return to the original video page and try again.",
@@ -645,7 +652,14 @@
     "community_danmaku": "Audience danmaku · unverified",
     "community_time_unknown": "Source time unknown",
     "community_seconds": "Source {seconds} seconds",
-    "community_invalid_destination": "A valid local-service destination is required; no request was sent."
+    "community_invalid_destination": "A valid local-service destination is required; no request was sent.",
+    "action_local_handoff": "Site permission: {site}. Send to your local workspace.",
+    "action_caption_model": "The selected subtitles will be sent to your configured model, {model} ({host}).",
+    "action_deferred_model": "After you confirm in the workspace, the subtitles will be sent to {model} ({host}).",
+    "action_visual_model": "After you confirm in the workspace, the selected subtitles and frames will be sent to {model} ({host}).",
+    "action_local_transcript": "Site permission: {site}. Save the subtitles in your local workspace without a model call.",
+    "model_host_unconfirmed": "service address unconfirmed",
+    "part_unconfirmed": "Part unconfirmed"
   }
 }/* END CATALOGS */;
   function locale() {

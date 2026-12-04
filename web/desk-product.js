@@ -844,7 +844,7 @@ export function installProductWorkspace(ctx) {
   };
   installSummaryVersions({ state, openItem, notice });
   const home = $("welcome");
-  home.innerHTML = `<div class="home-heading"><div><h1>今天，想学些什么？</h1><p>从一段视频或一份资料开始。</p></div><button id="homePreferences">生成设置 ${icons.settings}</button></div><div class="home-grid"><section class="home-create"><h2>开始一份新笔记</h2><form id="homeUrlForm"><label for="homeUrl">视频链接 / Bilibili BV 号</label><div class="home-input"><input id="homeUrl" placeholder="粘贴视频地址，或输入 BV 号" required><button class="primary">识别链接</button></div></form><div class="home-source-actions"><button id="homeLocal">本地视频 / 文档</button><button id="homeBrowser">浏览器当前视频</button></div><div class="home-modes"><button data-home-depth="brief">快速浏览<small>重点与时间轴</small></button><button data-home-depth="standard" class="active">标准学习<small>解释、例子与来源</small></button><button data-home-depth="deep">深入整理<small>推导与操作细节</small></button></div><p id="homeModeSummary" class="muted">当前：标准学习 · 可在生成前调整风格和处理选项</p></section><details class="home-runtime" id="runtimeDetails"><summary><strong>工作环境</strong><br><small id="runtimeSummary">检查中…</small></summary><dl><dt>文字模型</dt><dd id="runtimeModel">读取中…</dd><dt>转写</dt><dd id="runtimeAsr">读取中…</dd><dt>浏览器连接</dt><dd id="runtimeExtension">读取中…</dd><dt>处理中</dt><dd id="runtimeQueue">0 个任务</dd></dl><button id="runtimeSettings">管理模型与处理设置</button></details></div><section class="home-recent"><header><h2>最近的笔记</h2><span id="homeLibraryCount"></span></header><div id="homeRecentList"></div></section><button id="welcomeNew" hidden>新建笔记</button>`;
+  home.innerHTML = `<div class="home-heading"><div><h1>今天，想学些什么？</h1><p>从一段视频或一份资料开始。</p></div><button id="homePreferences">生成设置 ${icons.settings}</button></div><div class="home-grid"><section class="home-create"><h2>开始一份新笔记</h2><form id="homeUrlForm"><label for="homeUrl">视频链接 / Bilibili BV 号</label><div class="home-input"><input id="homeUrl" placeholder="粘贴视频地址，或输入 BV 号" required><button class="primary">识别链接</button></div></form><div class="home-source-actions"><button id="homeLocal">选择或拖入本地文件</button><button id="homeBrowser">浏览器当前视频</button><button type="button" id="homeResume" hidden>继续上次阅读</button></div><div class="home-modes"><button data-home-depth="brief">快速浏览<small>重点与时间轴</small></button><button data-home-depth="standard" class="active">标准学习<small>解释、例子与来源</small></button><button data-home-depth="deep">深入整理<small>推导与操作细节</small></button></div><p id="homeModeSummary" class="muted">当前：标准学习 · 可在生成前调整风格和处理选项</p></section><details class="home-runtime" id="runtimeDetails"><summary><strong>工作环境</strong><br><small id="runtimeSummary">检查中…</small></summary><dl><dt>文字模型</dt><dd id="runtimeModel">读取中…</dd><dt>转写</dt><dd id="runtimeAsr">读取中…</dd><dt>浏览器连接</dt><dd id="runtimeExtension">读取中…</dd><dt>处理中</dt><dd id="runtimeQueue">0 个任务</dd></dl><button id="runtimeSettings">管理模型与处理设置</button></details></div><section class="home-recent"><header><h2>最近的笔记</h2><span id="homeLibraryCount"></span></header><div id="homeRecentList"></div></section><button id="welcomeNew" hidden>新建笔记</button>`;
   $("welcomeNew").onclick = () => $("newNote").click();
   $("homeUrlForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -893,6 +893,42 @@ export function installProductWorkspace(ctx) {
     } finally {
       inspect.disabled = false;
     }
+  };
+  const resumeButton = $("homeResume"), resumeKey = "learnnote.last-reading-source";
+  let lastReading = null;
+  function readLastSource() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(resumeKey));
+      lastReading = saved && ["task", "material"].includes(saved.kind) && typeof saved.id === "string" && saved.id
+        ? { kind: saved.kind, id: saved.id } : null;
+    } catch { /* Keep the current session's reference if storage is unavailable. */ }
+    resumeButton.hidden = !lastReading;
+  }
+  readLastSource();
+  window.addEventListener("storage", event => { if (event.key === resumeKey || event.key === null) readLastSource(); });
+  window.addEventListener("learnnote:selection", event => {
+    const item = event.detail;
+    if (!item?.id || !(item.kind === "material" || (item.kind === "task" && (item.status === "success" || item.note_path)))) return;
+    lastReading = { kind: item.kind, id: item.id };
+    try { localStorage.setItem(resumeKey, JSON.stringify(lastReading)); } catch {}
+    resumeButton.hidden = false;
+  });
+  resumeButton.onclick = async () => {
+    const previous = lastReading, epoch = state.epoch;
+    if (!previous || resumeButton.disabled) return;
+    resumeButton.disabled = true;
+    try {
+      const item = await ctx.resolveSource(previous.kind, previous.id);
+      if (epoch !== state.epoch || lastReading !== previous) return;
+      if (item) await openItem(item);
+      else {
+        lastReading = null;
+        try { localStorage.removeItem(resumeKey); } catch {}
+        resumeButton.hidden = true;
+        notice("上次阅读的内容已移除。");
+      }
+    } catch (error) { notice(error.message); }
+    finally { resumeButton.disabled = false; }
   };
   $("homeLocal").onclick = () => {
     $("newNote").click();

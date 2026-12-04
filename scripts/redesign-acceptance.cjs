@@ -14,21 +14,20 @@ const path = require("node:path");
   page.on("pageerror", (e) => errors.push(e.message));
   try {
     await page.goto(base);
-    await page.locator("#newNote").click();
-    await page.locator('[data-input="file"]').click();
     const text =
       "# 理解梯度下降\n\n梯度下降根据当前位置的梯度，逐步调整参数。\n\n## 学习率控制步长\n\n步长过大可能越过低点，步长过小则收敛缓慢。\n\n```python\n# 原始代码\nrate = 0.01\n```\n\n" +
       Array.from(
         { length: 105 },
         (_, i) => `第 ${i + 1} 段：保留完整的材料内容 END_${i + 1}`,
       ).join("\n\n");
-    await page
-      .locator("#file")
-      .setInputFiles({
-        name: "梯度下降.md",
-        mimeType: "text/markdown",
-        buffer: Buffer.from(text),
-      });
+    await page.locator("#homeLocal").waitFor();
+    await page.locator("#welcome").evaluate((home, markdown) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([markdown], "梯度下降.md", { type: "text/markdown" }));
+      home.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, text);
+    await page.locator('#materialBatchItems [data-status="ready"]').waitFor();
+    assert(await page.locator("#createDialog").evaluate(dialog => dialog.open));
     await page.locator("#createSubmit").click();
     await page.waitForSelector("#reading:not([hidden])");
     await page.waitForFunction(() =>
@@ -62,6 +61,9 @@ const path = require("node:path");
       ),
     );
     await page.locator("#closeSource").click();
+    await page.locator(".sidebar .brand").click();
+    await page.locator("#homeResume").click();
+    await page.waitForFunction(() => document.querySelector("#document").textContent.includes("我的修订"));
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(out, "reading-desktop.png") });
     await page.locator("#theme").click();

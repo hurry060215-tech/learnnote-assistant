@@ -12,11 +12,41 @@ import threading
 from .config import DATA_DIR
 from .storage import atomic_write_text
 from .text_cleanup import canonicalize_unicode_text
-from .ocr_runtime import create_ocr_engine
+from .ocr_runtime import create_ocr_engine as create_native_ocr_engine
 
-ENGINE_VERSION = "rapidocr-onnxruntime-1.4.4-v2"
+ENGINE_VERSION = "rapidocr-onnxruntime-1.4.4-v3-monochrome-contrast"
 _engine = None
 _lock = threading.RLock()
+
+
+def _frame_for_ocr(image):
+    """Stretch the available gray levels of monochrome frames without resampling."""
+    from PIL import ImageOps
+    if image.mode == "RGB":
+        ranges = image.getextrema()
+        if ranges[0] == (0, 255) or not ranges[0] == ranges[1] == ranges[2]:
+            return image
+        colors = image.getcolors(256)
+        if colors is None or any(r != g or g != b for _, (r, g, b) in colors):
+            return image
+    elif image.mode != "L":
+        return image
+    gray = image.convert("L")
+    low, high = gray.getextrema()
+    if low == high or (low, high) == (0, 255):
+        return image
+    return ImageOps.autocontrast(gray)
+
+
+def create_ocr_engine():
+    from PIL import Image
+    engine = create_native_ocr_engine()
+
+    def read_frame(path):
+        with Image.open(path) as image:
+            return engine(_frame_for_ocr(image))
+
+    return read_frame
 
 
 def ocr_available() -> bool:

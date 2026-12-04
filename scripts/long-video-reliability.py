@@ -201,6 +201,7 @@ def main() -> int:
 
         shutil.rmtree(frame_dir, ignore_errors=True)
         shutil.rmtree(grid_dir, ignore_errors=True)
+        extraction_start = time.monotonic()
         frames, samples = extract_frames_adaptive(
             media_path,
             frame_dir,
@@ -208,6 +209,7 @@ def main() -> int:
             max_frames=args.max_frames,
             scene_threshold=args.scene_threshold,
         )
+        frame_extraction_seconds = time.monotonic() - extraction_start
         if len(frames) < 2:
             raise RuntimeError(f"Frame extraction produced only {len(frames)} frame(s).")
         timestamps = [float(sample.timestamp) for sample in samples]
@@ -269,6 +271,7 @@ def main() -> int:
             "audio_codec": integrity.audio_codec,
             "frame_interval": args.frame_interval,
             "frame_count": len(frames),
+            "frame_extraction_seconds": round(frame_extraction_seconds, 3),
             "first_frame_seconds": min(timestamps),
             "last_frame_seconds": max(timestamps),
             "grid_count": len(grids),
