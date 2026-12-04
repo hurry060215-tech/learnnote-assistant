@@ -6,6 +6,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class InstalledReleaseWorkflowTests(unittest.TestCase):
+    def test_acceptance_runs_do_not_replace_other_candidates_or_tag_publication(self):
+        workflow = (ROOT / ".github/workflows/desktop-release.yml").read_text(encoding="utf-8")
+        self.assertIn("inputs.acceptance_only && format('acceptance-{0}', github.run_id) || inputs.release_tag || github.ref", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+
     def test_release_uses_shared_offline_and_javascript_gates_before_building(self):
         source = (ROOT / '.github/workflows/desktop-release.yml').read_text(encoding='utf-8')
         for text in (source, source.replace('\n', '\r\n')):

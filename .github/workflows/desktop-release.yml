@@ -31,7 +31,8 @@ permissions:
   attestations: write
 
 concurrency:
-  group: desktop-release-${{ inputs.release_tag || github.ref }}
+  # Candidate installers run on isolated hosted runners and never publish a tag.
+  group: desktop-release-${{ inputs.acceptance_only && format('acceptance-{0}', github.run_id) || inputs.release_tag || github.ref }}
   cancel-in-progress: false
 
 env:
