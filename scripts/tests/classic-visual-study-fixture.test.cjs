@@ -19,7 +19,10 @@ test('synthetic task, transcript, grid and exported index have exact source iden
     const response = fixtureResponse(window.grid_url);
     assert.equal(response.contentType, 'image/svg+xml');
     assert(response.body.includes(window.id));
-    assert(!/https?:\/\/(?!www\.w3\.org)/.test(response.body), 'SVG has no external assets');
+    const namespace = '<svg xmlns="http://www.w3.org/2000/svg" ';
+    assert(response.body.startsWith(namespace));
+    assert.doesNotMatch(response.body.slice(namespace.length), /https?:\/\/|\b(?:href|src|style)\s*=|url\s*\(|<\s*(?:image|use|style|script|foreignObject)\b/i,
+      'SVG has no external resource references');
   }
   assert.deepEqual(fixtureResponse(`/api/tasks/${EMPTY_ID}`).json.task.visual_windows, []);
   for (const unknown of ['/api/tasks/real-task', `/api/tasks/${TASK_ID}/media`, '/api/model/call', '/data/classic-visual-study/W002.svg']) {
