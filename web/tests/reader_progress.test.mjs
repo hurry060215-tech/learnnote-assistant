@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 const text = fs.readFileSync(new URL("../reader-progress.js", import.meta.url), "utf8");
-const { preserveReaderPosition, renderEditionStable } = await import(`data:text/javascript;base64,${Buffer.from(text).toString("base64")}`);
+const { bindReadingPlace, preserveReaderPosition, renderEditionStable } = await import(`data:text/javascript;base64,${Buffer.from(text).toString("base64")}`);
 
 function statusHarness({ scrollTop = 1087, bodyTop = -400, nested = false } = {}) {
   let height = 500, scroll = scrollTop, writes = 0;
@@ -161,4 +161,29 @@ test("superseded, hidden or detached render callbacks cannot stamp or scroll an 
     assert.equal(scroller.scrollTop, 200, "Preserve the newer view's scroll");
     assert.notEqual(element.dataset.readerRevision, "after");
   }
+});
+
+test("reading place restores a paragraph only for the same source and edition", () => {
+  const store = new Map(), handlers = {};
+  const win = {localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)}, addEventListener: (event, fn) => handlers[event] = fn};
+  let reached = -1;
+  const nodes = [-80, 90, 220].map((bottom, i) => ({ getBoundingClientRect: () => ({bottom}), scrollIntoView: () => reached = i }));
+  const element = { dataset: {readerSource:"material:a", readerRevision:"rev1"}, getClientRects: () => [1],
+    querySelectorAll: () => nodes, getBoundingClientRect: () => ({top:-140}) };
+  const scroller = {scrollTop: 190}, place = bindReadingPlace(element, scroller, win);
+  handlers.pagehide();
+  place.restore();
+  assert.equal(reached, 1);
+  reached = -1;
+  element.dataset.readerRevision = "rev2";
+  place.restore();
+  assert.equal(reached, -1);
+  element.dataset.readerRevision = "rev1";
+  element.dataset.readerSource = "material:b";
+  place.restore();
+  assert.equal(reached, -1);
+  element.dataset.readerSource = "material:a";
+  scroller.scrollTop = 0;
+  place.save(); place.restore();
+  assert.equal(reached, -1);
 });

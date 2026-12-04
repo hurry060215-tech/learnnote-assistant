@@ -45,8 +45,8 @@ class ReleasePublishingTests(unittest.TestCase):
         for name in ("sidepanel.css", "sidepanel.js"):
             self.assertIn(f'{name}?v={extension}', sidepanel)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn(f'本机后端 v{current} / 扩展 v{extension}', readme)
-        self.assertIn('docs/RELEASE_' + current.replace('.', '') + '.md', readme)
+        self.assertIn("https://github.com/hurry060215-tech/learnnote-assistant/releases", readme)
+        self.assertTrue((ROOT / 'docs' / ('RELEASE_' + current.replace('.', '') + '.md')).is_file())
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'version.txt'
             result = subprocess.run([sys.executable, str(ROOT / 'scripts/generate-version-file.py'), str(output)],
