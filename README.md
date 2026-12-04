@@ -4,9 +4,9 @@
 
 字幕优先的视频笔记、本地学习资料、可追问的 AI 助手。双击启动脚本，在浏览器工作台里阅读、编辑、回到来源；不用注册 LearnNote 账号。
 
-[下载启动脚本](https://github.com/hurry060215-tech/learnnote-assistant) · [产品与使用流程](https://hurry060215-tech.github.io/learnnote-assistant/) · [安装浏览器扩展](docs/EXTENSION_CONNECTION.md) · [使用帮助](SUPPORT.md)
+[Windows 安装包](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest/download/LearnNote-Setup-x64.exe) · [完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.22.zip) · [产品与使用流程](https://hurry060215-tech.github.io/learnnote-assistant/) · [安装浏览器扩展](docs/EXTENSION_CONNECTION.md) · [使用帮助](SUPPORT.md)
 
-> **当前源码：本机后端 v0.2.21 / 扩展 v0.2.20。** 修复 macOS PDF 解析进程退出时偶发误报无效文件的问题，确保异常清理仍尝试回收子进程，保留现有资料与配置。[版本说明](docs/RELEASE_0221.md)列明更新与验收范围；现有安装需更新对应发布包才能获得修复。商店版本独立审核，AI 笔记仍需核对。
+> **当前源码：本机后端 v0.2.22 / 扩展 v0.2.22。** 修复 Windows 模型连接保存、扩展追问及多任务进度，分享包排除签名网址和本机媒体路径。[版本说明](docs/RELEASE_0222.md)列明更新与验收范围；现有安装需更新对应发布包才能获得修复。商店版本独立审核，AI 笔记仍需核对。
 
 ![LearnNote 阅读工作台](site/assets/learnnote-reader-current.png)
 
@@ -14,13 +14,13 @@ _工作台的界面验收截图，使用演示资料。界面展示不代表真�
 
 ## 双击启动，不用命令行
 
-1. **启动本机服务。** Windows 双击 `start-learnnote.bat`；macOS 双击 `start-learnnote.command`。脚本会准备 Python 环境，启动只监听 `127.0.0.1` 的服务，并在健康检查通过后打开默认浏览器工作台。
+1. **启动本机服务。** Windows 可直接使用安装包。使用源码时，先解压整个项目；Windows 需要 Python 3.11+ 或 uv，macOS 需要可用的 python3。 Windows 双击 `start-learnnote.bat`；macOS 双击 `start-learnnote.command`。脚本会准备 Python 环境，启动只监听 `127.0.0.1` 的服务，并在健康检查通过后打开默认浏览器工作台。
 2. **添加内容。** 粘贴视频网址、选择本地视频，或导入 PDF、Markdown、TXT、HTML。普通链接不要求安装扩展。
 3. **选择模型并整理。** 在浏览器设置中保存一次模型连接，工作台和扩展任务共用；Key 只交给本机服务或系统凭据库。确认来源和处理方式后开始，任务页展示进度和记录，完成后阅读总结、编辑正文或导出。
 
 已登录的 B 站或课程页面，可以使用浏览器扩展交接当前页面可访问的字幕与资源。在扩展里查看连接和字幕状态，再发送到本机工作台。**只粘贴网址不会自动获取另一个浏览器的登录态。**
 
-[Chrome 商店](https://chromewebstore.google.com/detail/learnnote-%E5%BD%93%E5%89%8D%E8%A7%86%E9%A2%91%E5%8A%A9%E6%89%8B/mncdchpkpikhacmkbanedpppcddapppe) · [离线安装、启动脚本与连接排查](docs/EXTENSION_CONNECTION.md)
+[下载离线扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip) · [离线安装、启动脚本与连接排查](docs/EXTENSION_CONNECTION.md)
 
 ## 从字幕到笔记，每一步清楚可见
 

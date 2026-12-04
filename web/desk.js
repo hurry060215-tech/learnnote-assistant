@@ -840,8 +840,9 @@ const taskEventHub = createTaskEventHub({
 function syncTaskEventStreams(items = state.items) {
   if (typeof EventSource !== "function") return;
   const selected = state.selected;
-  const subscriptions = selected?.kind === "task" && !items.some(item => item.kind === "task" && item.id === selected.id) ? [selected, ...items] : items;
-  taskEventHub.sync(subscriptions, document.hidden);
+  const current = selected?.kind === "task" && (items.find(item => item.kind === "task" && item.id === selected.id) || selected);
+  const subscriptions = current ? [current, ...items.filter(item => item !== current)] : items;
+  taskEventHub.sync(subscriptions, document.hidden, current?.id);
 }
 window.addEventListener("visibilitychange", () => {
   if (document.hidden) taskEventHub.disconnect();

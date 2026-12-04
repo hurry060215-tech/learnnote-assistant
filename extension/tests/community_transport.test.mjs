@@ -12,7 +12,7 @@ function harness() {
   const state = { tab: { id: 7, url: site }, granted: true, enabled: true, calls: [], scripts: [], pairing: null, injection: null, snapshot: [{ kind: "comment", text: "Synthetic perspective", timestamp_seconds: null }], sequence: 0 };
   const chrome = { runtime: { id: "fixture", getURL: name => "chrome-extension://fixture/" + name }, tabs: { get: async id => { assert.equal(id, 7); if (!state.tab) throw Error("Closed"); return { ...state.tab }; } }, permissions: { contains: async () => state.granted }, scripting: { executeScript: async options => { state.scripts.push(options); assert.deepEqual(JSON.parse(JSON.stringify(options.target)), { tabId: 7, frameIds: [0] }); if (state.injection) await state.injection(options); return options.files ? [] : [{ result: { page_url: site, items: state.snapshot, truncated: false } }]; } } };
   const transport = context.LearnNoteCommunityTransport.create({ chrome, now: Date.now, setTimeout, clearTimeout, AbortController,
-    pairingHeaders: async () => { if (state.pairing) await state.pairing(); return {}; },
+    sendPaired: async (url, send) => { if (state.pairing) await state.pairing(); return send({}); },
     fetch: async (url, options) => {
       assert(url.startsWith("http://127.0.0.1:8765/api/")); assert.equal(options.redirect, "error"); state.calls.push({ url, options });
       const value = url.endsWith("/settings") ? { enabled: state.enabled } : url.endsWith("/preview") ? { preview_id: "a".repeat(64), fingerprint: "b".repeat(64), items: [{ item_id: "c".repeat(32), text: "Sanitized reviewed text", kind: "comment", timestamp_seconds: null }] } : { stored_count: 1 };

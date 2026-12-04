@@ -1,6 +1,6 @@
 param(
   [int]$Port = 8876,
-  [string]$DataPath = "D:\LearnNote\docker-data",
+  [string]$DataPath = $env:LEARNNOTE_DATA_PATH,
   [switch]$Build,
   [switch]$Pull,
   [switch]$Stop
@@ -67,11 +67,15 @@ function Start-DockerDesktopIfNeeded {
 $docker = Resolve-DockerCli
 Start-DockerDesktopIfNeeded -DockerCli $docker
 
-$resolvedDataPath = [System.IO.Path]::GetFullPath($DataPath)
-if (-not $resolvedDataPath.StartsWith("D:\", [System.StringComparison]::OrdinalIgnoreCase)) {
-  throw "LearnNote Docker data must be stored on the D drive. Received: $resolvedDataPath"
+if (-not $DataPath) {
+  $legacyDataPath = 'D:\LearnNote\docker-data'
+  $DataPath = if (Test-Path -LiteralPath $legacyDataPath -PathType Container) {
+    $legacyDataPath
+  } else {
+    Join-Path $projectRoot 'data\docker'
+  }
 }
-New-Item -ItemType Directory -Path $resolvedDataPath -Force | Out-Null
+$resolvedDataPath = [System.IO.Path]::GetFullPath($DataPath)
 
 $env:LEARNNOTE_PORT = [string]$Port
 $env:LEARNNOTE_DATA_PATH = $resolvedDataPath.Replace("\", "/")
@@ -81,6 +85,7 @@ if ($Stop) {
   & $docker @baseArgs down
   exit $LASTEXITCODE
 }
+New-Item -ItemType Directory -Path $resolvedDataPath -Force | Out-Null
 
 if ($Pull) {
   & $docker @baseArgs pull

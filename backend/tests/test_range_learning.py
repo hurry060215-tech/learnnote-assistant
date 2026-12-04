@@ -21,6 +21,19 @@ class RangeLearningTests(unittest.TestCase):
             subprocess.run([ffmpeg,'-y','-loglevel','error','-f','lavfi','-i','testsrc2=size=160x90:rate=1','-t','8','-c:v','libx264','-g','60',str(source)],check=True,capture_output=True,timeout=20,**hidden_subprocess_kwargs())
             extract_video_clip(source,target,2,5)
             self.assertAlmostEqual(probe_duration(target),3,delta=.15)
+
+    def test_subsecond_selection_is_not_padded_to_half_a_second(self):
+        ffmpeg = ffmpeg_bin()
+        if not ffmpeg:
+            self.skipTest("FFmpeg is required for the real clip regression")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, target = root / "source.mp4", root / "short.mp4"
+            subprocess.run([ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=50",
+                            "-t", "2", "-c:v", "libx264", str(source)], check=True, capture_output=True,
+                           timeout=20, **hidden_subprocess_kwargs())
+            extract_video_clip(source, target, 1, 1.1)
+            self.assertAlmostEqual(probe_duration(target), .1, delta=.021)
     def test_only_fully_selected_cues_are_reused_with_relative_times(self):
         transcript={"segments":[{"start":0,"end":15,"text":"OUTSIDE FIRST"},{"start":15,"end":30,"text":"SELECTED ONE"},{"start":30,"end":45,"text":"SELECTED TWO"},{"start":45,"end":60,"text":"OUTSIDE LAST"}]}
         with patch('app.range_learning.read_json',return_value=transcript):

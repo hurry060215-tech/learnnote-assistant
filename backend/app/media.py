@@ -317,7 +317,9 @@ def extract_video_clip(video_path: Path, output_path: Path, start: float, end: f
     require_ffmpeg()
     ffmpeg = ffmpeg_bin()
     start_value = max(0.0, float(start or 0))
-    duration = max(0.5, float(end or 0) - start_value)
+    duration = float(end) - start_value
+    if not math.isfinite(duration) or duration <= 0:
+        raise MediaProcessingError("视频切片的结束位置必须晚于开始位置")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.unlink(missing_ok=True)
     _run(
@@ -328,11 +330,11 @@ def extract_video_clip(video_path: Path, output_path: Path, start: float, end: f
             "-loglevel",
             "error",
             "-ss",
-            f"{start_value:.3f}",
+            f"{start_value:.6f}",
             "-i",
             str(video_path),
             "-t",
-            f"{duration:.3f}",
+            f"{duration:.6f}",
             "-map",
             "0:v:0?",
             "-map",

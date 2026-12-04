@@ -839,6 +839,9 @@
   "progress_reconnecting": {
     "message": "连接暂时中断，正在重新同步。已显示章节仍是未验证草稿。"
   },
+  "quick_artifacts_unavailable": {
+    "message": "部分任务结果读取失败。已读到的内容仍可保存，可打开工作台核对任务。"
+  },
   "progress_paused": {
     "message": "读取暂时停止。请检查工作台连接后重试；已显示章节仍是未验证草稿。"
   },

@@ -25,7 +25,7 @@ from app.config import DATA_DIR
 from app.downloader import DownloadError
 from app.main import app, diagnostic_recovery_profile, local_upload_filename, render_bundle_manifest, render_diagnostics_markdown, render_task_audit_markdown, render_visual_windows_markdown
 from app.media import MediaProcessingError
-from app.models import ActiveVideoInfo, DownloadAttempt, FrameGrid, MediaIntegrity, ResourceCandidate, TaskOptions, TranscriptResult, TranscriptSegment, VisualWindow
+from app.models import ActiveVideoInfo, DownloadAttempt, FrameGrid, MediaIntegrity, ResourceCandidate, TaskOptions, TaskQuestionRequest, TranscriptResult, TranscriptSegment, VisualWindow
 from app.runtime import ffmpeg_bin
 from app.storage import create_task, task_dir, update_task, write_json
 
@@ -492,6 +492,48 @@ class LocalUploadValidationTests(unittest.TestCase):
         source = Path(first.json()["task"]["source_media_path"])
         source.unlink(missing_ok=True)
         shutil.rmtree(task_dir(task_id), ignore_errors=True)
+
+    def test_reupload_keeps_new_media_when_matching_completed_task_lost_its_copy(self):
+        integrity = MediaIntegrity(status="ready", duration=3, has_video=True, sha256=hashlib.sha256(TEST_VIDEO_BYTES).hexdigest())
+        old = create_task("local", "Missing media", options=TaskOptions(content_mode="subtitles"))
+        old_source = DATA_DIR / "uploads" / f"{old.id}_missing.mp4"
+        update_task(old.id, status="success", phase="completed", media_integrity=integrity, source_media_path=str(old_source))
+        self.addCleanup(shutil.rmtree, task_dir(old.id), True)
+        with patch.object(main_module, "validate_local_upload_file", return_value=integrity), patch.object(main_module, "process_local_video_task"):
+            response = self.client.post("/api/tasks/from-local", files={"file": ("restored.mp4", TEST_VIDEO_BYTES, "video/mp4")},
+                                        data={"options": '{"content_mode":"subtitles"}'})
+        self.assertEqual(response.status_code, 200, response.text)
+        restored = response.json()["task"]
+        self.assertNotEqual(restored["id"], old.id)
+        self.addCleanup(shutil.rmtree, task_dir(restored["id"]), True)
+        self.addCleanup(Path(restored["source_media_path"]).unlink, missing_ok=True)
+        self.assertEqual(self.client.get(f'/api/tasks/{restored["id"]}/media').content, TEST_VIDEO_BYTES)
+
+    def test_concurrent_answers_preserve_both_history_items(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from time import sleep
+        task = create_task("local", "Concurrent questions")
+        self.addCleanup(shutil.rmtree, task_dir(task.id), True)
+        original = main_module.read_task_qa_history
+        start = threading.Barrier(2)
+
+        def slower_read(task_id):
+            history = original(task_id)
+            sleep(.05)
+            return history
+
+        def answer(question):
+            start.wait(3)
+            return main_module.append_task_qa_history(task, TaskQuestionRequest(question=question), {"answer": question})
+
+        questions = ["First question?", "Second question?"]
+        with patch.object(main_module, "read_task_qa_history", side_effect=slower_read), ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(answer, questions))
+        self.assertEqual(sorted(len(history) for _, history in replies), [1, 2])
+        self.assertCountEqual([item["question"] for item in self.client.get(f"/api/tasks/{task.id}/qa").json()["items"]], questions)
+        report = self.client.get(f"/api/tasks/{task.id}/exports/qa").text
+        for question in questions:
+            self.assertIn(question, report)
 
     def test_media_preview_endpoint_streams_inline_video(self) -> None:
         task = create_task("local", "Preview media")

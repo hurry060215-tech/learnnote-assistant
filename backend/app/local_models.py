@@ -1,7 +1,11 @@
 """Explicit, optional preparation of local speech models. No startup downloads."""
 import threading
 import re
-from .config import MODEL_CACHE_DIR, configure_local_caches
+import shlex
+import sys
+from importlib.util import find_spec
+
+from .config import MODEL_CACHE_DIR, PROJECT_ROOT, configure_local_caches
 
 MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 _lock = threading.RLock()
@@ -35,6 +39,16 @@ def model_status(model):
     if model not in MODELS:
         raise ValueError("unsupported_model")
     ready = _ready(model)
+    if find_spec("faster_whisper") is None:
+        if getattr(sys, "frozen", False):
+            install_hint = "请使用包含语音识别组件的 LearnNote 安装包修复安装。"
+        elif sys.platform == "win32":
+            install_hint = "请先停止当前本机服务，在项目目录运行 .\\start-learnnote.bat -InstallAsr。"
+        else:
+            requirements = PROJECT_ROOT / "backend" / "requirements.asr.txt"
+            install_hint = f"请运行 {shlex.quote(sys.executable)} -m pip install -r {shlex.quote(str(requirements))}，然后重启服务。"
+        return {"model": model, "optional": True, "status": "runtime_missing", "weights_ready": ready,
+                "message": "缺少本地语音识别组件 faster-whisper。" + install_hint}
     with _lock:
         state = dict(_states.get(model, {}))
     if state.get("status") != "downloading" and ready:
@@ -47,7 +61,7 @@ def model_status(model):
 def prepare_model(model):
     with _lock:
         status = model_status(model)
-        if status["status"] in {"ready", "downloading"}:
+        if status["status"] in {"ready", "downloading", "runtime_missing"}:
             return status
         if any(s.get("status") == "downloading" for s in _states.values()):
             raise RuntimeError("model_download_busy")

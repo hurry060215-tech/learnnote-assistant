@@ -64,7 +64,7 @@ const DEFAULT_BACKEND_URL = "http://127.0.0.1:8765";
 const EXTENSION_PROTOCOL_VERSION = 1;
 const BACKEND_HEARTBEAT_ALARM = "learnnote-backend-heartbeat";
 const BACKEND_HEARTBEAT_PERIOD_MINUTES = 2;
-var { storedBackendUrl, pairingHeaders, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry } = globalThis.LearnNoteBackendTransport.createBackendTransport({
+var { storedBackendUrl, sendPaired, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry } = globalThis.LearnNoteBackendTransport.createBackendTransport({
   getStorage: () => chrome.storage,
   fetch: (...args) => fetch(...args),
   hasFetch: () => typeof fetch === "function",
@@ -1297,16 +1297,17 @@ globalThis.__learnnoteE2E = {
     );
     const partitionKeys = await cookiePartitionKeysForContext(page, tab, resources);
     const cookies = await cookiesForUrls(cookieUrlsForContext(page, tab, resources), partitionKeys);
-    const res = await fetch(`${backendUrl}/api/media/preflight-current-page`, {
+    const url = `${backendUrl}/api/media/preflight-current-page`;
+    const res = await sendPaired(url, headers => fetch(url, {
       method: "POST",
-      headers: await pairingHeaders(backendUrl, { "Content-Type": "application/json" }),
+      headers, redirect: "error",
       body: JSON.stringify({
         page_url: page.page_url || tab.url,
         resources,
         cookies,
         probe_limit: probeLimit
       })
-    });
+    }));
     const payload = await backendJsonResponse(res, "当前页预检失败。");
     return {
       ...payload,
@@ -1336,9 +1337,10 @@ globalThis.__learnnoteE2E = {
     const resources = mergeAndRankResources(selectedResources, page, tab, { preserveOrder: Array.isArray(selectedResources) });
     const partitionKeys = await cookiePartitionKeysForContext(page, tab, resources);
     const cookies = await cookiesForUrls(cookieUrlsForContext(page, tab, resources), partitionKeys);
-    const res = await fetch(`${backendUrl}/api/tasks/from-current-page`, {
+    const url = `${backendUrl}/api/tasks/from-current-page`;
+    const res = await sendPaired(url, headers => fetch(url, {
       method: "POST",
-      headers: await pairingHeaders(backendUrl, { "Content-Type": "application/json" }),
+      headers, redirect: "error",
       body: JSON.stringify({
         mode,
         page_url: page.page_url || tab.url,
@@ -1354,7 +1356,7 @@ globalThis.__learnnoteE2E = {
         cookies,
         options
       })
-    });
+    }));
     const payload = await backendJsonResponse(res, "当前页任务创建失败。");
     return {
       ...payload,
@@ -1689,21 +1691,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       const backendUrl = message.backendUrl || "http://127.0.0.1:8765";
-      const headers = await pairingHeaders(backendUrl, { "Content-Type": "application/json" });
-      if (!(await permissionCurrent())) {
-        sendResponse({ error: "当前站点权限已撤销，未将页面候选发送给本机预检。", code: "site_permission_required" });
-        return;
-      }
-      const res = await fetch(`${backendUrl}/api/media/preflight`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          page_url: page.page_url || tab.url,
-          resource,
-          cookies
-        })
-      });
-      sendResponse(await backendJsonResponse(res, "整页预检失败。"));
+      sendResponse(await postJsonWithRetry(`${backendUrl}/api/media/preflight`, {
+        page_url: page.page_url || tab.url, resource, cookies
+      }, "整页预检失败。", 1, async () => await permissionCurrent() ? null : {
+        error: "当前站点权限已撤销，未将页面候选发送给本机预检。", code: "site_permission_required"
+      }));
       return;
     }
 
@@ -1729,25 +1721,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       const backendUrl = message.backendUrl || "http://127.0.0.1:8765";
-      const headers = await pairingHeaders(backendUrl, { "Content-Type": "application/json" });
-      if (!(await permissionCurrent())) {
-        sendResponse({ error: "当前站点权限已撤销，未将页面候选发送给本机预检。", code: "site_permission_required" });
-        return;
-      }
-      const res = await fetch(`${backendUrl}/api/media/preflight-current-page`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          page_url: page.page_url || tab.url,
-          active_video: page.active_video || null,
-          resources,
-          source_identity: sourceIdentity,
-          cookies,
-          drm_detected: Boolean(page.drm_detected),
-          probe_limit: message.probeLimit ?? 3
-        })
-      });
-      sendResponse(await backendJsonResponse(res, "创建当前页任务失败。"));
+      sendResponse(await postJsonWithRetry(`${backendUrl}/api/media/preflight-current-page`, {
+        page_url: page.page_url || tab.url,
+        active_video: page.active_video || null,
+        resources, source_identity: sourceIdentity, cookies,
+        drm_detected: Boolean(page.drm_detected),
+        probe_limit: message.probeLimit ?? 3
+      }, "整页预检失败。", 1, async () => await permissionCurrent() ? null : {
+        error: "当前站点权限已撤销，未将页面候选发送给本机预检。", code: "site_permission_required"
+      }));
       return;
     }
 

@@ -964,13 +964,21 @@ test('expected-file diagnostics distinguish missing, short, changing, busy and a
           assert(!JSON.stringify(error.native_file_observation).includes('canary')); return true;
         });
       }
-      const stat = original(file); let tick = 0;
-      fs.lstatSync = () => ({ ...stat, mtimeMs: ++tick, isFile: () => true, isSymbolicLink: () => false });
+    } finally { fs.lstatSync = original; }
+    const originalFstat = fs.fstatSync;
+    let tick = 0n;
+    try {
+      fs.fstatSync = (...args) => {
+        const stat = originalFstat(...args);
+        // Each open is stable while inspected, but differs from the previous poll.
+        stat.mtimeNs += tick++ / 2n * 1000000n;
+        return stat;
+      };
       await assert.rejects(assertSavedBytes(file, bytes, 120), error => {
         assert.equal(error.native_file_observation.last.length, 'exact');
         assert.equal(error.native_file_observation.last.stable_with_previous, false); return true;
       });
-    } finally { fs.lstatSync = original; }
+    } finally { fs.fstatSync = originalFstat; }
     const evidence = fileObservation(bytes.length);
     await assertSavedBytes(file, bytes, 10000, evidence);
     assert.equal(evidence.report.outcome, 'verified'); assert.equal(evidence.report.last.stable_with_previous, true);

@@ -50,6 +50,14 @@ class PlatformLauncherContractTests(unittest.TestCase):
         self.assertIn("PYTHONPATH", source)
         self.assertIn("$projectRoot", source)
 
+    def test_browser_backend_resolves_desktop_credentials_and_checks_installed_versions(self) -> None:
+        source = (ROOT / "start-backend.ps1").read_text(encoding="utf-8")
+        call = source.index("& $python -m uvicorn app.main:app")
+        self.assertLess(source.index("Push-Location $projectRoot"), call)
+        self.assertIn("--app-dir $backendDir", source[call:])
+        self.assertIn("--dry-run --no-index -r $Requirements", source)
+        self.assertIn('Test-InstalledRequirements "requirements.txt"', source)
+
 
 if __name__ == "__main__":
     unittest.main()

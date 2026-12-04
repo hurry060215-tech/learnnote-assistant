@@ -126,20 +126,62 @@ class IndependentQABoundaryTests(unittest.TestCase):
         item, items = qa_history.append_task_qa_history(
             task, request, result, read_history=lambda task_id: history,
             write_json=lambda *args: writes.append(args), filename="qa_history.json",
-            sanitize_citations=lambda values: values, new_id=lambda: "fixed-id", now=lambda: "2026-10-08T00:00:00+00:00",
+            sanitize_citations=list, redact_text=lambda value: value, new_id=lambda: "fixed-id", now=lambda: "2026-10-08T00:00:00+00:00",
         )
         self.assertEqual(item["id"], "fixed-id")
         self.assertEqual(item["question"], "核对 证据")
         self.assertEqual(item["citations"][0]["source_id"], task.id)
         self.assertEqual(writes, [(task.id, "qa_history.json", {"schema_version": 1, "items": items})])
-        restored = qa_history.read_task_qa_history(task.id, read_json=lambda *args: writes[0][2], filename="qa_history.json", sanitize_citations=lambda values: values)
+        restored = qa_history.read_task_qa_history(task.id, read_json=lambda *args: writes[0][2], filename="qa_history.json", sanitize_citations=list, redact_text=lambda value: value)
         self.assertEqual(restored, items)
         self.assertIn("## Q1. 核对 证据", qa_history.render_qa_history_markdown(task, read_history=lambda task_id: restored))
+
+    def test_history_redacts_reference_and_extractive_answer_before_storage(self):
+        from app import main, storage
+        from tempfile import TemporaryDirectory
+
+        task = TaskRecord(id="fixture-task", title="Course", source_type="local",
+                          created_at="2026-10-08", updated_at="2026-10-08", options=TaskOptions())
+        request = TaskQuestionRequest(question="Where is the evidence?")
+        reference = "See https://media.example/lesson?p=1&token=fixture-reference-marker"
+        excerpt = "Authorization: Bearer fixture-excerpt-marker"
+        result = {"answer": f"From the lesson: {excerpt}",
+                  "citations": [{"source": "transcript", "text": reference}]}
+        filename = "qa_history.json"
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / filename
+            legacy = {"items": [{"answer": excerpt, "citations": [{"text": reference}]}]}
+            file.write_text(json.dumps(legacy), encoding="utf-8")
+
+            def read_history(task_id):
+                return qa_history.read_task_qa_history(
+                    task_id, read_json=lambda *_: json.loads(file.read_text(encoding="utf-8")),
+                    filename=filename, sanitize_citations=list, redact_text=main._redact_task_qa_text,
+                )
+
+            def append():
+                return qa_history.append_task_qa_history(
+                    task, request, result, read_history=read_history,
+                    write_json=lambda _, __, value: storage.atomic_write_text(file, json.dumps(value)),
+                    filename=filename, sanitize_citations=list, redact_text=main._redact_task_qa_text, new_id=lambda: "fixture-row", now=lambda: "now",
+                )
+
+            item, history = append()
+            self.assertEqual(read_history(task.id), history)
+            self.assertIn("https://media.example/lesson?p=1", item["citations"][0]["text"])
+            previous = file.read_bytes()
+            self.assertNotIn(b"fixture-reference-marker", previous)
+            self.assertNotIn(b"fixture-excerpt-marker", previous)
+            with patch.object(Path, "replace", side_effect=OSError("synthetic write failure")):
+                with self.assertRaises(OSError):
+                    append()
+            self.assertEqual(file.read_bytes(), previous)
+            self.assertEqual(list(file.parent.iterdir()), [file])
 
     def test_legacy_history_shape_and_rejected_evidence(self):
         old = [{"answer": "untrusted", "citations": [{"text": "toolbar"}]}, {"answer": "legacy", "citations": []}, "invalid"]
         for payload in (old, {"items": old}):
-            restored = qa_history.read_task_qa_history("fixture", read_json=lambda *args: payload, filename="qa.json", sanitize_citations=lambda values: [])
+            restored = qa_history.read_task_qa_history("fixture", read_json=lambda *args: payload, filename="qa.json", sanitize_citations=lambda values: [], redact_text=lambda value: value)
             self.assertEqual(restored, [{"answer": "legacy", "citations": []}])
 
     def test_main_history_uses_current_storage_patch_points(self):

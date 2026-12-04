@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import html
 import hashlib
-import ipaddress
 import base64
 import mimetypes
 import re
@@ -17,6 +16,7 @@ from .config import TASK_DIR
 from .task_paths import resolve_task_grid
 from .document_citations import project_claim_citations
 from .review_presentation import project_source_reviews
+from .export_privacy import safe_hyperlink as _safe_hyperlink, redact_export_secrets
 from .export_inline import export_inline_tokens, export_protected_spans
 from .pdf_unicode import emoji_font_for
 from .note_document import section_anchor_id, strip_note_frontmatter
@@ -25,15 +25,7 @@ from .math_text import inline_math_expressions, math_source_requires_fallback, r
 
 
 DOCUMENT_EXPORT_SCHEMA_VERSION = 1
-_RAW_URL_RE = re.compile(r"https?://[^\s<>\]\[\"']+", re.IGNORECASE)
-_SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?im)\b(cookie|set-cookie|authorization|proxy-authorization|password|secret|"
-    r"access[_-]?token|refresh[_-]?token|auth[_-]?token|session(?:id)?|api[_-]?key)"
-    r"\b(\s*[:=]\s*)[^\r\n]*"
-)
 _NON_BMP_RE = re.compile(r"([\U00010000-\U0010FFFF])")
-_BEARER_RE = re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+")
-_SAFE_URL_QUERY_KEYS = {"v", "p", "list", "index", "t", "start", "page", "bvid", "aid", "cid"}
 
 
 class DocumentExportUnavailable(RuntimeError):
@@ -512,34 +504,12 @@ def _task_image(task, markdown: str) -> tuple[Path | None, str]:
     return None, _sanitize_export_text(caption)
 
 
-def _safe_hyperlink(value: str) -> str:
-    target = str(value or "").strip()
-    try:
-        parsed = urlsplit(target)
-    except ValueError:
-        return ""
-    try:
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-            return ""
-        hostname = parsed.hostname or ""
-        lowered = hostname.rstrip(".").lower()
-        if lowered in {"localhost", "localhost.localdomain"} or lowered.endswith((".localhost", ".local", ".lan", ".internal", ".home", ".corp")):
-            return ""
-        try:
-            if not ipaddress.ip_address(lowered).is_global:
-                return ""
-        except ValueError:
-            pass
-        port = f":{parsed.port}" if parsed.port else ""
-        query = [
-            (str(key)[:40], str(item)[:200])
-            for key, item in parse_qsl(parsed.query, keep_blank_values=True, max_num_fields=100)
-            if key.lower() in _SAFE_URL_QUERY_KEYS
-        ]
-        fragment = parsed.fragment if parsed.fragment.lower().startswith(("t=", "page=")) else ""
-        return urlunsplit((parsed.scheme.lower(), hostname + port, parsed.path[:1200], urlencode(query), fragment[:120]))[:1600]
-    except (TypeError, ValueError):
-        return ""
+def _timestamp_to_seconds(value: str) -> int:
+    start = re.split(r"\s*(?:-|–|—|~|至)\s*", str(value), maxsplit=1)[0]
+    parts = [int(item) for item in start.split(":")]
+    if len(parts) == 2:
+        return parts[0] * 60 + parts[1]
+    return parts[-3] * 3600 + parts[-2] * 60 + parts[-1]
 
 
 _EXPORT_TIMESTAMP_RE = re.compile(
@@ -547,14 +517,6 @@ _EXPORT_TIMESTAMP_RE = re.compile(
     r"(?:\s*(?:-|–|—|~|至)\s*(?:\d{1,2}:)?\d{1,2}:\d{2})?(?![\d:])"
 )
 _TIMESTAMP_EXCLUSIONS_RE = re.compile(r"https?://[^\s]+", re.I)
-
-
-def _timestamp_to_seconds(value: str) -> int:
-    start = re.split(r"\s*(?:-|–|—|~|至)\s*", str(value), maxsplit=1)[0]
-    parts = [int(item) for item in start.split(":")]
-    if len(parts) == 2:
-        return parts[0] * 60 + parts[1]
-    return parts[-3] * 3600 + parts[-2] * 60 + parts[-1]
 
 
 def _timestamp_source_url(source_url: str, timestamp: str) -> str:
@@ -633,14 +595,7 @@ def _linkify_video_timestamps(markdown: str, source_url: str) -> str:
 def sanitize_export_text(value: str) -> str:
     text = unicodedata.normalize("NFC", str(value or "").replace("\r\n", "\n").replace("\r", "\n"))
     text = "".join(character for character in text if character in "\n\t" or ord(character) >= 0x20)
-    text = _SECRET_ASSIGNMENT_RE.sub(lambda match: f"{match.group(1)}{match.group(2)}[REDACTED]", text)
-    text = _BEARER_RE.sub(lambda match: f"{match.group(1)} [REDACTED]", text)
-
-    def replace_url(match: re.Match[str]) -> str:
-        safe = _safe_hyperlink(match.group(0).rstrip(".,;，。；"))
-        return safe or "[private URL removed]"
-
-    return _RAW_URL_RE.sub(replace_url, text)
+    return redact_export_secrets(text)
 
 
 _sanitize_export_text = sanitize_export_text
