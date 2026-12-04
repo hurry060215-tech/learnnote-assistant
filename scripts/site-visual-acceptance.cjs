@@ -12,8 +12,13 @@ const { execFileSync } = require("node:child_process");
   const out = path.resolve(process.argv[3] || "build/redesign-site");
   fs.mkdirSync(out, { recursive: true });
   const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-  const published = "v0.2.22";
+  const published = "v0.2.23";
   const installer = `${repo}/releases/download/${published}/LearnNote-Setup-x64.exe`;
+  const extension = `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`;
+  const source = `${repo}/archive/refs/tags/${published}.zip`;
+  const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
+  for (const target of [installer, extension, source])
+    assert(readme.includes(`](${target})`), `README download link missing: ${target}`);
   const report = {
     source_sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
     scope: "Static website, synthetic educational examples, and existing outbound link destinations. External links are inspected, never opened.",
@@ -146,9 +151,11 @@ const { execFileSync } = require("node:child_process");
       assert(siteText.every(item => item.size >= 16), `Visible copy below 16px: ${JSON.stringify(siteText.filter(item => item.size < 16))}`);
       for (const selector of [".hero a.primary", "#download a.primary"])
         assert.equal(await page.locator(selector).getAttribute("href"), installer);
-      assert.equal(await page.locator("#extension .button").getAttribute("href"), `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`);
-      assert.equal(await page.locator("#macos .button").getAttribute("href"), `${repo}/archive/refs/tags/${published}.zip`);
+      assert.equal(await page.locator("#extension .button").getAttribute("href"), extension);
+      assert.equal(await page.locator("#extension .help-link").getAttribute("href"), `${repo}/blob/${published}/docs/EXTENSION_CONNECTION.md`);
+      assert.equal(await page.locator("#macos .button").getAttribute("href"), source);
       assert.equal(await page.locator(".release-link").getAttribute("href"), `${repo}/releases/tag/${published}`);
+      assert((await page.locator(".release-link").innerText()).includes(published));
       await page.keyboard.press("Tab");
       assert(await page.locator(".skip-link").evaluate(el => el === document.activeElement));
       if (primaryWidths.includes(width))

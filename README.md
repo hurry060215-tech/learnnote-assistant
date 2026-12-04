@@ -2,7 +2,7 @@
 
 看过的内容，变成自己的笔记。把视频和学习资料整理成笔记，点回原话，写下自己的理解。笔记保存在你的电脑上。
 
-[下载 Windows 版](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Setup-x64.exe) · [看一篇示例笔记](https://hurry060215-tech.github.io/learnnote-assistant/#workspace)
+[下载 Windows 版](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.23/LearnNote-Setup-x64.exe) · [看一篇示例笔记](https://hurry060215-tech.github.io/learnnote-assistant/#workspace)
 
 ![LearnNote 工作台中的梯度下降示例笔记](site/assets/learnnote-gradient-reader.png)
 
@@ -15,8 +15,8 @@
 | 使用方式 | 下载与打开 |
 | --- | --- |
 | Windows 10 / 11 x64 | 下载上方安装包，完成安装后打开 LearnNote。 |
-| macOS | [下载完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.22.zip)，解压后运行项目中的 `start-learnnote.command`。需要可用的 `python3`，首次启动联网准备依赖。 |
-| 交接已登录的视频页面 | [下载浏览器扩展](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.22/LearnNote-Browser-Extension-v0.2.22.zip)，解压后在 Chrome 或 Edge 扩展管理页加载包含 `manifest.json` 的文件夹。[图文与连接说明](docs/EXTENSION_CONNECTION.md) |
+| macOS | [下载完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.23.zip)，解压后运行项目中的 `start-learnnote.command`。需要可用的 `python3`，首次启动联网准备依赖。 |
+| 交接已登录的视频页面 | [下载浏览器扩展](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.23/LearnNote-Browser-Extension-v0.2.23.zip)，解压后在 Chrome 或 Edge 扩展管理页加载包含 `manifest.json` 的文件夹。[图文与连接说明](docs/EXTENSION_CONNECTION.md) |
 
 ## 做出第一篇笔记
 
