@@ -249,3 +249,15 @@ footer { padding: 2px 22px 20px; color: #7a8e93; font-size: 12px; line-height: 1
 .community-item span { display:block; line-height:1.65; overflow-wrap:anywhere; }
 .community-item small { display:block; color:var(--muted,#58635d); font-size:12px; }
 .community-item input:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+
+
+/* Source identity and the transfer decision remain visible beside the action. */
+.video-meta, .preflight-message, .mode-description, .action-destination, .model-readiness span { font-size: 16px; line-height: 1.45; }
+.video-meta { white-space: normal; overflow-wrap: anywhere; }
+.action-destination { margin: 12px 0; color: #26332c; overflow-wrap: anywhere; }
+.processing-mode-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.processing-mode-choices button { min-height: 48px; justify-content: center; padding: 8px 3px; text-align: center; }
+.processing-mode-choices button::before { display: none; }
+.processing-mode-choices strong { font-size: 16px; }
+.processing-mode-choices button.active { box-shadow: inset 0 -3px #52654b; }
+@media (max-width: 260px) { .processing-mode-choices { grid-template-columns: 1fr; } }

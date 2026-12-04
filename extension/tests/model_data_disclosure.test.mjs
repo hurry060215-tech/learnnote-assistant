@@ -10,7 +10,12 @@ for (const locale of ["zh-CN", "en"]) {
       default_llm_model: "synthetic-model",
     } });
     await h.api.checkClient(); await h.api.collectContext(true); h.api.setProcessingMode("study", false);
-    const text = h.elements.get("#modeDescription").textContent;
+    const text = h.elements.get("#modelDataDetail").textContent;
+    const action = h.elements.get("#actionDestination").textContent;
+    assert.match(action, /www\.bilibili\.com/);
+    assert.match(action, /synthetic-model.*models\.invalid/);
+    assert.doesNotMatch(action, /viewer|secret|token=hidden/);
+    assert.match(h.elements.get("#videoMeta").textContent, /P1/);
     assert.match(text, /models\.invalid.*synthetic-model/);
     assert.match(text, locale === "en" ? /source title, page URL/i : /来源标题、页面链接/);
     assert.match(text, /4,000/);
@@ -18,6 +23,7 @@ for (const locale of ["zh-CN", "en"]) {
     assert.doesNotMatch(text, /viewer|secret|token=hidden/);
     assert.equal(h.sentMessages.some(message => message.type === "start-current-task"), false);
     h.api.setProcessingMode("quick", false);
-    assert.doesNotMatch(h.elements.get("#modeDescription").textContent, /models\.invalid|synthetic-model/);
+    assert.doesNotMatch(h.elements.get("#actionDestination").textContent, /models\.invalid|synthetic-model/);
+    assert.equal(h.elements.get("#modelDataDetail").hidden, true);
   });
 }

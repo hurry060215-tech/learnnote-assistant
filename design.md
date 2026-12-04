@@ -139,6 +139,9 @@ component rather than making a new general spacing scale from every literal.
   panel narrows the main column.
 - Home: max-width 860px with 32px inline inset, centered within the workspace;
   64px block margin. At <=760px use 18px inline inset and 24px block margin.
+  Dropping files onto the home surface opens the same preview and confirmation
+  as the file picker. Keep the last-reading action beside the source actions
+  when a previous readable task or material is available.
 - Reader: max-width 940px by default, centered within the workspace. Wide reading
   inset is 24px block / 32px inline; <=1250px uses 30px; <=760px uses 24px / 18px.
   The workspace container query at <=720px sets 20px inline reading insets.
@@ -256,6 +259,16 @@ on color, blur, or animation. Check readable text at >=4.5:1 contrast and large
 text / essential graphics at >=3:1. New touch controls target 44px; current compact
 controls require a dedicated accessibility pass rather than an unreviewed global
 resize.
+
+## Extension handoff
+
+The default side panel shows the video title, any known Bilibili part, subtitle
+status, mode choices, and send action. Place the requested origin and actual
+data destination immediately before sending. Subtitle extraction identifies
+the local recipient and states that no model is called. Model routes name the configured destination and say
+when workspace confirmation is required. Keep the full page-data and cookie
+scope in one disclosure. Use 16px text for the destination and allow long model
+names to wrap. The compact mode buttons remain keyboard-operable at narrow widths.
 
 ## Public website
 

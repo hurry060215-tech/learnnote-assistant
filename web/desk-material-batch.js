@@ -72,7 +72,7 @@ export function installMaterialBatch({ state, options, updatePresentation, openR
     drop.classList.toggle("dragging", !queue.running && !handling);
   });
   for (const type of ["dragleave", "drop"]) drop.addEventListener(type, () => drop.classList.remove("dragging"));
-  drop.addEventListener("drop", event => {
+  function receiveDrop(event) {
     event.preventDefault(); event.stopPropagation();
     if (queue.running || handling) return;
     const transfer = event.dataTransfer;
@@ -81,7 +81,19 @@ export function installMaterialBatch({ state, options, updatePresentation, openR
     }
     if (!transfer?.files?.length) { $("createStatus").textContent = "请拖入本机文件；网页链接和文字不会导入。"; return; }
     $("file").value = "";
-    choose(transfer.files);
+    return choose(transfer.files);
+  }
+  drop.addEventListener("drop", receiveDrop);
+  const home = $("welcome");
+  home.addEventListener("dragover", event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  });
+  home.addEventListener("drop", event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    $("homeLocal").click();
+    return receiveDrop(event);
   });
   $("materialBatchCancel").onclick = () => queue.cancel();
   $("materialBatchRetryPreview").onclick = () => queue.prepare();

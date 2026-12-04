@@ -47,7 +47,7 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
   const selectors = [
     "#connectionCard", "#connectionTitle", "#connectionDetail", "#openClientButton", "#openClientBrand", "#clientInstallHelp",
     "#refreshButton", "#platformLabel", "#playingBadge", "#videoTitle", "#videoMeta", "#integrityGrid",
-    "#candidateCount", "#durationValue", "#estimateValue", "#preflightMessage", "#modeDescription", "#sendButton", "#sendButtonLabel",
+    "#candidateCount", "#durationValue", "#estimateValue", "#preflightMessage", "#modeDescription", "#actionDestination", "#modelDataDetail", "#sendButton", "#sendButtonLabel",
     "#handoffProgress", "#handoffStatus", "#handoffPercent", "#openTaskButton", "#quickResultStatus",
     "#quickAskForm", "#quickAskQuestion", "#quickAskConversation", "#quickSummaryPanel", "#quickTranscriptPanel", "#quickResultCard",
     "#progressiveCard", "#progressiveStatus", "#progressiveSections", "#progressiveRetry",

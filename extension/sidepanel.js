@@ -615,9 +615,10 @@ function renderContext(message = "") {
 
   els.platformLabel.textContent = platform.label;
   els.videoTitle.textContent = title;
-  els.videoMeta.textContent = identity?.platform_video_id
-    ? `${identity.platform_video_id} · ${identity.canonical_page_url}`
-    : (identity?.canonical_page_url || t("ui_open_a_video_page_and_start_playback"));
+  const sourceSite = sitePermissionLabel(sitePermissionPattern(identity?.canonical_page_url));
+  const part = platform.platform === "bilibili" ? /[?&]p=(\d{1,6})(?:&|$)/.exec(identity?.canonical_page_url || "")?.[1] : null;
+  const captionState = t(subtitleReady ? "ui_transcript_ready" : evidence.subtitle ? "ui_evidence_found" : "ui_transcript_not_yet_available");
+  els.videoMeta.textContent = [part ? "P" + part : platform.platform === "bilibili" ? t("part_unconfirmed") : "", identity?.platform_video_id, subtitleReady ? "" : t("ui_subtitles") + " · " + captionState].filter(Boolean).join(" · ");
   els.playingBadge.hidden = !playing;
   els.candidateCount.textContent = String(candidates.length);
   els.durationValue.textContent = formatDuration(duration);
@@ -638,7 +639,7 @@ function renderContext(message = "") {
   const visionUnavailable = selectedProcessingMode === "deep" && modelReadiness.supportsVision === false;
   const readiness = document.querySelector("#modelReadiness");
   if (readiness) {
-    readiness.hidden = !clientConnected || !needsModel;
+    readiness.hidden = !clientConnected || !needsModel || (modelReadiness.configured === true && !visionUnavailable);
     document.querySelector("#modelReadinessText").textContent = modelMissing
       ? t("ui_no_model_is_configured_save_a_model_in_the_workspace_or_choose")
       : visionUnavailable ? t("model_no_images", { model: modelReadiness.model || "" })
@@ -657,7 +658,16 @@ function renderContext(message = "") {
     : selectedProcessingMode === "study"
       ? (subtitleReady ? t("ui_subtitles_are_ready_for_the_workspace_text_model_no_video_down") : t("ui_uses_existing_subtitles_first_if_unavailable_confirm_local_spe"))
       : t("ui_downloads_the_video_and_combines_subtitles_with_selected_frame");
-  if (els.modeDescription && selectedProcessingMode !== "quick") els.modeDescription.textContent += " " + t("model_data_summary", { host: modelReadiness.host || t("ui_configured"), model: modelReadiness.model || t("ui_configured") });
+  const recipient = { host: modelReadiness.host || t("model_host_unconfirmed"), model: modelReadiness.model || t("ui_unconfirmed") };
+  const destination = document.querySelector("#actionDestination");
+  if (destination) {
+    destination.hidden = !sourceSite;
+    destination.textContent = t(needsModel ? "action_local_handoff" : "action_local_transcript", { site: sourceSite });
+    if (needsModel && modelReadiness.configured) destination.textContent += " " + t(
+      selectedProcessingMode === "deep" ? "action_visual_model" : subtitleReady ? "action_caption_model" : "action_deferred_model", recipient);
+  }
+  const modelDetail = document.querySelector("#modelDataDetail");
+  if (modelDetail) { modelDetail.hidden = !needsModel; modelDetail.textContent = needsModel ? t("model_data_summary", recipient) : ""; }
   if (els.extensionOptions) els.extensionOptions.hidden = selectedProcessingMode === "quick";
   if (message) {
     els.preflightMessage.textContent = message;
@@ -1011,7 +1021,7 @@ function clearPageContextAfterPermissionRevocation(origin = "") {
 }
 
 function sitePermissionLabel(pattern = "") {
-  return String(pattern).replace(/:\/\/([^/]+)\/\*$/, "$1");
+  return String(pattern).replace(/\/\*$/, "");
 }
 
 async function loadSitePermissions() {
@@ -1036,8 +1046,6 @@ async function loadSitePermissions() {
       row.className = "permission-item";
       const label = document.createElement("strong");
       label.textContent = sitePermissionLabel(origin);
-      const detail = document.createElement("small");
-      detail.textContent = t("site_permission_data_flow");
       const revoke = document.createElement("button");
       revoke.type = "button";
       revoke.className = "secondary-button compact-button";
@@ -1062,7 +1070,7 @@ async function loadSitePermissions() {
           if (els.permissionStatus) els.permissionStatus.textContent = productMessage(error?.message) || t("ui_revocation_failed_try_again_in_the_browser_extension_settings");
         }
       };
-      row.append(label, detail, revoke);
+      row.append(label, revoke);
       list.append(row);
     }
   } catch (error) {
