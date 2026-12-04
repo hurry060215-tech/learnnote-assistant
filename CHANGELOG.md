@@ -2,6 +2,11 @@
 
 All notable changes to LearnNote are documented here. The project follows semantic versioning while the `0.x` series is under active development.
 
+## 0.2.23 - Resume reading and reliable handoff
+
+- Resume reading at the last paragraph and retain inputs while configuring a model.
+- Show the destination of extension handoffs, improve low-contrast frame OCR, and recover progressive note updates.
+
 ## 0.2.22 - Reliable installation, extension pairing and private exports
 
 - Restore missing media on re-upload, preserve concurrent answers, and keep local paths and signed URLs out of sanitized bundles.
