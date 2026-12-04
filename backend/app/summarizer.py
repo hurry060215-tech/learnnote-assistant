@@ -305,7 +305,7 @@ def note_template_instruction(options: TaskOptions) -> str:
         "exam-review": "Exam review: organize definitions, testable points, memory cards, and practice questions using only source-supported facts.",
         "quick-summary": "Quick summary: keep only supported conclusions and a compact timestamped timeline.",
         "custom": "Custom profile: follow note_profile_name, note_profile_prompt, and note_profile_sections without weakening evidence constraints.",
-        "standard": "阅读笔记：用内容本身命名章节，按概念关系或操作顺序组织。解释必须连贯，保留材料中的例子和条件；避免重复的摘要、概念清单和空章节。",
+        "standard": "阅读笔记：用内容本身命名章节，按概念关系或操作顺序组织。概念课解释概念之间的关系，例子取自材料；操作课保留步骤、前提和原文提到的易错点。短资料用一至数段即可讲清，避免重复的摘要、概念清单和空章节。",
         "timeline": "时间轴模板：优先按时间段组织，每段保留关键结论、画面证据、字幕依据和回看动作。",
         "cornell": "康奈尔模板：每个主题输出线索栏、笔记栏和课后总结，并在末尾生成复习问题。",
         "qa": "问答复习模板：把内容整理成问题、答案、证据时间点和易错提醒，适合背诵复盘。",
