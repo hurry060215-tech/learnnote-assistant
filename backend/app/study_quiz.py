@@ -26,17 +26,8 @@ def normalize_answer(value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
-def build_question(card, quiz_evidence_eligible):
-    from .knowledge import evidence_by_ids
-
-    sources = evidence_by_ids(card.source_evidence_ids, limit=8)
-    eligible = [item for item in sources if quiz_evidence_eligible(item)]
-    # Require the exact card answer to occur in a canonical source. Edited or
-    # inferred answers can still be self-reviewed, but cannot become scored facts.
-    quote = card.back.strip()
-    grounded = [item for item in eligible if quote and quote in str(item.get("text") or "")]
-    if not grounded or not 20 <= len(quote) <= 500:
-        return None
+def _cloze_subject(quote: str):
+    """Return the original subject and its masked sentence when unambiguous."""
     match = re.match(
         r"^([A-Za-z][A-Za-z0-9 '\-]{1,60}?)\s+(?:is|are|means|refers to|represents|requires|depends on|causes|allows|contains|includes|controls)\s+[^.!?。！？]{8,400}[.!?。！？]$",
         quote, re.IGNORECASE,
@@ -48,6 +39,60 @@ def build_question(card, quiz_evidence_eligible):
         return None
     # Hide all occurrences of the answer, including a repeated subject.
     prompt = re.sub(re.escape(expected), "____", quote, flags=re.IGNORECASE)
+    return expected, prompt
+
+
+def document_practice(items: list[dict], eligible) -> tuple[str, list[dict]]:
+    """A local, unscored recall prompt. Keep the source-exact sentence for review."""
+    prompts, answers, sources = [], [], []
+    for item in items:
+        if not eligible(item) or (item.get("metadata") or {}).get("ocr_performed"):
+            continue
+        for line in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n", str(item.get("text") or "")):
+            text = line.strip()
+            if not 16 <= len(text) <= 280 or text.startswith(("#", ">", "`")) or "____" in text:
+                continue
+            # Prefer a measured value over masking a whole introductory clause.
+            value = re.search(r"(?<![A-Za-z0-9_.+\-])\d{1,8}(?:\.\d+)?(?=\s*(?:°C|℃|%|公里|米|千克|分钟|秒))", text)
+            if value:
+                prompt = text[:value.start()] + "____" + text[value.end():]
+            else:
+                cloze = _cloze_subject(text)
+                if not cloze:
+                    continue
+                _, prompt = cloze
+            if prompt in prompts:
+                continue
+            prompts.append(prompt)
+            answers.append(text)
+            sources.append(item)
+            break
+        if len(prompts) == 3:
+            break
+    if not sources:
+        return "", []
+
+    def numbered(sentences):
+        return "\n\n".join(f"{index}. {line}" for index, line in enumerate(sentences, 1))
+
+    return "原文填空\n\n" + numbered(prompts) + "\n\n## 参考答案\n\n" + numbered(answers), sources
+
+
+def build_question(card, quiz_evidence_eligible):
+    from .knowledge import evidence_by_ids
+
+    sources = evidence_by_ids(card.source_evidence_ids, limit=8)
+    eligible = [item for item in sources if quiz_evidence_eligible(item)]
+    # Require the exact card answer to occur in a canonical source. Edited or
+    # inferred answers can still be self-reviewed, but cannot become scored facts.
+    quote = card.back.strip()
+    grounded = [item for item in eligible if quote and quote in str(item.get("text") or "")]
+    if not grounded or not 20 <= len(quote) <= 500:
+        return None
+    cloze = _cloze_subject(quote)
+    if not cloze:
+        return None
+    expected, prompt = cloze
     source_ids = sorted(str(item["evidence_id"]) for item in grounded)
     revision_input = [SCORER, card.card_id, card.front, card.back, source_ids,
                       [str(item.get("text") or "") for item in sorted(grounded, key=lambda item: item["evidence_id"])]]

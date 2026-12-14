@@ -12,16 +12,9 @@ from .config import DATA_DIR, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
 from .storage import atomic_write_text
 from .document_exports import sanitize_export_text
 
-SKILLS = [
-    {"id":"product.help","name":"使用帮助","description":"解释功能和操作步骤，提供对应入口。","scope":"global","execution":"local","requires_source":False},
-    {"id":"product.status","name":"工作环境","description":"读取本机版本、转写组件与任务状态。","scope":"global","execution":"local","requires_source":False},
-    {"id":"library.search","name":"搜索资料","description":"在本地资料与视频证据中查找关键词。","scope":"library","execution":"local","requires_source":False},
-    {"id":"note.qa","name":"内容问答","description":"围绕选中的笔记或资料回答问题。","scope":"source","execution":"configured_model_or_extract","requires_source":True},
-    {"id":"note.summary","name":"总结内容","description":"归纳当前来源的重点并保留出处。","scope":"source","execution":"configured_model_or_extract","requires_source":True},
-    {"id":"note.outline","name":"笔记目录","description":"读取当前保存的笔记标题，列出真实目录。","scope":"source","execution":"local","requires_source":True},
-    {"id":"study.quiz","name":"自测练习","description":"根据当前来源生成可核对的自测问题。","scope":"source","execution":"configured_model_or_extract","requires_source":True},
-    {"id":"general.chat","name":"通用问答","description":"调用已配置的文字模型；不自动读取笔记库。","scope":"conversation","execution":"configured_model","requires_source":False},
-]
+from .skill_cards import registered_skills, skill_card
+
+SKILLS = registered_skills()
 BY_ID={skill["id"]:skill for skill in SKILLS}
 _lock=threading.RLock()
 
@@ -47,23 +40,58 @@ def _source_related_question(question: str) -> bool:
         q,
     ))
 
+_SEARCH_PREFIX = re.compile(
+    r"^\s*(?:(?:请|帮我|给我)\s*){0,2}(?:在\s*)?"
+    r"(?:搜索资料库|搜索资料|搜索笔记|资料库(?:里|中)?(?:搜索|查找)|查找资料)[:：\s]*"
+)
+_EXPLICIT_SOURCE = re.compile(
+    r"^(?:请|帮我|给我|根据|结合|从|用|解释|分析|总结|概括|提取|列出|整理|一下|简要){0,5}"
+    r"(?:这份|这篇|这节|这段|这个|当前|该)(?:笔记|资料|文档|内容|视频|课程|原文|字幕|课)"
+    r"(?:中|里|内|关于|讲|提到|说|[，,。？?]|$)"
+)
+_HELP = re.compile(
+    r"界面|弹窗|关闭|工作台|主题|夜间|深色|字号|字体|外观|按钮|打不开|找不到|报错|卡住|没反应|"
+    r"连接不上|删除|清理|导出|导入|怎么用|如何使用|怎么操作|如何操作|在哪里|在哪[里儿]?|设置|配置|"
+    r"软件|客户端|功能|skill|返回|登录|账号"
+)
+_OUTLINE = re.compile(
+    r"(?:笔记|资料|内容)(?:生成|整理|列出|提取|做|的)?(?:一[份个])?(?:目录|大纲)|"
+    r"(?:生成|整理|列出|提取)(?:当前|这份|这篇)?(?:笔记|资料|内容)?(?:的)?(?:目录|大纲)"
+)
+
+
+def _choose_skill(question: str, has_source: bool, previous: str) -> str:
+    q = re.sub(r"\s+", "", question.casefold())
+    if _SEARCH_PREFIX.match(question):
+        return "library.search"
+    explicit = _EXPLICIT_SOURCE.match(q) or re.match(
+        r"^(?:请|帮我|请帮我)?(?:总结|解释|概括|分析)(?:一下)?(?:这份|这篇|当前)(?:资料|笔记|文档|视频)的", q
+    )
+    if not explicit:
+        if re.search(r"检查环境|当前环境|运行状态|多少任务|当前版本|队列状态", q):
+            return "product.status"
+        if _HELP.search(q):
+            return "product.help"
+        if re.search(r"搜索资料|搜索笔记|资料库搜索|查找资料", q):
+            return "library.search"
+    if previous in BY_ID and re.fullmatch(r"(那|然后|接下来|下一步|继续|为什么|怎么弄|怎么做|再详细一点|说详细点)[呢啊吗？?！!。.]*", q):
+        return previous
+    if _OUTLINE.search(q):
+        return "note.outline"
+    if explicit or (has_source and _source_related_question(q)):
+        if re.search(r"自测|测验|出题|考考", q):
+            return "study.quiz"
+        if re.search(r"总结|概括|摘要|主要讲|核心内容", q):
+            return "note.summary"
+        return "note.qa"
+    return "general.chat"
+
+
 def resolve_skill(question: str, requested: str, has_source: bool, previous_skill: str = "") -> dict:
-    if requested != "auto":
-        if requested not in BY_ID: raise ValueError("unknown_skill")
-        chosen=requested
-        reason="用户选择"
-    else:
-        q=question.lower()
-        if re.search(r"检查环境|当前环境|运行状态|多少任务|当前版本|队列状态",q): chosen="product.status"
-        elif re.search(r"界面|弹窗|关闭|工作台|主题|夜间|深色|字号|字体|外观|按钮|打不开|找不到|报错|卡住|没反应|连接不上|删除|清理|导出|导入|怎么用|如何使用|怎么操作|如何操作|在哪里|在哪[里儿]?|设置|配置|软件|客户端|功能|skill|怎么导出|如何导出|怎么导入|怎么删除|如何清理|返回|登录|账号",q): chosen="product.help"
-        elif re.search(r"搜索资料|搜索笔记|资料库搜索|查找资料",q): chosen="library.search"
-        elif previous_skill in BY_ID and re.fullmatch(r"(那|然后|接下来|下一步|继续|为什么|怎么弄|怎么做|再详细一点|说详细点)[呢啊吗？?！!。 .]*",q.strip()): chosen=previous_skill
-        elif re.search(r"(?:笔记|资料|内容)(?:生成|整理|列出|提取|做|的)?(?:一[份个])?(?:目录|大纲)|(?:生成|整理|列出|提取)(?:当前|这份|这篇)?(?:笔记|资料|内容)?(?:的)?(?:目录|大纲)",q): chosen="note.outline"
-        elif has_source and _source_related_question(q) and re.search(r"总结|概括|摘要|主要讲|核心内容",q): chosen="note.summary"
-        elif has_source and _source_related_question(q) and re.search(r"自测|测验|出题|考考",q): chosen="study.quiz"
-        elif has_source and _source_related_question(q): chosen="note.qa"
-        else: chosen="general.chat"
-        reason="根据问题和可用上下文自动选择"
+    if requested != "auto" and requested not in BY_ID:
+        raise ValueError("unknown_skill")
+    chosen = _choose_skill(question, has_source, previous_skill) if requested == "auto" else requested
+    reason = "根据问题和可用上下文自动选择" if requested == "auto" else "用户选择"
     skill=BY_ID[chosen]
     return {
         "skill":skill,
@@ -135,7 +163,7 @@ def execute_global(skill_id: str, question: str, options=None, *, emit=None, con
         result["actions"]=[{"id":"settings_transcriber","label":"检查转写设置"}]
     elif skill_id=="library.search":
         from .knowledge import search_evidence
-        query=re.sub(r"^(请|帮我)?\s*(搜索资料|搜索笔记|资料库搜索|查找资料)[:：\s]*","",question).strip()
+        query = _SEARCH_PREFIX.sub("", question).strip()
         matches=search_evidence(query,6,"lexical")
         result["answer"]=("本地资料中的匹配原文：\n\n"+"\n\n".join(f"**{item.get('title','来源')}** · {item.get('locator','')}\n{str(item.get('text',''))[:900]}" for item in matches)) if matches else "没有找到匹配原文。请换成更具体的关键词，例如“学习率”。"
         result["citations"]=[{"label":item.get("title","出处"),"text":str(item.get("text",""))[:1200],"evidence_id":item["evidence_id"]} for item in matches]
@@ -162,7 +190,7 @@ def execute_global(skill_id: str, question: str, options=None, *, emit=None, con
             base=getattr(options,"llm_base_url",None) or LLM_BASE_URL
             from .assistant_context import conversation_turns
             previous=conversation_turns(history(), conversation_id, "general.chat")
-            messages=[{"role":"system","content":"你是 LearnNote 的全局助手。当前是通用问答，没有读取用户笔记或文件，也没有浏览网页或执行操作的工具。不要声称已经执行、下载、删除或修改。涉及软件操作时，只根据下面的功能说明回答，未列出的能力不要编造；可以建议使用帮助 Skill 打开操作入口。\n软件功能：\n" + "\n".join(title+"："+text for _,title,text,_ in GUIDES)}]
+            messages=[{"role":"system","content":skill_card("general.chat")["guide"] + "\n你是 LearnNote 的全局助手。当前是通用问答，没有读取用户笔记或文件，也没有浏览网页或执行操作的工具。不要声称已经执行、下载、删除或修改。涉及软件操作时，只根据下面的功能说明回答，未列出的能力不要编造；可以建议使用帮助 Skill 打开操作入口。\n软件功能：\n" + "\n".join(title+"："+text for _,title,text,_ in GUIDES)}]
             for turn in previous:
                 messages.extend([{"role":"user","content":turn["question"]},{"role":"assistant","content":turn["answer"][:4000]}])
             messages.append({"role":"user","content":sanitize_export_text(question)})

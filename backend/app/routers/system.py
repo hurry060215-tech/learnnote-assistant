@@ -475,7 +475,13 @@ class AssistantSkillRequest(BaseModel):
 @system_router.get("/api/assistant/skills")
 def assistant_skill_catalog():
     from ..assistant_skills import SKILLS, GUIDES
-    return {"schema_version":1,"skills":SKILLS,"features":[{"name":title,"description":text,"action":action} for _,title,text,action in GUIDES],"login_required":False}
+    from ..skill_cards import skill_card
+    return {
+        "schema_version": 1,
+        "skills": [skill_card(item["id"]) for item in SKILLS],
+        "features": [{"name": title, "description": text, "action": action} for _, title, text, action in GUIDES],
+        "login_required": False,
+    }
 
 @system_router.post("/api/assistant/route")
 def assistant_skill_route(request: AssistantSkillRequest):

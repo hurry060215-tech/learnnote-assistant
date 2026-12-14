@@ -503,6 +503,25 @@ def api_material_ask(material_id: str, payload: dict):
         if re.fullmatch(r"[\u4e00-\u9fff]+", phrase):
             terms.update(phrase[i:i+2] for i in range(len(phrase)-1))
     ranked = sorted(((sum(term in str(item.get("text", "")).lower() for term in terms), item) for item in items),key=lambda pair:pair[0],reverse=True)
-    matches = [item for score,item in ranked[:6] if score]
-    answer = "当前资料中的相关原文（未生成推断）：\n\n" + "\n\n".join(f"{item.get('locator','')}\n{str(item.get('text',''))[:1200]}" for item in matches) if matches else "在当前资料中没有找到相关原文，请换一个更具体的关键词。"
-    return {"answer":answer,"mode":"local_source_extract","material_id":material_id,"evidence_ids":[item["evidence_id"] for item in matches]}
+    matches = [item for score, item in ranked[:6] if score]
+    mode = "local_source_extract"
+    answer = ""
+    if payload.get("skill_id") == "study.quiz":
+        from ..study import quiz_evidence_eligible
+        from ..study_quiz import document_practice
+        answer, practice = document_practice([item for _, item in ranked], quiz_evidence_eligible)
+        if practice:
+            matches = practice
+            mode = "local_source_practice"
+    if not matches and payload.get("skill_id") in ("note.summary", "study.quiz"):
+        count = min(len(items), 6)
+        matches = [items[round(i * (len(items) - 1) / max(1, count - 1))] for i in range(count)]
+    if not answer:
+        excerpts = "\n\n".join(f"{item.get('locator', '')}\n{str(item.get('text', ''))[:1200]}" for item in matches)
+        answer = "当前资料中的相关原文（未生成推断）：\n\n" + excerpts if matches else "在当前资料中没有找到相关原文，请换一个更具体的关键词。"
+    return {
+        "answer": answer, "mode": mode, "material_id": material_id,
+        "evidence_ids": [item["evidence_id"] for item in matches],
+        "citations": [{"evidence_id": item["evidence_id"], "label": item.get("locator") or f"原文 {i}"}
+                      for i, item in enumerate(matches, start=1)],
+    }
