@@ -127,6 +127,11 @@ async function run() {
         assert(await page.locator("#sendButton").evaluate(button => button.getBoundingClientRect().bottom <= innerHeight),
           "The current-page action should be visible on the initial panel");
         await page.screenshot({path:path.join(out, `${prefix}-first-screen.png`)});
+        await page.emulateMedia({colorScheme:"dark"});
+        assert.equal(await page.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor), "rgb(33, 31, 27)");
+        assert(await page.locator("#actionDestination").isVisible());
+        await page.screenshot({path:path.join(out, `${prefix}-first-screen-dark.png`)});
+        await page.emulateMedia({colorScheme:"light"});
       }
       assert.equal(await page.locator("html").getAttribute("lang"),item.locale.startsWith("en")?"en":"zh-CN");
       phase="range-and-options";

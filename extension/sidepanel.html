@@ -23,7 +23,7 @@
         <span class="status-dot" aria-hidden="true"></span>
         <div><strong id="connectionTitle"><span data-i18n="ui_connecting_to_the_client">正在连接客户端</span></strong><small id="connectionDetail"><span data-i18n="ui_learnnote_must_be_running_on_this_computer">LearnNote 需要在本机运行</span></small></div>
         <button id="openClientButton" type="button" data-i18n="openClient">打开工作台</button>
-        <a id="clientInstallHelp" class="client-install-help" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="installClient">首次使用？下载客户端安装包</a>
+        <a id="clientInstallHelp" class="client-install-help" href="https://hurry060215-tech.github.io/learnnote-assistant/#download" target="_blank" rel="noopener noreferrer" data-i18n="installClient">首次使用？下载客户端安装包</a>
       </section>
 
       <section class="video-card" aria-labelledby="videoTitle">
@@ -60,8 +60,8 @@
         <div id="sourcePreviewContent" class="subtitle-sections"></div>
       </details>
 
-      <section class="handoff-card">
-        <h2 class="section-title" data-i18n="processingMode">如何整理这个视频</h2>
+      <section class="handoff-card" aria-labelledby="processingModeTitle">
+        <h2 class="section-title" id="processingModeTitle" data-i18n="processingMode">如何整理这个视频</h2>
         <div class="processing-mode-choices" role="radiogroup" aria-label="选择处理方式" data-i18n-aria="chooseProcessingMode">
           <button type="button" data-processing-mode="quick" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="subtitleOnly">保存字幕原文</strong></button>
           <button type="button" data-processing-mode="study" role="radio" class="active" aria-checked="true" tabindex="0"><strong data-i18n="summaryNote">生成总结笔记</strong></button>
@@ -69,7 +69,7 @@
         </div>
         <div id="modelReadiness" class="model-readiness" hidden><span id="modelReadinessText"></span><button type="button" id="configureModelButton" data-client-view="settings" hidden><span data-i18n="ui_set_up_model">设置模型</span></button></div>
         <p id="actionDestination" class="action-destination" hidden></p>
-        <button id="sendButton" class="primary-button" type="button" disabled>
+        <button id="sendButton" class="primary-button" type="button" aria-describedby="actionDestination" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
           <span id="sendButtonLabel"><span data-i18n="sendToClient">发送到客户端</span></span>
         </button>

@@ -2,7 +2,7 @@
 
 ## 连接本机工作台
 
-1. 安装[最新版 LearnNote 客户端](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest)。
+1. 在[官网下载页](https://hurry060215-tech.github.io/learnnote-assistant/#download)选择适合自己电脑的工作台。
 2. 打开一条你有权处理的具体视频并开始播放。
 3. 打开 LearnNote 侧栏，点击“打开工作台”；浏览器询问时确认启动。便携版需要先手动打开客户端。
 4. 等待“本地工作台已连接”。如果提示协议不兼容，请更新扩展和客户端，再点击右上角重新连接。

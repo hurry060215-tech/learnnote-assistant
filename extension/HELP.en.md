@@ -2,7 +2,7 @@
 
 ## Connect the local workspace
 
-1. Install the [latest LearnNote desktop client](https://github.com/hurry060215-tech/learnnote-assistant/releases/latest).
+1. Choose the workspace for your operating system on the [LearnNote download page](https://hurry060215-tech.github.io/learnnote-assistant/#download).
 2. Open a specific video page you are authorized to use and start playback.
 3. Open the LearnNote side panel. Choose **Open workspace** and accept the browser's app-launch prompt if shown. For the portable client, start the app yourself first.
 4. Wait for **Local workspace connected**. If the panel reports incompatible protocols, update the extension and client, then reconnect with the top-right button.

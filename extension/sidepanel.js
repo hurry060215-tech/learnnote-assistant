@@ -663,7 +663,7 @@ function renderContext(message = "") {
   if (destination) {
     destination.hidden = !sourceSite;
     destination.textContent = t(needsModel ? "action_local_handoff" : "action_local_transcript", { site: sourceSite });
-    if (needsModel && modelReadiness.configured) destination.textContent += " " + t(
+    if (needsModel && modelReadiness.configured) destination.textContent += "\n" + t(
       selectedProcessingMode === "deep" ? "action_visual_model" : subtitleReady ? "action_caption_model" : "action_deferred_model", recipient);
   }
   const modelDetail = document.querySelector("#modelDataDetail");

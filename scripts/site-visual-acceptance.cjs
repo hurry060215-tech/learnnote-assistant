@@ -31,7 +31,7 @@ const { execFileSync } = require("node:child_process");
     headless: true,
   });
   report.browser = browser.version();
-  const errors = [], externalRequests = [];
+  const errors = [], externalRequests = [], writes = [];
   const primaryWidths = [1440, 390];
   const legalPages = ["privacy.html", "security.html"];
   try {
@@ -44,6 +44,10 @@ const { execFileSync } = require("node:child_process");
       });
       await context.route("**/*", route => {
         const request = new URL(route.request().url());
+        if (!["GET","HEAD"].includes(route.request().method())) {
+          writes.push(route.request().method() + " " + request.pathname);
+          return route.abort();
+        }
         if (request.origin !== base.origin) {
           externalRequests.push(request.origin);
           return route.abort();
@@ -106,8 +110,9 @@ const { execFileSync } = require("node:child_process");
           heading.getBoundingClientRect();
           return getComputedStyle(heading).fontFamily;
         });
-        assert(headingFamily.startsWith('"LearnNote Site Sans"'),
-          `Expected the shared website font on ${page.url()}: ${headingFamily}`);
+        assert(headingFamily.includes("Noto Serif SC") && headingFamily.endsWith("serif"),
+          `Expected the editorial heading stack on ${page.url()}: ${headingFamily}`);
+        assert((await page.locator("body").evaluate(el => getComputedStyle(el).fontFamily)).includes("LearnNote Site Sans"));
         try {
           await page.waitForFunction(() => [...document.fonts].some(
             font => font.family === "LearnNote Site Sans" && font.status === "loaded"),
@@ -124,8 +129,8 @@ const { execFileSync } = require("node:child_process");
         assert.equal(await page.locator("h1").count(), 1);
         assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN");
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "auto");
-        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(255, 255, 255)");
-        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), "#303832");
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(250, 249, 245)");
+        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()), "#a44127");
       }
       async function assertTab(selector, panel) {
         assert.equal(await page.locator(selector).getAttribute("aria-selected"), "true");
@@ -137,6 +142,22 @@ const { execFileSync } = require("node:child_process");
       }
       await page.goto(base.href);
       assert((await page.title()).includes("LearnNote"));
+      await ready();
+      const smallStep = page.getByRole("button", { name: "小步长 0.18", exact: true });
+      const largeStep = page.getByRole("button", { name: "大步长 0.56", exact: true });
+      assert.equal(await smallStep.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("#rate-result").innerText(), "损失 2.64 → 0.28");
+      await largeStep.click();
+      assert.equal(await largeStep.getAttribute("aria-pressed"), "true");
+      assert.match(await page.locator("#rate-result").innerText(), /^损失 2\.64 → 7\./);
+      if (primaryWidths.includes(width))
+        await page.locator(".lesson-plate").screenshot({ path: path.join(out, `site-${width}-large-step.png`) });
+      await smallStep.press("Enter");
+      assert.equal(await page.locator("#rate-result").innerText(), "损失 2.64 → 0.28");
+      await page.locator(".plate-header [data-view='demo-source']").click();
+      await assertTab("#demo-source-tab", "#demo-source");
+      // Start the page-level keyboard and screenshot checks at a fresh document.
+      await page.reload();
       await ready();
       await capture(`site-${width}-home`, ".hero", ["#hero-title", ".hero-copy", "#demo-note h3", "#demo-note p"]);
       assert.equal(await page.locator(".hero-copy").innerText(), "把视频和资料整理成笔记，点回原话，写下自己的理解。笔记保存在你的电脑上。");
@@ -171,6 +192,16 @@ const { execFileSync } = require("node:child_process");
       await page.locator('#demo-source [data-view="demo-personal"]').click();
       await assertTab("#demo-personal-tab", "#demo-personal");
       if (primaryWidths.includes(width)) await capture(`site-${width}-personal`, "#workspace .wrap");
+      const reflection = "测试补充：步长会改变损失。<example>";
+      await page.locator("#edit-reflection").click();
+      await page.locator("#reflection-input").fill(reflection);
+      await page.locator("#reflection-form [type=submit]").click();
+      assert.equal(await page.locator("#reflection-text").innerText(), reflection);
+      assert.equal(await page.locator("#reflection-text example").count(), 0);
+      await page.locator("#edit-reflection").click();
+      await page.locator("#reflection-input").fill("未保存的草稿");
+      await page.locator("#reflection-input").press("Escape");
+      assert.equal(await page.locator("#reflection-text").innerText(), reflection);
       await page.locator("#demo-personal-tab").press("ArrowRight");
       await assertTab("#demo-note-tab", "#demo-note");
       await page.locator("#demo-note-tab").press("End");
@@ -215,6 +246,8 @@ const { execFileSync } = require("node:child_process");
       ]);
       await ready();
       assert.equal(await page.locator("#hero-title").count(), 1);
+      await page.locator("#demo-personal-tab").click();
+      assert.notEqual(await page.locator("#reflection-text").innerText(), reflection, "The public trial is discarded on navigation");
       await context.close();
     }
 
@@ -233,12 +266,14 @@ const { execFileSync } = require("node:child_process");
       assert(await page.locator("#hero-title").isVisible());
       assert.equal(await page.locator("#download a.primary").getAttribute("href"), installer);
       if (mode === "no-javascript") {
+        assert(await page.locator(".plot-fallback").isVisible());
+        assert(!(await page.locator("#reflection-form").isVisible()));
         for (const id of ["demo-note", "demo-source", "demo-personal"]) assert(await page.locator("#" + id).isVisible());
       }
       if (mode === "dark") {
         await page.locator(".product img").evaluate(img => img.decode());
         assert(await page.locator(".product img").evaluate(img => img.currentSrc.endsWith("learnnote-gradient-reader-dark.png")));
-        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(30, 30, 30)");
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(33, 31, 27)");
         await page.screenshot({ path: path.join(out, "site-390-dark-full.png"), fullPage: true });
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${mode}: overflow`);
@@ -253,6 +288,7 @@ const { execFileSync } = require("node:child_process");
     }
     assert.deepEqual(errors, []);
     assert.deepEqual(externalRequests, []);
+    assert.deepEqual(writes, [], "Trying the public notebook must not submit the learner's text");
     report.result = "passed";
     console.log("Website home, download, extension, privacy/security, keyboard navigation, responsive/reduced-motion/fallback checks and rendered font evidence passed");
   } catch (error) {

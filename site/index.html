@@ -12,6 +12,7 @@
     <link rel="preload" href="./assets/fonts/learnnote-site-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="canonical" href="https://hurry060215-tech.github.io/learnnote-assistant/" />
     <script src="./home.js" defer></script>
+    <script src="./descent.js" defer></script>
     <title>LearnNote — 看过的内容，变成自己的笔记。</title>
   </head>
   <body>
@@ -34,21 +35,33 @@
             <a class="button secondary" href="#workspace">看一篇示例笔记</a>
           </div>
         </div>
-        <figure class="product">
-          <a href="./assets/learnnote-gradient-reader.png" aria-label="放大查看《理解梯度下降》的工作台截图">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="./assets/learnnote-gradient-reader-dark.png" />
-              <img src="./assets/learnnote-gradient-reader.png" width="1620" height="975" alt="LearnNote 阅读工作台中打开《理解梯度下降》，正文保留了学习率的解释和字幕时间点。" fetchpriority="high" />
-            </picture>
-          </a>
-          <figcaption>工作台截图，使用教学示例。</figcaption>
+        <figure class="lesson-plate" aria-labelledby="plate-title">
+          <header class="plate-header"><span>教学示例 · 理解梯度下降</span><a href="#demo-source" data-view="demo-source"><time>00:42</time> 原话 ↗</a></header>
+          <h2 id="plate-title">步子越大，学得越快吗？</h2>
+          <div class="experiment" hidden>
+            <canvas id="descent-plot" role="img" aria-label="损失函数的等高线与参数更新路径"></canvas>
+            <div class="experiment-settings">
+              <div class="rate-options" role="group" aria-label="比较两种学习率">
+                <button type="button" data-rate="0.18" aria-pressed="true">小步长 0.18</button>
+                <button type="button" data-rate="0.56" aria-pressed="false">大步长 0.56</button>
+              </div>
+              <output id="rate-result" aria-live="polite"></output>
+            </div>
+          </div>
+          <p class="plot-fallback">从同一起点更新四次，步长 0.18 让损失从 2.64 降到 0.28；步长 0.56 则让损失升至 7.16。</p>
+          <figcaption>
+            <details class="plot-method">
+              <summary>这张图是怎么算出来的？</summary>
+              <p>每条环线上的点损失相同。两次演算都从 (−0.8, 1.65) 出发，沿负梯度更新四次。损失函数为 <code>L(u,v) = 2u² + v²/2</code>，低点在 (0, 0)。</p>
+            </details>
+          </figcaption>
         </figure>
       </section>
       <section class="example-section" id="workspace" aria-labelledby="example-title" tabindex="-1">
         <div class="wrap example-layout">
           <div class="section-intro">
             <h2 id="example-title" aria-label="示例笔记 · 理解梯度下降"><span>示例笔记</span>理解梯度下降</h2>
-            <p>学习率越大，模型学得越快吗？从一句笔记回到老师的解释，再记下自己的判断。</p>
+            <p>先读重点，点时间回到老师的原话，再看看可以留下怎样的补充。</p>
           </div>
           <div class="notebook">
             <div class="note-tabs" aria-label="示例内容">
@@ -58,7 +71,7 @@
             </div>
             <article id="demo-note" class="sample-paper" aria-labelledby="demo-note-tab">
               <h3>学习率控制每一步的大小</h3>
-              <p>梯度给出方向，学习率决定步长。步长过小，参数更新得慢；步长过大，参数可能在低点两侧来回跳动。</p>
+              <p>梯度给出方向，<mark>学习率决定步长</mark>。步长过小，参数更新得慢；步长过大，参数可能在低点两侧来回跳动。</p>
               <a class="note-link" href="#demo-source" data-view="demo-source"><time>00:42</time> 核对字幕原话 <span aria-hidden="true">→</span></a>
             </article>
             <article id="demo-source" class="sample-paper" aria-labelledby="demo-source-tab">
@@ -68,27 +81,47 @@
             </article>
             <article id="demo-personal" class="sample-paper" aria-labelledby="demo-personal-tab">
               <h3>看损失变化，再调整步长</h3>
-              <p>我的理解是，方向正确也可能走过头。下次练习时，我想固定初始参数，用两个学习率各跑十步，比较损失曲线。</p>
-              <a class="note-link" href="#demo-note" data-view="demo-note">回到笔记重点 <span aria-hidden="true">↩</span></a>
+              <p id="reflection-text">我的理解是，方向正确也可能走过头。下次练习时，我想固定初始参数，用两个学习率各跑十步，比较损失曲线。</p>
+              <div class="note-actions">
+                <button type="button" id="edit-reflection" hidden>试写一条补充</button>
+                <a class="note-link" href="#demo-note" data-view="demo-note">回到笔记重点 <span aria-hidden="true">↩</span></a>
+              </div>
+              <form id="reflection-form" hidden>
+                <label for="reflection-input">你会怎样选学习率？</label>
+                <textarea id="reflection-input" rows="3" maxlength="400" required aria-describedby="reflection-scope"></textarea>
+                <p id="reflection-scope">只保留在当前网页，不会发送给模型。刷新后恢复示例。</p>
+                <button class="button primary" type="submit">放入本页示例</button>
+                <button type="button" id="cancel-reflection">取消</button>
+              </form>
+              <p class="reflection-status" role="status" id="reflection-status"></p>
             </article>
           </div>
         </div>
       </section>
       <section class="workflow wrap" id="workflow" aria-labelledby="workflow-title">
         <div class="section-intro">
-          <h2 id="workflow-title">从你的内容开始</h2>
+          <h2 id="workflow-title">在本机工作台里继续</h2>
           <p>贴入视频链接，或导入电脑上的视频、PDF、Markdown 和文本资料。</p>
+          <div class="workflow-copy">
+            <details open>
+              <summary>视频怎样变成笔记？</summary>
+              <p>有完整字幕时，LearnNote 直接读取字幕。缺少字幕时，可在工作台确认获取媒体并转写；本地转写首次需下载模型。连接文字模型后可生成总结，也可以只保存字幕。</p>
+            </details>
+            <details>
+              <summary>我能对笔记做什么？</summary>
+              <p>点时间回看字幕，在正文旁写下补充，也可以围绕内容提问。保存修改后，可把笔记导出为 Word、PDF 或 HTML。</p>
+            </details>
+          </div>
         </div>
-        <div class="workflow-copy">
-          <details open>
-            <summary>视频怎样变成笔记？</summary>
-            <p>有完整字幕时，LearnNote 直接读取字幕。缺少字幕时，可在工作台确认获取媒体并转写；本地转写首次需下载模型。连接文字模型后可生成总结，也可以只保存字幕。</p>
-          </details>
-          <details>
-            <summary>我能对笔记做什么？</summary>
-            <p>点时间回看字幕，在正文旁写下补充，也可以围绕内容提问。保存修改后，可把笔记导出为 Word、PDF 或 HTML。</p>
-          </details>
-        </div>
+        <figure class="product">
+          <a href="./assets/learnnote-gradient-reader.png" aria-label="放大查看《理解梯度下降》的工作台截图">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="./assets/learnnote-gradient-reader-dark.png" />
+              <img src="./assets/learnnote-gradient-reader.png" width="1620" height="975" alt="LearnNote 阅读工作台中打开《理解梯度下降》，正文保留了学习率的解释和字幕时间点。" />
+            </picture>
+          </a>
+          <figcaption>已发布的阅读工作台，使用教学示例。点击可放大。</figcaption>
+        </figure>
       </section>
       <section id="download" class="download-section" aria-labelledby="download-title">
         <div class="wrap">
