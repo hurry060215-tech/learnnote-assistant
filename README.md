@@ -2,13 +2,13 @@
 
 把一堂课读成一份可以回看的笔记。LearnNote 把整理出的重点、带时间的字幕和你的补充放在一起，笔记保存在你的电脑上。
 
-[下载 Windows 版](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.23/LearnNote-Setup-x64.exe) · [看一篇示例笔记](https://hurry060215-tech.github.io/learnnote-assistant/#workspace) · [使用帮助](SUPPORT.md)
+[下载 Windows 版](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.24/LearnNote-Setup-x64.exe) · [看一篇示例笔记](https://hurry060215-tech.github.io/learnnote-assistant/#workspace) · [使用帮助](SUPPORT.md)
 
 ## 从一句话开始
 
 同一天下午两点，无遮阴处的路面是 42°C，树荫下是 34°C。能据此说“树荫让气温降低了 8°C”吗？[比较路面与空气](https://hurry060215-tech.github.io/learnnote-assistant/#plate-title)，再听 [01:05 的示例原话](https://hurry060215-tech.github.io/learnnote-assistant/#cue-air)，写下你的判断。
 
-下图来自 v0.2.24 工作台。内置课程使用虚构街区的教学数据，下载入口以当前公开版本为准。
+打开 LearnNote 首页的示例课，即可核对这组虚构街区的教学数据。试读和填空练习无需配置模型。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/assets/microclimate-reader-dark.png">
@@ -19,9 +19,9 @@
 
 | 入口 | 适用场景 |
 | --- | --- |
-| Windows 10 / 11 x64 | 请下载上方安装包，选择 D 盘等非系统盘安装，再启动 LearnNote。 |
-| macOS | [下载完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.23.zip)，解压后运行 `start-learnnote.command`。需要可用的 `python3`，首次启动联网准备依赖。 |
-| Chrome / Edge 扩展 | 需要使用已登录页面中的字幕或视频时，[下载扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.23/LearnNote-Browser-Extension-v0.2.23.zip)，解压后加载包含 `manifest.json` 的文件夹。[安装与连接说明](docs/EXTENSION_CONNECTION.md) |
+| Windows 10 / 11 x64 | 下载上方安装包，选择 D 盘等非系统盘安装。安装包未签名，Windows 可能显示“未知发布者”。[查看 SHA-256 校验值](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.24/SHA256SUMS.txt) |
+| macOS | [下载完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.24.zip)，解压后运行 `start-learnnote.command`。需要可用的 `python3`，首次启动联网准备依赖。 |
+| Chrome / Edge 扩展 | 需要使用已登录页面中的字幕或视频时，[下载扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.24/LearnNote-Browser-Extension-v0.2.24.zip)，解压后加载包含 `manifest.json` 的文件夹。[安装与连接说明](docs/EXTENSION_CONNECTION.md) |
 
 ## 做出第一篇笔记
 
@@ -31,10 +31,10 @@
 
 [模型配置](SUPPORT.md) · [支持的来源](docs/SOURCE_COMPATIBILITY_MATRIX.md) · [隐私与数据使用](PRIVACY.md) · [Obsidian 集成](integrations/obsidian-learnnote/README.md)
 
-在开发版中，点击首页的示例笔记就能跟着三分钟课程试读。按 **Ctrl + K**（macOS 用 **⌘ + K**）打开[学习技能库](docs/GLOBAL_ASSISTANT.md)，选择原文自测，或把常用提问保存为可复用的技能。你还可以在「设置 → AI 模型」里直接选择[阶跃星辰 Step Plan](SUPPORT.md#阶跃星辰-step-plan)。
+按 **Ctrl + K**（macOS 用 **⌘ + K**）打开[学习技能库](docs/GLOBAL_ASSISTANT.md)，选择原文自测，或把常用提问保存为可复用的技能。你还可以在「设置 → AI 模型」里直接选择[阶跃星辰 Step Plan](SUPPORT.md#阶跃星辰-step-plan)。
 
 ## 开发与反馈
 
-[贡献指南](CONTRIBUTING.md) · [项目架构](docs/ARCHITECTURE.md) · [发布流程](docs/RELEASING.md) · [历史版本](https://github.com/hurry060215-tech/learnnote-assistant/releases)
+[公开验收与 240 个阅读计时样本](docs/qa/20261214-release-024.md) · [贡献指南](CONTRIBUTING.md) · [项目架构](docs/ARCHITECTURE.md) · [发布流程](docs/RELEASING.md) · [历史版本](https://github.com/hurry060215-tech/learnnote-assistant/releases)
 
 [提交使用问题](https://github.com/hurry060215-tech/learnnote-assistant/issues)时，请描述输入类型、操作步骤、预期和实际结果。涉及凭据或私人资料的问题请通过[安全报告渠道](SECURITY.md)反馈。

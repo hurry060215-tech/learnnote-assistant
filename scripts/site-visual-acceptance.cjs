@@ -12,7 +12,8 @@ const { execFileSync } = require("node:child_process");
   const out = path.resolve(process.argv[3] || "build/redesign-site");
   fs.mkdirSync(out, { recursive: true });
   const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-  const published = "v0.2.23";
+  const published = "v0.2.24";
+  const checksums = `${repo}/releases/download/${published}/SHA256SUMS.txt`;
   const installer = `${repo}/releases/download/${published}/LearnNote-Setup-x64.exe`;
   const extension = `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`;
   const source = `${repo}/archive/refs/tags/${published}.zip`;
@@ -26,7 +27,7 @@ const { execFileSync } = require("node:child_process");
     const clip = asset("microclimate-" + name + ".vtt").toString("utf8").trim().split("\n").at(-1);
     assert(clip.length && fullCaptions.includes(bounds + "\n" + clip), "The excerpt must contain the original caption at " + bounds);
   }
-  for (const target of [installer, extension, source])
+  for (const target of [installer, extension, source, checksums])
     assert(readme.includes(`](${target})`), `README download link missing: ${target}`);
   const report = {
     source_sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
@@ -204,6 +205,7 @@ const { execFileSync } = require("node:child_process");
       assert(siteText.every(item => item.size >= 16), `Visible copy below 16px: ${JSON.stringify(siteText.filter(item => item.size < 16))}`);
       for (const selector of [".hero a.primary", "#download a.primary"])
         assert.equal(await page.locator(selector).getAttribute("href"), installer);
+      assert.equal(await page.locator("#windows .help-link").getAttribute("href"), checksums);
       assert.equal(await page.locator("#extension .button").getAttribute("href"), extension);
       assert.equal(await page.locator("#extension .help-link").getAttribute("href"), `${repo}/blob/${published}/docs/EXTENSION_CONNECTION.md`);
       assert.equal(await page.locator("#macos .button").getAttribute("href"), source);
