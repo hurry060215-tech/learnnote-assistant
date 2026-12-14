@@ -20,6 +20,8 @@ private one-to-one support channel.
 
 ## 阶跃星辰 Step Plan
 
+以下步骤适用于带有 Step Plan 预设的开发版。已发布的 0.2.23 在连接测试时会拒绝这个地址。
+
 1. 在工作台打开 **设置 → AI 模型**，选择 **阶跃星辰 Step Plan**。已有自定义 OpenAI 兼容连接也可以继续使用同一地址。
 2. 服务地址填 `https://api.stepfun.com/step_plan/v1`，模型 ID 填 `step-3.7-flash`。LearnNote 会追加 `/chat/completions`。填写自己的 Step API Key，然后点击 **测试连接**。这会使用套餐额度发送一次短对话。
 3. 文字测试通过后选择 **保存模型连接**。后续任务通过本机服务使用这组连接。需要画面笔记时，可点 **测试图片识别**，它仅发送程序生成的红蓝测试图。

@@ -53,7 +53,15 @@ Unsent assistant text is stored in the current browser's local storage, scoped
 to the selected note or global conversation, for up to 30 drafts of at most
 1,000 characters each. Successful delivery clears the submitted draft; failed
 requests keep it available. Erasing the input clears its draft. Browser site
-data cleanup removes these device-local drafts.
+data cleanup removes these device-local drafts. A draft also remembers its
+selected skill so the question reopens with the same scope.
+
+Personal skills store a title, a processing choice and a prompt in the browser's
+local storage. You can remove a skill from its editor or clear the site's data.
+Importing a Markdown template reads it locally. Sending the edited question
+uses the selected skill's ordinary data route. Exporting a template writes the
+question and its metadata to a Markdown file. The bundled lesson runs locally.
+Saving that example adds a Markdown document to your library.
 
 Before regenerating a note, LearnNote retains an exact local snapshot of the
 previous generated text in the task's `summary_versions` directory. These

@@ -13,7 +13,7 @@ export const READING_ALLOWED = Object.freeze(Object.fromEntries(Object.entries({
   leading: ["1.65", "1.85", "2.1"],
   weight: ["400", "500", "600"],
   density: ["comfortable", "compact"],
-  accent: ["neutral", "teal", "blue", "plum"],
+  accent: ["clay", "neutral", "teal", "blue", "plum"],
 }).map(([key, values]) => [key, Object.freeze(values)])));
 export const READING_DEFAULTS = Object.freeze({
   size: 17, density: "comfortable", font: "sans", width: "940",
@@ -64,8 +64,8 @@ export function applyReadingAppearance(value, { document, preview } = {}) {
     serif: '"Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "SimSun", serif',
     mono: 'Consolas, "Microsoft YaHei", monospace',
   };
-  const colors = { neutral: "#303832", teal: "#087b83", blue: "#4057a0", plum: "#79516f" };
-  const darkColors = { neutral: "#d5d9d6", teal: "#81d6d5", blue: "#abbdff", plum: "#d9aed0" };
+  const colors = { clay: "#a44127", neutral: "#303832", teal: "#087b83", blue: "#4057a0", plum: "#79516f" };
+  const darkColors = { clay: "#f0a182", neutral: "#d5d9d6", teal: "#81d6d5", blue: "#abbdff", plum: "#d9aed0" };
   const style = document.documentElement.style;
   style.setProperty("--reader-size", p.size + "px");
   style.setProperty("--reader-font", fonts[p.font]);
@@ -106,7 +106,7 @@ export function createReadingSettingsAdapter({
     try { record = raw === null ? {} : JSON.parse(raw); }
     catch { throw issue("invalid_storage", "已保存的阅读设置无法解析；原配置未改变。"); }
     if (!object(record)) throw issue("invalid_storage", "已保存的阅读设置格式不正确；原配置未改变。");
-    const preferences = normalizeReading(record);
+    const preferences = normalizeReading(raw === null ? { accent: "clay" } : record);
     const settings = safeSettings({ ...preferences, theme: READING_ALLOWED.theme.includes(record.theme) ? record.theme : legacy === "dark" ? "dark" : "light" });
     const meta = record[META];
     if (meta !== undefined && (!object(meta) || meta.version !== 1 || !validId(meta.revision) || !Array.isArray(meta.operations) || meta.operations.length > RECEIPT_LIMIT)) {
@@ -204,7 +204,8 @@ export function createReadingSettingsAdapter({
         const lastPatch = [...operations].reverse().find(op => op.status === "applied");
         operations = operations.slice(-RECEIPT_LIMIT);
         if (lastPatch && !operations.includes(lastPatch)) operations = [lastPatch, ...operations.slice(1)];
-        const next = { ...current.record, ...patch, [META]: { version: 1, revision: token, operations } };
+        // Keep the first write's effective accent even for an unrelated patch.
+        const next = { accent: current.settings.accent, ...current.record, ...patch, [META]: { version: 1, revision: token, operations } };
         if (kind === "manual") for (const key of ["autoOpen", "notify"]) {
           if (Object.hasOwn(request.preferences, key)) next[key] = request.preferences[key] === true;
         }

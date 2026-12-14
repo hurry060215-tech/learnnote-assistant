@@ -28,6 +28,8 @@
 
 [模型配置](SUPPORT.md) · [支持的来源](docs/SOURCE_COMPATIBILITY_MATRIX.md) · [隐私与数据使用](PRIVACY.md) · [Obsidian 集成](integrations/obsidian-learnnote/README.md)
 
+在开发版中，点击首页的示例笔记就能跟着三分钟课程试读。按 **Ctrl + K**（macOS 用 **⌘ + K**）打开[学习技能库](docs/GLOBAL_ASSISTANT.md)，选择原文自测，或把常用提问保存为可复用的技能。你还可以在「设置 → AI 模型」里直接选择[阶跃星辰 Step Plan](SUPPORT.md#阶跃星辰-step-plan)。
+
 ## 开发与反馈
 
 [贡献指南](CONTRIBUTING.md) · [项目架构](docs/ARCHITECTURE.md) · [发布流程](docs/RELEASING.md) · [历史版本](https://github.com/hurry060215-tech/learnnote-assistant/releases)

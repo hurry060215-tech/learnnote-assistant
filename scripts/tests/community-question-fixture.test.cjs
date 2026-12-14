@@ -83,9 +83,8 @@ test("unexpected dialogs fail the report and are dismissed rather than accepted"
 });
 test("home navigation waits for the shipped hydrated welcome route and rejects a stale dialog", async () => {
   const html = readFileSync(require.resolve("../../web/index.html"), "utf8");
-  const product = readFileSync(require.resolve("../../web/desk-product.js"), "utf8");
   const desk = readFileSync(require.resolve("../../web/desk.js"), "utf8");
-  assert.match(html, /id="welcome"/); assert.match(product, /id="homeUrlForm"/);
+  assert.match(html, /id="welcome"/); assert.match(html, /id="homeUrlForm"/);
   const showHome = desk.slice(desk.indexOf("function showHome("), desk.indexOf("async function navigateBack("));
   assert.match(showHome, /\$\("welcome"\)\.hidden = false/); assert.match(showHome, /\$\("reading"\)\.hidden = true/);
   for (const staleDialog of [false, true]) {

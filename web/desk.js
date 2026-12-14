@@ -20,10 +20,10 @@ import { createTranscriptWindow } from "/web/transcript-window.js?v=timeline-foc
 import { evidenceAnchor, claimEvidenceAnchor, citationAnchor } from "/web/evidence-anchor.js";
 import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSourceLabel, claimMapVersion } from "/web/claim-timeline.js?v=claim-follow-visible-20261018";
 import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=timeline-navigation-20261016";
-import { installSettings } from "/web/desk-settings.js?v=post-release-20261029";
-import { installProductWorkspace } from "/web/desk-product.js?v=architecture-0217-20261026";
+import { installSettings } from "/web/desk-settings.js?v=study-20261214";
+import { installProductWorkspace } from "/web/desk-product.js?v=study-20261214";
 import { installTools } from "/web/desk-tools.js?v=architecture-0217-20261026";
-import { installMaterialBatch } from "/web/desk-material-batch.js";
+import { installMaterialBatch } from "/web/desk-material-batch.js?v=study-20261214";
 import { batchVideoRoute } from "/web/material-batch.js";
 import { reviewTaskModelData } from "/web/model-data-consent.js?v=initial-focus-20261016";
 import { annotationAnchorLabel, annotationStatusMessage, installAnnotationAnchors } from "/web/personal-anchors.js";
@@ -218,6 +218,8 @@ function updateContentMode() {
   if ($("localOcr")) $("localOcr").disabled = mode !== "visual";
   const configure = $("configureCreateModel");
   if (configure) configure.hidden = mode === "subtitles" || state.modelConnectionReady || $("contentModeChoices").hidden;
+  $("routeDetails").hidden = mode === "subtitles" || Boolean($("contentModeChoices").hidden);
+  $("pageDataLimits").hidden = state.input === "file";
   $("contentModeExplanation").textContent = batchVideoRoute({
     ...state.processing, llm_base_url: state.model.base_url, llm_model: state.model.model,
     content_mode: mode, visual_understanding: mode === "visual",
@@ -1480,7 +1482,9 @@ function updateCreateInputPresentation() {
   const hasVideo = files.some(item => item.kind === "task");
   const hideVideoOptions = state.input === "browser" || (state.input === "file" && !hasVideo);
   $("contentModeChoices").hidden = hideVideoOptions;
-  $("contentModeExplanation").hidden = hideVideoOptions;
+  $("contentModeExplanation").hidden = state.input !== "url";
+  $("routeDetails").hidden = hideVideoOptions || document.querySelector('[name="contentMode"]:checked')?.value === "subtitles";
+  $("pageDataLimits").hidden = state.input === "file";
   $("generationOptions").hidden = hideVideoOptions;
   if ($("configureCreateModel")) $("configureCreateModel").hidden = hideVideoOptions || state.modelConnectionReady || document.querySelector('[name="contentMode"]:checked')?.value === "subtitles";
   $("materialEncodingChoice").hidden = !files.some(item => /\.(md|markdown|txt|html?)$/i.test(item.file.name));

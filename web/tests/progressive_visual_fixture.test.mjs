@@ -163,7 +163,7 @@ test("body and caption contracts match production structure and deterministic fi
 
 test("browser selectors and task navigation match the hydrated production home", () => {
   const script = readFileSync(new URL("../../scripts/progressive-visual-api-acceptance.cjs", import.meta.url), "utf8");
-  const product = readFileSync(new URL("../desk-product.js", import.meta.url), "utf8");
+  const product = readFileSync(new URL("../desk-home.js", import.meta.url), "utf8");
   const workspace = readFileSync(new URL("../desk.js", import.meta.url), "utf8");
   assert.match(product, /const home = \$\("welcome"\)/);
   assert.match(workspace, /\$\("welcome"\)\.hidden = false/);

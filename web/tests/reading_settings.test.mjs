@@ -39,6 +39,7 @@ test("legacy defaults and allowed values keep the established appearance contrac
   });
   const h = harness({ storage: new Storage({ [THEME]: "dark" }) });
   const current = h.adapter.read(); h.adapter.sync();
+  assert.equal(current.settings.accent, "clay");
   assert.equal(current.settings.theme, "dark"); assert.ok(h.classes.has("dark"));
   assert.equal(h.storage.writes, 0, "reading and startup never migrate storage");
   assert.deepEqual(Object.keys(current.settings), Object.keys(READING_ALLOWED));

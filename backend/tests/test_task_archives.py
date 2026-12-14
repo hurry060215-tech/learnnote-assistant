@@ -52,6 +52,10 @@ def public_contract():
     # Release metadata changes independently of API structure. Keep the original
     # snapshot's version while freezing every route, schema and other info field.
     schema["info"]["version"] = "0.2.17"
+    # The new default accent is additive. Keep the old enum order and every
+    # other appearance field in the frozen baseline comparison.
+    accents = schema["components"]["schemas"]["ReadingPatch"]["properties"]["accent"]["anyOf"][0]["enum"]
+    accents.remove("clay")
     # The library read model adds only one summary route and opt-in document
     # paging. Freeze the original full task/detail/export and default list API.
     schema["paths"].pop("/api/tasks/catalog")

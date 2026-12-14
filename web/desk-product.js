@@ -1,5 +1,8 @@
+import { installReaderActions, renderAnswer } from "/web/reader-actions.js";
+import { executionLabel, openSkillShelf } from "/web/skill-shelf.js";
+import { installHome } from "/web/desk-home.js";
 import { assistantStream } from "/web/desk-chat-stream.js";
-import { createDraftStore } from "/web/desk-drafts.js";
+import { createDraftStore } from "/web/desk-drafts.js?v=study-20261214";
 import { createAssistantConversations } from "/web/assistant-session.js";
 import { installSummaryVersions } from "/web/desk-summary-versions.js";
 import { createOutlineControls } from "/web/desk-note-controls.js?v=reader-standard-20261018";
@@ -87,8 +90,17 @@ export function installProductWorkspace(ctx) {
   launch.id = "aiAssistant";
   launch.className = "assistant-launch";
   launch.innerHTML = icons.ai + "<span>全局助手</span>";
+  launch.title = "全局助手";
   launch.setAttribute("aria-expanded", "false");
-  toolbar.append(launch);
+  launch.setAttribute("aria-label", "全局助手");
+  const shelfButton = document.createElement("button");
+  shelfButton.id = "studySkills";
+  shelfButton.type = "button";
+  shelfButton.setAttribute("aria-label", "学习技能库");
+  shelfButton.setAttribute("aria-keyshortcuts", "Control+k Meta+k");
+  shelfButton.title = "学习技能与操作（Ctrl / ⌘ + K）";
+  shelfButton.innerHTML = icons.book + "<span>技能库</span><kbd>" + (/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K") + "</kbd>";
+  toolbar.append(shelfButton, launch);
   const pane = document.createElement("aside");
   pane.id = "assistantPanel";
   pane.className = "assistant-panel";
@@ -109,6 +121,8 @@ export function installProductWorkspace(ctx) {
     const topicScope = source ? `${source.kind}:${source.id}` : "global";
     conversations.reset(topicScope);
     previousSkill = "";
+    cancelSourceRequest();
+    setSkill("auto");
     const loading = loadHistory(), epoch = assistantEpoch;
     await loading;
     if (visibleSource !== topicScope || epoch !== assistantEpoch) return;
@@ -122,27 +136,38 @@ export function installProductWorkspace(ctx) {
   const assistantOptions = document.createElement("details");
   assistantOptions.className = "assistant-options";
   assistantOptions.innerHTML = "<summary>处理详情</summary>";
-  assistantOptions.append(
-    skillControls,
-    pane.querySelector(".assistant-context"),
-  );
+  assistantOptions.append(skillControls);
   pane.querySelector("#aiForm").before(assistantOptions);
-  const scopeLabel = document.createElement("p");
+  const scopeLabel = document.createElement("div");
   scopeLabel.id = "assistantScope";
   scopeLabel.className = "assistant-scope";
-  pane.querySelector("#aiForm").prepend(scopeLabel);
-  let skills = [],
-    features = [];
+  scopeLabel.innerHTML = '<button type="button" id="chooseSkill">自动选择</button><span id="activeSkillScope"></span><button type="button" id="resetSkill" aria-label="取消选定技能" hidden>×</button>';
+  $("aiForm").prepend(scopeLabel);
+  let skills = [], features = [], selectedSkill = "auto", skillRequest;
+  function showSkill() {
+    const skill = skills.find(item => item.id === selectedSkill);
+    $("chooseSkill").textContent = skill?.name || (selectedSkill === "auto" ? "自动选择" : "技能待加载");
+    $("resetSkill").hidden = selectedSkill === "auto";
+    $("activeSkillScope").textContent = skill ? executionLabel(skill, state.selected, state) : "";
+  }
+  function setSkill(id) {
+    selectedSkill = id;
+    showSkill();
+    saveDraft();
+  }
   async function loadSkills() {
-    try {
-      const catalog = await api("/api/assistant/skills");
+    if (skillRequest) return skillRequest;
+    skillRequest = api("/api/assistant/skills").then(catalog => {
       skills = catalog.skills;
       features = catalog.features || [];
-    } catch (error) {
+      showSkill();
+    }).catch(error => {
       $("skillExecution").textContent = "能力目录暂不可用：" + error.message;
-    }
+    }).finally(() => { skillRequest = null; });
+    return skillRequest;
   }
   loadSkills();
+  window.addEventListener("learnnote:settings", showSkill);
   function skillInfo(id) {
     return (
       skills.find((s) => s.id === id) || {
@@ -184,67 +209,106 @@ export function installProductWorkspace(ctx) {
       tools: () =>
         state.selected ? $("moreTools").click() : notice("先选择一份笔记。"),
       select_note: () => {
-        document.body.classList.remove("sidebar-collapsed");
-        document.body.classList.add("menu-open");
-        window.dispatchEvent(new Event("resize"));
+        if ($("menu").getAttribute("aria-expanded") !== "true") $("menu").click();
         $("search").focus();
       },
       home: () => ctx.showHome(),
     };
     if (Object.hasOwn(actions, id)) actions[id]();
   }
-  $("skillCatalog").onclick = () => {
-    const modal = document.createElement("dialog");
-    modal.className = "skill-catalog-dialog";
-    modal.innerHTML =
-      '<header><h2>助手能力目录</h2><button aria-label="关闭">×</button></header><p class="muted">本地使用，无需登录。操作按钮只打开对应界面；不会自动删除或修改你的文件。</p><div class="skill-catalog">' +
-      skills
-        .map(
-          (s) =>
-            `<button data-pick-skill="${s.id}"><strong>${esc(s.name)}</strong><code>${esc(s.id)}</code><span>${esc(s.description)}</span><small>${s.requires_source ? "需要选中的来源" : s.scope === "library" ? "只读本地资料库" : "不自动读取笔记"} · ${s.execution === "local" ? "本地执行" : "配置模型或明确回退"}</small></button>`,
-        )
-        .join("") +
-      '</div><footer><button id="clearGlobalAssistant">清空全局对话记录</button></footer>';
-    document.body.append(modal);
-    const featureMenu = document.createElement("details");
-    featureMenu.innerHTML =
-      '<summary>工作台功能入口</summary><div class="assistant-action-links">' +
-      features
-        .map(
-          (f, i) => `<button data-feature-index="${i}">${esc(f.name)}</button>`,
-        )
-        .join("") +
-      "</div>";
-    modal.querySelector("footer").before(featureMenu);
-    featureMenu.querySelectorAll("[data-feature-index]").forEach(
-      (button) =>
-        (button.onclick = () => {
-          modal.close();
-          openAction(features[Number(button.dataset.featureIndex)].action);
-        }),
-    );
-    modal.querySelector("header button").onclick = () => modal.close();
-    modal.addEventListener("close", () => modal.remove(), { once: true });
-    modal.querySelectorAll("[data-pick-skill]").forEach(
-      (b) =>
-        (b.onclick = () => {
-          modal.close();
-          $("aiQuestion").focus();
-        }),
-    );
-    modal.querySelector("#clearGlobalAssistant").onclick = async () => {
-      if (
-        !confirm("清空全局帮助与通用问答历史？各笔记原有的内容问答记录仍保留。")
-      )
+  const sourceRequest = document.createElement("button");
+  sourceRequest.className = "skill-request";
+  sourceRequest.hidden = true;
+  $("sidebar").querySelector(".search").before(sourceRequest);
+  let waitingForSource = null;
+  let suggestion = "";
+  function cancelSourceRequest() {
+    waitingForSource = null;
+    sourceRequest.hidden = true;
+  }
+  sourceRequest.onclick = cancelSourceRequest;
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !document.querySelector("dialog[open]")) cancelSourceRequest();
+  });
+  function useSkill(skill, question = skill.example) {
+    if (pending) { notice("请等当前回答结束，或先停止回答。"); return; }
+    cancelSourceRequest();
+    if (!state.selected && skill.requires_source) {
+      if (!state.items.length && !state.materialTotal && !$("openLesson").hidden) {
+        if (!pane.hidden) toggleAssistant(false);
+        $("openLesson").click();
+        const lesson = document.querySelector(".sample-lesson");
+        waitingForSource = { skill, question };
+        lesson.addEventListener("close", () => {
+          if (waitingForSource?.skill === skill) cancelSourceRequest();
+        }, { once: true });
         return;
-      await api("/api/assistant/history?confirm=clear_assistant_history", {
-        method: "DELETE",
-      });
-      modal.close();
-      loadHistory();
-    };
-    modal.showModal();
-  };
+      }
+      waitingForSource = { skill, question };
+      sourceRequest.textContent = "选笔记使用“" + skill.name + "” ×";
+      sourceRequest.setAttribute("aria-label", "取消选择笔记 · " + skill.name);
+      sourceRequest.hidden = false;
+      if (!pane.hidden) toggleAssistant(false);
+      openAction("select_note");
+      return;
+    }
+    if (pane.hidden) toggleAssistant(true);
+    const field = $("aiQuestion");
+    if (!field.value.trim() || field.value === suggestion) {
+      field.value = question || "";
+      suggestion = field.value;
+    } else {
+      $("aiStatus").textContent = "已保留你的提问，发送前可以继续修改。";
+    }
+    setSkill(skill.id);
+    field.focus();
+  }
+  installReaderActions({
+    state, notice,
+    ask(text) {
+      if (pending) { notice("请先等当前回答结束。"); return; }
+      if (pane.hidden) toggleAssistant(true);
+      const field = $("aiQuestion");
+      const prompt = state.selected.kind === "material" ? text : `解释这段原文，并列出依据：\n${text}`;
+      const combined = field.value.trim() ? `${field.value}\n\n${text}` : prompt;
+      if (combined.length > field.maxLength) {
+        notice("问题和选段合计超过 1,000 字，请缩短后再试。");
+        return;
+      }
+      field.value = combined;
+      suggestion = "";
+      setSkill("note.qa");
+      field.focus();
+    },
+  });
+  async function openShelf() {
+    if (!skills.length) await loadSkills();
+    if (document.querySelector("dialog[open]")) return;
+    openSkillShelf({
+      skills, features, state, selected: state.selected, choose: useSkill, retry: openShelf,
+      canTryLesson: !state.items.length && !state.materialTotal && !$("openLesson").hidden,
+      navigate(id) {
+        if (id === "select_note" && !pane.hidden) toggleAssistant(false);
+        openAction(id);
+      },
+      async clearHistory() {
+        await api("/api/assistant/history?confirm=clear_assistant_history", { method: "DELETE" });
+        if (!pane.hidden) loadHistory();
+      },
+    });
+  }
+  $("resetSkill").onclick = () => { setSkill("auto"); $("aiQuestion").focus(); };
+  shelfButton.onclick = $("chooseSkill").onclick = $("skillCatalog").onclick = openShelf;
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+        document.querySelector("dialog[open]")) return;
+    const shortcut = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
+    const slash = event.key === "/" && event.target === $("aiQuestion") && !event.target.value;
+    if (shortcut || slash) {
+      event.preventDefault();
+      openShelf();
+    }
+  });
   function updateAssistantSourceTag() {
     const source = state.selected;
     $("assistantSourceTag").textContent = source ? `来源：${source.title}` : "自由提问";
@@ -302,12 +366,12 @@ export function installProductWorkspace(ctx) {
   const saveDraft = () => {
     if (
       visibleSource &&
-      drafts.set(visibleSource, $("aiQuestion").value) === false &&
+      drafts.set(visibleSource, $("aiQuestion").value, selectedSkill) === false &&
       $("aiQuestion").value.trim()
     )
       $("aiStatus").textContent = "浏览器未能保存草稿，刷新前请先复制输入。";
   };
-  $("aiQuestion").addEventListener("input", saveDraft);
+  $("aiQuestion").addEventListener("input", () => { suggestion = ""; saveDraft(); });
   window.addEventListener("pagehide", saveDraft);
   $("aiQuestion").addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -331,7 +395,11 @@ export function installProductWorkspace(ctx) {
     });
     const block = document.createElement("section");
     block.className = "assistant-turn";
-    block.innerHTML = `<div class="assistant-question">${esc(question)}</div><details class="skill-trace"><summary>来源与处理方式</summary><strong>${esc(usedSkill.name)}</strong><code>${esc(usedSkill.id)}</code><em>${esc({ completed: "已完成", needs_source: "等待来源", needs_configuration: "需要配置", failed: "失败", local_extract: "摘录模式" }[result.execution?.state] || "对话记录")}</em><span>${usedSkill.requires_source ? esc(messageSource?.title || "当前内容") : usedSkill.scope === "library" ? "本地资料库 · 按关键词检索" : usedSkill.scope === "conversation" ? "通用对话 · 未自动读取资料" : "软件功能与状态 · 未读取笔记正文"} · ${result.source === "llm" ? "文字模型" : "本地执行 / 摘录"}</span></details><div class="assistant-answer">${LearnNoteMarkdown.markdownToHtml(result.answer || result.message || "没有返回回答。")}</div>${result.warning ? `<p class="muted">${esc(result.warning)}</p>` : ""}<div class="assistant-citations">${(result.citations || []).map((c, i) => `<button data-citation="${i}">${esc(c.label || c.time_range || "出处 " + (i + 1))}</button>`).join("")}</div><button class="save-ai-note">保存为我的补充</button>`;
+    block.innerHTML = `<div class="assistant-question">${esc(question)}</div><details class="skill-trace"><summary>来源与处理方式</summary><strong>${esc(usedSkill.name)}</strong><code>${esc(usedSkill.id)}</code><em>${esc({ completed: "已完成", needs_source: "等待来源", needs_configuration: "需要配置", failed: "失败", local_extract: "摘录模式" }[result.execution?.state] || "对话记录")}</em><span>${usedSkill.requires_source ? esc(messageSource?.title || "当前内容") : usedSkill.scope === "library" ? "本地资料库 · 按关键词检索" : usedSkill.scope === "conversation" ? "通用对话 · 未自动读取资料" : "软件功能与状态 · 未读取笔记正文"} · ${result.source === "llm" ? "文字模型" : "本地执行 / 摘录"}</span></details><div class="assistant-answer"></div>${result.warning ? `<p class="muted">${esc(result.warning)}</p>` : ""}<div class="assistant-citations">${(result.citations || []).map((c, i) => `<button data-citation="${i}">${esc(c.label || c.time_range || "出处 " + (i + 1))}</button>`).join("")}</div><button class="save-ai-note">保存为我的补充</button>`;
+    renderAnswer(block.querySelector(".assistant-answer"), result.answer || result.message || "没有返回回答。",
+      usedSkill.id, LearnNoteMarkdown.markdownToHtml);
+    const answers = block.querySelector(".assistant-answer details");
+    if (usedSkill.id === "study.quiz" && answers) answers.append(block.querySelector(".assistant-citations"));
     if (result.created_at && Number.isFinite(Date.parse(result.created_at))) {
       const time = document.createElement("time");
       time.className = "assistant-message-time";
@@ -390,11 +458,16 @@ export function installProductWorkspace(ctx) {
     $("aiStop").hidden = true;
     const epoch = ++assistantEpoch,
       s = state.selected;
-    if (visibleSource) drafts.set(visibleSource, $("aiQuestion").value);
+    if (visibleSource) saveDraft();
     const nextScope = s ? `${s.kind}:${s.id}` : "global";
-    if (visibleSource && visibleSource !== nextScope) previousSkill = "";
+    if (visibleSource !== nextScope) {
+      previousSkill = "";
+      suggestion = "";
+    }
     visibleSource = nextScope;
     $("aiQuestion").value = drafts.get(visibleSource) || "";
+    selectedSkill = drafts.skill(visibleSource);
+    showSkill();
     $("aiStatus").textContent = $("aiQuestion").value
       ? "已恢复未发送的草稿 · 仅保存在本机"
       : "";
@@ -429,7 +502,7 @@ export function installProductWorkspace(ctx) {
       items.forEach((entry,index) => (index < olderCount ? older : $("assistantHistory")).append(renderMessage(entry.item.question, entry.item, entry.source)));
       if (!items.length)
         $("assistantHistory").innerHTML =
-          '<div class="assistant-empty"><strong>有什么想问的？</strong><p>直接提问，或围绕当前内容继续聊。</p></div>';
+          '<div class="assistant-empty"><strong>有什么想问的？</strong><p>直接提问，或输入 / 选择学习技能。</p></div>';
       renderPromptVisibility(items.length);
       $("assistantHistory").scrollTop = $("assistantHistory").scrollHeight;
     } catch (e) {
@@ -479,20 +552,25 @@ export function installProductWorkspace(ctx) {
       activeRequest = null;
       assistantEpoch++;
       pending = false;
-      if (visibleSource) drafts.set(visibleSource, $("aiQuestion").value);
+      if (visibleSource) saveDraft();
       visibleSource = "";
       previousSkill = "";
+      suggestion = "";
       $("aiStop").hidden = true;
       $("aiSend").disabled = false;
     }
     updateReadingContext();
+    if (waitingForSource && state.selected) {
+      const { skill, question } = waitingForSource;
+      useSkill(skill, question);
+    } else cancelSourceRequest();
   });
   pane.querySelectorAll("[data-prompt]").forEach(
     (b) =>
       (b.onclick = () => {
-        $("aiQuestion").value = b.dataset.prompt;
-        saveDraft();
-        $("aiQuestion").focus();
+        const routes = { help: "product.help", summary: "note.summary", explain: "note.qa", quiz: "study.quiz" };
+        const id = routes[b.dataset.promptKey];
+        useSkill(skills.find(skill => skill.id === id) || { id, requires_source: id !== "product.help" }, b.dataset.prompt);
       }),
   );
   $("aiStop").onclick = () => activeRequest?.abort();
@@ -502,6 +580,11 @@ export function installProductWorkspace(ctx) {
     const s = state.selected;
     const question = $("aiQuestion").value.trim();
     if (!question) return;
+    const requestedSkill = selectedSkill;
+    if (requestedSkill !== "auto" && !skills.some(skill => skill.id === requestedSkill)) {
+      $("aiStatus").textContent = "请重新选择技能，或切回自动选择。";
+      return;
+    }
     saveDraft();
     const epoch = ++assistantEpoch;
     pending = true;
@@ -531,8 +614,7 @@ export function installProductWorkspace(ctx) {
         safeNoteMediaUrl: (value) =>
           s?.kind === "task" ? taskAsset(value, s.id) : "",
       });
-      streamBlock.querySelector(".assistant-answer").innerHTML =
-        LearnNoteMarkdown.markdownToHtml(streamedText);
+      renderAnswer(streamBlock.querySelector(".assistant-answer"), streamedText, previousSkill, LearnNoteMarkdown.markdownToHtml);
       if (following) history.scrollTop = history.scrollHeight;
     };
     const streamingOptions = {
@@ -558,7 +640,7 @@ export function installProductWorkspace(ctx) {
         signal: controller.signal,
         body: JSON.stringify({
           question,
-          skill: "auto",
+          skill: requestedSkill,
           has_source: Boolean(s),
           previous_skill: previousSkill,
         }),
@@ -577,8 +659,7 @@ export function installProductWorkspace(ctx) {
       let result;
       if (plan.needs_source) {
         result = {
-          answer:
-            "这个 Skill 需要先选择一份笔记或资料。选择后再发送问题；没有读取其他文件。",
+          answer: "先选择一份笔记或资料，再围绕它提问。",
           skill: plan.skill,
           source: "local",
           actions: [{ id: "select_note", label: "选择笔记" }],
@@ -610,16 +691,17 @@ export function installProductWorkspace(ctx) {
             : await api(`/api/library/materials/${s.id}/ask`, {
                 method: "POST",
                 signal: controller.signal,
-                body: JSON.stringify({ question }),
+                body: JSON.stringify({ question, skill_id: plan.skill.id }),
               });
         result = { ...result, skill: plan.skill };
         if (
           ["study.quiz", "note.summary"].includes(plan.skill.id) &&
-          result.source !== "llm"
+          result.source !== "llm" && result.mode !== "local_source_practice"
         ) {
           result.execution = { state: "local_extract" };
           result.warning =
-            "当前返回本地原文摘录，未调用模型生成总结或自测题。可配置文字模型；也可以从学习工具手动创建复习卡。";
+            s.kind === "material" ? "文档采用本机原文摘录。可以选中段落写补充，或从学习工具创建复习卡。"
+              : "本次仅返回原文摘录。配置文字模型后可生成总结或自测题。";
         }
       }
       if (epoch === assistantEpoch)
@@ -635,19 +717,21 @@ export function installProductWorkspace(ctx) {
           { question, ...result, created_at: new Date().toISOString() },
         ]);
       if (
-        $("aiQuestion").value.trim() === question &&
+        selectedSkill === requestedSkill && $("aiQuestion").value.trim() === question &&
         !["failed", "needs_configuration", "needs_source"].includes(
           result.execution?.state,
         )
-      )
+      ) {
         $("aiQuestion").value = "";
+        selectedSkill = "auto";
+        suggestion = "";
+        showSkill();
+      }
       saveDraft();
       $("assistantHistory").scrollTop = $("assistantHistory").scrollHeight;
-      $("aiStatus").textContent =
-        result.warning ||
-        (result.source === "llm"
-          ? "回答已保存，可查看出处"
-          : "回答完成，重要内容请核对出处");
+      $("aiStatus").textContent = result.source === "llm"
+        ? (result.citations?.length ? "回答已保存，可查看出处" : "回答已保存")
+        : result.execution?.state === "needs_source" ? "请选择来源" : "";
     } catch (error) {
       if (epoch === assistantEpoch) {
         clearTimeout(paintTimer);
@@ -843,195 +927,7 @@ export function installProductWorkspace(ctx) {
     outline.showModal();
   };
   installSummaryVersions({ state, openItem, notice });
-  const home = $("welcome");
-  home.innerHTML = `<div class="home-heading"><div><h1>今天，想学些什么？</h1><p>从一段视频或一份资料开始。</p></div><button id="homePreferences">生成设置 ${icons.settings}</button></div><div class="home-grid"><section class="home-create"><h2>开始一份新笔记</h2><form id="homeUrlForm"><label for="homeUrl">视频链接 / Bilibili BV 号</label><div class="home-input"><input id="homeUrl" placeholder="粘贴视频地址，或输入 BV 号" required><button class="primary">识别链接</button></div></form><div class="home-source-actions"><button id="homeLocal">选择或拖入本地文件</button><button id="homeBrowser">浏览器当前视频</button><button type="button" id="homeResume" hidden>继续上次阅读</button></div><div class="home-modes"><button data-home-depth="brief">快速浏览<small>重点与时间轴</small></button><button data-home-depth="standard" class="active">标准学习<small>解释、例子与来源</small></button><button data-home-depth="deep">深入整理<small>推导与操作细节</small></button></div><p id="homeModeSummary" class="muted">当前：标准学习 · 可在生成前调整风格和处理选项</p></section><details class="home-runtime" id="runtimeDetails"><summary><strong>工作环境</strong><br><small id="runtimeSummary">检查中…</small></summary><dl><dt>文字模型</dt><dd id="runtimeModel">读取中…</dd><dt>转写</dt><dd id="runtimeAsr">读取中…</dd><dt>浏览器连接</dt><dd id="runtimeExtension">读取中…</dd><dt>处理中</dt><dd id="runtimeQueue">0 个任务</dd></dl><button id="runtimeSettings">管理模型与处理设置</button></details></div><section class="home-recent"><header><h2>最近的笔记</h2><span id="homeLibraryCount"></span></header><div id="homeRecentList"></div></section><button id="welcomeNew" hidden>新建笔记</button>`;
-  $("welcomeNew").onclick = () => $("newNote").click();
-  $("homeUrlForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const button = e.submitter;
-    button.disabled = true;
-    try {
-      const result = await api("/api/source/normalize", {
-        method: "POST",
-        body: JSON.stringify({ value: $("homeUrl").value }),
-      });
-      $("url").value = result.source.normalized_url || result.source.url || "";
-      $("newNote").click();
-      document.querySelector('[data-input="url"]').click();
-      $("createStatus").textContent =
-        "链接已识别。确认风格和处理选项后开始整理；也可以先检查媒体可用性。";
-    } catch (error) {
-      notice(error.message);
-    } finally {
-      button.disabled = false;
-    }
-  };
-  const inspect = document.createElement("button");
-  inspect.type = "button";
-  inspect.id = "inspectSource";
-  inspect.textContent = "检查媒体可用性";
-  $("urlInput").append(inspect);
-  inspect.onclick = async () => {
-    inspect.disabled = true;
-    const input = $("url").value.trim();
-    $("createStatus").textContent = "正在检查媒体候选，尚未创建任务…";
-    try {
-      const result = await api("/api/media/preflight-current-page", {
-        method: "POST",
-        body: JSON.stringify({
-          page_url: input,
-          resources: [],
-          cookies: [],
-          probe_limit: 3,
-        }),
-      });
-      if (input !== $("url").value.trim()) return;
-      $("createStatus").textContent =
-        `${result.report.message} 候选 ${result.report.candidate_count} 个，可用 ${result.report.downloadable_count} 个。`;
-    } catch (error) {
-      $("createStatus").textContent = error.message;
-    } finally {
-      inspect.disabled = false;
-    }
-  };
-  const resumeButton = $("homeResume"), resumeKey = "learnnote.last-reading-source";
-  let lastReading = null;
-  function readLastSource() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(resumeKey));
-      lastReading = saved && ["task", "material"].includes(saved.kind) && typeof saved.id === "string" && saved.id
-        ? { kind: saved.kind, id: saved.id } : null;
-    } catch { /* Keep the current session's reference if storage is unavailable. */ }
-    resumeButton.hidden = !lastReading;
-  }
-  readLastSource();
-  window.addEventListener("storage", event => { if (event.key === resumeKey || event.key === null) readLastSource(); });
-  window.addEventListener("learnnote:selection", event => {
-    const item = event.detail;
-    if (!item?.id || !(item.kind === "material" || (item.kind === "task" && (item.status === "success" || item.note_path)))) return;
-    lastReading = { kind: item.kind, id: item.id };
-    try { localStorage.setItem(resumeKey, JSON.stringify(lastReading)); } catch {}
-    resumeButton.hidden = false;
-  });
-  resumeButton.onclick = async () => {
-    const previous = lastReading, epoch = state.epoch;
-    if (!previous || resumeButton.disabled) return;
-    resumeButton.disabled = true;
-    try {
-      const item = await ctx.resolveSource(previous.kind, previous.id);
-      if (epoch !== state.epoch || lastReading !== previous) return;
-      if (item) await openItem(item);
-      else {
-        lastReading = null;
-        try { localStorage.removeItem(resumeKey); } catch {}
-        resumeButton.hidden = true;
-        notice("上次阅读的内容已移除。");
-      }
-    } catch (error) { notice(error.message); }
-    finally { resumeButton.disabled = false; }
-  };
-  $("homeLocal").onclick = () => {
-    $("newNote").click();
-    document.querySelector('[data-input="file"]').click();
-  };
-  $("homeBrowser").onclick = () => {
-    $("newNote").click();
-    document.querySelector('[data-input="browser"]').click();
-  };
-  $("homePreferences").onclick = () => {
-    $("settings").click();
-    document.querySelector('[data-settings-section="notes"]')?.click();
-  };
-  $("runtimeSettings").onclick = () => $("settings").click();
-  home.querySelectorAll("[data-home-depth]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        $("depth").value = b.dataset.homeDepth;
-        home
-          .querySelectorAll("[data-home-depth]")
-          .forEach((el) => el.classList.toggle("active", el === b));
-        $("homeModeSummary").textContent =
-          `当前：${b.firstChild.textContent} · 可在生成前调整风格和处理选项`;
-      }),
-  );
-  function renderHome() {
-    const h = state.health;
-    if (!h.app_version) return;
-    home.dataset.ready = "true";
-    const configured = state.model.use_saved_connection
-      ? Boolean(state.modelConnectionReady)
-      : Boolean(
-          state.key ||
-            (h.llm_model_configured &&
-              (!state.model.base_url ||
-                state.model.base_url === h.default_llm_base_url)),
-        );
-    $("runtimeSummary").textContent =
-      (configured ? "模型设置已保存" : "模型设置待检查") +
-      " · " +
-      (h.local_asr_available ? "转写组件可用" : "优先字幕");
-    if (!$("runtimeDetails").dataset.initialized) {
-      const saved = localStorage.getItem("learnnote.runtime.expanded");
-      $("runtimeDetails").open = saved === "true";
-      $("runtimeDetails").dataset.initialized = "true";
-      $("runtimeDetails").addEventListener("toggle", () =>
-        localStorage.setItem(
-          "learnnote.runtime.expanded",
-          String($("runtimeDetails").open),
-        ),
-      );
-    }
-
-    $("runtimeModel").textContent =
-      (state.model.model || h.default_llm_model || "未选择模型") +
-      (configured
-        ? state.model.use_saved_connection
-          ? " · 使用账号连接"
-          : ""
-        : state.model.use_saved_connection
-          ? " · 账号连接待检查"
-          : " · 尚未配置 Key");
-    $("runtimeAsr").textContent = h.local_asr_available
-      ? "本地转写组件可用"
-      : "优先字幕 · 本地转写未就绪";
-    $("runtimeExtension").textContent = state.connectionError
-      ? "本机服务连接中断"
-      : h.extension_connected
-        ? "已连接"
-        : "等待浏览器扩展";
-    $("runtimeQueue").textContent =
-      state.items.filter((i) =>
-        ["queued", "running", "cancelling"].includes(i.status),
-      ).length + " 个任务";
-    $("homeLibraryCount").textContent = (state.items.filter(item => item.kind === "task").length + (state.materialTotal ?? state.items.filter(item => item.kind === "material").length)) + " 份内容";
-    const recentItems = [...state.items.filter(item => item.kind === "task"), ...(state.recentMaterials || state.items.filter(item => item.kind === "material"))]
-      .sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || "")).slice(0, 6);
-    const recentMarkup =
-      recentItems
-        .map(
-          (item, i) =>
-            `<button class="recent-note" data-recent="${i}"><span><strong>${esc(item.title)}</strong><small>${esc(item.kind === "task" ? (item.summary_source === "subtitle-extract" ? "字幕已提取" : item.summary_source === "local-template" ? "字幕已保留 · 待生成总结" : { success: "笔记已完成", failed: "需要处理", cancelled: "已停止", running: "正在整理", queued: item.awaiting_confirmation ? "等待开始" : "排队中" }[item.status] || "正在整理") : "本地资料")} · ${esc((item.updated_at || "").slice(0, 10))}</small></span></button>`,
-        )
-        .join("") ||
-      '<p class="muted">导入内容后，最近笔记和处理状态会显示在这里。</p>';
-    if ($("homeRecentList").dataset.renderedRecent !== recentMarkup) {
-      $("homeRecentList").innerHTML = recentMarkup;
-      $("homeRecentList").dataset.renderedRecent = recentMarkup;
-    }
-    $("homeRecentList")
-      .querySelectorAll("[data-recent]")
-      .forEach(
-        (b) =>
-          (b.onclick = () =>
-            openItem(recentItems[Number(b.dataset.recent)]).catch((e) =>
-              notice(e.message),
-            )),
-      );
-    updateReadingContext();
-  }
-  window.addEventListener("learnnote:library", renderHome);
-  window.addEventListener("learnnote:settings", renderHome);
-  renderHome();
+  const renderHome = installHome(ctx, updateReadingContext);
   window.LearnNoteAssistant = { open: () => toggleAssistant(true) };
   return { toggleAssistant, renderHome };
 }

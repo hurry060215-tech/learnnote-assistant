@@ -1,11 +1,10 @@
 # LearnNote design contract
 
-Status: **user-authorized reading refinement; visual reference images pending**.
-This document records the quiet reading workspace and its hierarchy refinements.
-The current direction is deliberate subtraction: reading first, concise review
-status, discoverable secondary tools, and one coherent assistant empty state.
-It does not adopt a new theme from an unseen reference image. Review actual reference pixels before changing
-the palette, type family, composition, or visual identity.
+Status: **one integrated study workspace, December 2026**. LearnNote brings
+the lesson, the learner's notes and the original evidence into the same reading
+flow. Use a warm paper surface, high-contrast ink, a compact table of contents,
+and a single prominent action at each step. The older two local concepts are
+historical studies. Screenshots from the running app govern visual review.
 
 Every new page, dialog, navigation item, and component must follow this contract.
 Read it before UI work and update it in the same change as an intentional token
@@ -33,25 +32,26 @@ Use the semantic variables below. Hex values are opaque unless alpha is explicit
 
 | Role / CSS variable | Light | Dark |
 | --- | --- | --- |
-| Canvas `--bg` | `#FFFFFF` | `#1E1E1E` |
-| Navigation / secondary surface `--panel` | `#F5F6F3` | `#252525` |
-| Opaque reading surface `--paper` | `#FFFFFF` | `#1E1E1E` |
-| Primary text `--ink` | `#26332C` | `#ECEEE7` |
-| Secondary text `--muted` | `#58635D` | `#BBC3CF` |
-| Divider / control border `--line` | `#E3E7E2` | `#3A3A3A` |
-| Neutral accent `--accent` after preferences initialize | `#303832` | `#D5D9D6` |
-| Selection / hover surface `--tint` | `#EDF2EB` | `#303030` |
+| Canvas `--bg` | `#FAF9F5` | `#211F1B` |
+| Navigation / secondary surface `--panel` | `#F0EDE4` | `#302D26` |
+| Opaque reading surface `--paper` | `#FFFEF9` | `#292620` |
+| Primary text `--ink` | `#24231F` | `#F4EDE1` |
+| Secondary text `--muted` | `#5F5A50` | `#CBC1B1` |
+| Divider / control border `--line` | `#D3CDBF` | `#575145` |
+| Default accent `--accent` | `#A44127` | `#F0A182` |
+| Selection / hover surface `--tint` | `#F4E4D8` | `#473229` |
+| Lesson sample `--sage-bg` / `--sage-ink` | `#E4EBDE` / `#344C3A` | `#344335` / `#E4EBDE` |
 | Destructive / error text `--danger` | `#A13A2C` | `#FFAAA0` |
 
-The stylesheet's pre-initialization dark accent fallback is `#B5D0A5`.
-`applyReadingAppearance()` sets the effective neutral accent to `#D5D9D6`.
-Do not confuse the fallback with the initialized appearance.
+A fresh profile starts in clay. Keep saved accents, including graphite on
+older profiles. The reader and assistant both use the same appearance adapter.
 
 Supported user accent pairs, light / dark:
 
 | Preference | Light | Dark |
 | --- | --- | --- |
-| Neutral (default) | `#303832` | `#D5D9D6` |
+| Clay (new profile) | `#A44127` | `#F0A182` |
+| Graphite (neutral) | `#303832` | `#D5D9D6` |
 | Teal | `#087B83` | `#81D6D5` |
 | Blue | `#4057A0` | `#ABBDFF` |
 | Plum | `#79516F` | `#D9AED0` |
@@ -65,6 +65,8 @@ tokens to copy. Status must also have text or a shape cue.
 
 ## Typography
 
+The brand uses Georgia. Short titles and section headings use the local
+Noto Serif SC, Source Han Serif SC, Songti SC, STSong and SimSun stack.
 UI and default reading sans share `--ui-font`: `"Noto Sans SC", "Noto Sans CJK SC",
 "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui,
 sans-serif`. Chinese-capable families precede the Latin system fallback. No remote
@@ -76,18 +78,18 @@ character subset for arbitrary user notes.
 
 | Role | Size | Weight | Line height |
 | --- | --- | --- | --- |
-| UI body | 15px | 500 | 1.55 (23.25px) |
-| Body paragraph outside reader | 15px inherited | 500 | 1.8 (27px) |
-| Button / select | 14px | 600 | 1.55 (21.7px) |
+| UI body | 16px | 400 | 1.55 (24.8px) |
+| Body paragraph outside reader | 16px inherited | 400 | 1.8 (28.8px) |
+| Button / select | 15px | 600 | 1.55 (21.7px) |
 | Form label | 14px | 600 | 1.55 (21.7px) |
-| Supporting text | 13px | 500 | inherited; settings use 1.55 |
+| Supporting text | 15px | 400 | inherited |
 | Compact metadata / eyebrow | 12px | 500 | 1.55 (18.6px) |
-| Home title | 30px desktop; 25px at <=760px | 600 | 1.35 |
+| Home title | 32–46px desktop, 25–32px in compact columns | 700 | 1.35 |
 | General dialog h2 | 23px | 700 (browser h2 default) | 1.6 |
 | Tools dialog h2 / settings section h3 | 20px | 700 | 1.6 |
-| Home section h2 | 17px | 650 | 1.6 |
+| Home section h2 | 23px | 700 | 1.35 |
 | Reader body | 17px default | 500 default | 1.65 (28.05px) |
-| Reader h1 | `clamp(24px, 2.1vw, 30px)`; 27px at <=760px | 700 | 1.35 |
+| Reader h1 | `clamp(28px, 2.5vw, 38px)` in the default layout | 700 | 1.35 |
 | Reader h2 | 22px | 650 | 1.6 (35.2px) |
 | Reader h3 | 18px | 650 | 1.6 (28.8px) |
 | Reader code | 14px, Consolas / monospace | 400 in blocks | 1.5 in blocks |
@@ -137,11 +139,17 @@ component rather than making a new general spacing scale from every literal.
 - Toolbar: 72px high, 24px inline padding; narrow viewports use a 62px minimum and
   10px inline padding. Workspace container queries allow controls to wrap when a
   panel narrows the main column.
-- Home: max-width 860px with 32px inline inset, centered within the workspace;
-  64px block margin. At <=760px use 18px inline inset and 24px block margin.
-  Dropping files onto the home surface opens the same preview and confirmation
-  as the file picker. Keep the last-reading action beside the source actions
-  when a previous readable task or material is available.
+- Home: max-width 960px with a responsive 20–48px inset, 16px on phones.
+  Keep URL normalization, file drop and browser handoff together. The action
+  below the composer opens a three-minute local lesson for an empty library.
+  With saved materials, surface recent documents, resume and a smaller sample link.
+- The sample opens on the relevant frame with sound off until playback. Cue
+  boundaries use the new cue at its exact start. Match the bundled teaching
+  note before attaching sample timestamps to a saved document.
+- Ctrl/Cmd+K and the skill button open the same catalog. Show the source scope
+  and the suggested question before a user sends it. Keep drafts per source.
+  The floating selection actions never send text by themselves. Reveal quiz
+  answers and their evidence only after the reader chooses to see them.
 - Reader: max-width 940px by default, centered within the workspace. Wide reading
   inset is 24px block / 32px inline; <=1250px uses 30px; <=760px uses 24px / 18px.
   The workspace container query at <=720px sets 20px inline reading insets.
@@ -177,7 +185,7 @@ side panels are open; hide or wrap secondary controls before compressing prose.
 | Common status / code / study card | 8px | 1px `--line` where bounded | none |
 | Source / source inspector | 10px | 1px `--line` | none; pinned source: 0 8px 24px `#00000011` |
 | General dialog / bounded grouped card | 12px | 1px `--line` | dialog: 0 24px 100px `#00000022`; card: none |
-| Profile dialog / home URL composer | 16px | 1px `--line` | composer: 0 3px 14px `#00000005` |
+| Profile dialog / home source composer | 16px / 18px | 1px `--line` | composer: 0 4px 14px `#35260A08` and 0 1px 2px `#35260A09` |
 | Source chip | 999px | 1px `--line` | none |
 | Tabs container | 8px | none | active tab: 0 1px 4px `#00000011` |
 | Mobile sidebar when open | 0 | trailing 1px `--line` | 20px 0 90px `#00000022` |
@@ -262,6 +270,9 @@ resize.
 
 ## Extension handoff
 
+Use the paper, ink and clay palette in both themes. The video title uses the
+same serif family as the reader. Separate connection, source and send controls
+with spacing and rules. Stack the processing choices below 270px.
 The default side panel shows the video title, any known Bilibili part, subtitle
 status, mode choices, and send action. Place the requested origin and actual
 data destination immediately before sending. Subtitle extraction identifies
@@ -279,21 +290,13 @@ Chinese system font stack also work offline. Keep paragraph, caption, and contro
 text at 16px or larger. Focus rings, 44px minimum primary navigation targets,
 reduced-motion and forced-colors support apply across the site.
 
-The homepage opens with the Windows download and a link to the sample note.
-The adjacent light and dark screenshots show the actual local reading workspace,
-captured in Edge with a synthetic completed task titled “理解梯度下降”. The sample
-note uses the same teaching example throughout. A reader can follow its key point
-to the subtitle at 00:42 and then to a personal reflection. Arrow keys, Home and
-End navigate its tabs. With JavaScript disabled, all three excerpts remain
-readable and linked by ordinary fragments.
-
-The page uses a centered 1280px maximum, two columns above 850px and a single
-column below. The three download choices stack below 620px. Desktop and mobile
-prose align left. Source selection, privacy, and offline first-use requirements
-remain visible in text. Preserve the Windows installer, browser extension ZIP,
-and macOS source links on a confirmed public release tag while the repository is
-preparing its next release. The screenshots present teaching data, without
-implying a model-quality benchmark.
+The two-column homepage pairs the Windows and sample links with an interactive
+gradient descent plot. From the same starting point, visitors can compare four
+updates at two learning rates, jump to 00:42, and edit a local reflection.
+Show the example excerpts without JavaScript. Changes to the example live only
+in the current page. Published desktop screenshots are labeled as such.
+Keep the verified stable downloads during development. The home layout stacks
+below 850px and download choices stack below 620px.
 
 ## Required visual review
 
@@ -318,16 +321,14 @@ Validate Close/Cancel/Escape and repeated navigation. A full-page screenshot alo
 is insufficient: inspect viewport captures at readable size. Report missing
 widths/states and browser limits explicitly.
 
-## References and next decision
+## Product references
 
-- [Distinctive AI Design](https://github.com/houxin0010/distinctive-ai-design): use
-  the existing product constraints, inspect running screenshots, and limit each
-  refinement round to the most important problems.
-- [Kole Jain, Every UI Concept](https://www.kolejain.com/resources?scrollTo=every-ui-concept):
-  reference selected by the user. The resource index was read; final visual
-  interpretation awaits inspected reference pixels and the user's screenshots.
-- [Baseline audit and evidence](docs/qa/20261012-design-baseline.md).
-
-When reference images arrive, inspect them first, identify the exact transferable
-rules, and revise this document with the chosen direction. Do not infer a new
-theme from a resource title or claim the pending screenshots have been reviewed.
+- [Anthropic Skills](https://github.com/anthropics/skills) informed the structured
+  instructions, scope and example in the catalog. LearnNote keeps its own
+  identity and uses first-party lesson materials.
+- [Readwise Reader](https://docs.readwise.io/reader/docs/faqs/videos) informed
+  the time-linked transcript. [Google's source-based notebook](https://support.google.com/gemininotebook/answer/16179559)
+  informed explicit source selection and the route back from an answer.
+- [Goodnotes](https://support.goodnotes.com/hc/en-us/articles/9489290046607-Use-the-Tape-Tool-to-hide-and-reveal-content)
+  informed the decision to reveal answers on demand. The
+  [earlier audit](docs/qa/20261012-design-baseline.md) is retained for historical comparison.

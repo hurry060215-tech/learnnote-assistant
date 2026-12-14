@@ -81,7 +81,10 @@ const routeReport = {
       else {
         assert.match(disclosure, /音频.*fixture\.invalid.*与文字模型共用地址.*字幕.*整理要求.*fixture\.invalid.*无 Key/);
         assert.equal(disclosure.includes("选定画面"), mode === "visual");
-        assert.match(disclosure, /费用与耗时区间未知/);
+        const limits = page.locator("#routeDetails");
+        await limits.locator("summary").click();
+        assert.match(await limits.innerText(), /费用与耗时区间未知/);
+        await limits.locator("summary").click();
       }
       await page.screenshot({ path: path.join(output, `${mode}.png`), fullPage: true }); report.screenshots.push(`${mode}.png`);
     }

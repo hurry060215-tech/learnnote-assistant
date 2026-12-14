@@ -49,8 +49,10 @@ test("pre-submit text, vision and no-key subtitle routes disclose the selected d
         } else {
           assert.match(disclosure, /字幕.*整理要求.*models\.invalid.*synthetic-model/);
           assert.match(disclosure, /无 Key.*仅提取字幕/);
-          assert.match(disclosure, /费用与耗时区间未知.*测量依据/);
-          assert.match(disclosure, /上下文和图片上限未知/);
+          assert.equal(element("routeDetails").hidden, false);
+          const html = fs.readFileSync(path.join(root, "web", "index.html"), "utf8");
+          assert.match(html, /费用与耗时区间未知.*测量依据/);
+          assert.match(html, /上下文和图片上限未知/);
           assert.equal(disclosure.includes("选定画面"), mode === "visual");
           assert.equal(disclosure.includes("将音频发送"), transcriber !== "faster-whisper");
         }

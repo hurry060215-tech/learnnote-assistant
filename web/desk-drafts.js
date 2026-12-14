@@ -9,6 +9,7 @@ export function createDraftStore(storage, key = "learnnote.assistant.drafts") {
         if (validScope(scope) && typeof value?.text === "string")
           entries[scope] = {
             text: value.text.slice(0, 1000),
+            skill: typeof value.skill === "string" ? value.skill.slice(0, 80) : "auto",
             updated: Number.isFinite(value.updated) ? value.updated : 0,
           };
   } catch {}
@@ -40,10 +41,13 @@ export function createDraftStore(storage, key = "learnnote.assistant.drafts") {
     get(scope) {
       return validScope(scope) ? entries[scope]?.text || "" : "";
     },
-    set(scope, text) {
+    skill(scope) {
+      return validScope(scope) ? entries[scope]?.skill || "auto" : "auto";
+    },
+    set(scope, text, skill = "auto") {
       if (!validScope(scope)) return;
       updated = Math.max(Date.now(), updated + 1);
-      entries[scope] = { text: String(text || "").slice(0, 1000), updated };
+      entries[scope] = { text: String(text || "").slice(0, 1000), skill, updated };
       return persist();
     },
   };

@@ -5,7 +5,7 @@ const title = { read_note: "读取保存正文", edit_note: "编辑个人修订"
 const controlTools = new Set(["inspect_task", "cancel_task", "inspect_course", "set_course_paused"]);
 const uid = () => crypto.randomUUID();
 const labels={theme:"主题",size:"字号",font:"字体",width:"正文宽度",leading:"行距",weight:"字重",density:"密度",accent:"强调色"};
-const names={light:"浅色",dark:"深色",sans:"无衬线",serif:"衬线",mono:"等宽",comfortable:"舒适",compact:"紧凑",neutral:"中性",teal:"青绿",blue:"蓝色",plum:"紫色",markdown:"Markdown",html:"HTML",docx:"Word",pdf:"PDF"};
+const names={light:"浅色",dark:"深色",sans:"无衬线",serif:"衬线",mono:"等宽",comfortable:"舒适",compact:"紧凑",clay:"陶土",neutral:"石墨",teal:"青绿",blue:"蓝色",plum:"紫色",markdown:"Markdown",html:"HTML",docx:"Word",pdf:"PDF"};
 const display=value=>names[value]||String(value??"—");
 function operationText(value){
   if(controlTools.has(value.tool)){
@@ -128,7 +128,7 @@ export function installAssistantOperations(ctx) {
     $("[data-agent-fields]").innerHTML = tool === "read_note" ? '<div class="appearance-grid"><label>起始行<input name="start_line" type="number" min="1" max="100000" value="1"></label><label>读取行数<input name="line_count" type="number" min="1" max="200" value="100"></label></div>'
       : tool === "export_note" ? '<label>格式<select name="format"><option value="markdown">Markdown</option><option value="docx">Word</option><option value="pdf">PDF</option><option value="html">HTML</option></select></label>'
       : tool === "edit_note" ? '<label>编辑方式<select name="mode"><option value="replace">精确替换一处</option><option value="append">追加段落</option><option value="set_title">修改正文一级标题</option></select></label><label data-agent-old>原文字串<textarea name="old_text" rows="3" maxlength="20000"></textarea></label><label>新文字<textarea name="text" rows="4" maxlength="20000" required></textarea></label><p class="muted">只保存个人修订，原文件保留；撤销副本含前后正文，仅保存在本机。</p>'
-      : '<div class="appearance-grid">' + Object.entries({theme:["主题",["light","dark"]],size:["字号",[15,16,17,18,20]],font:["字体",["sans","serif","mono"]],width:["正文宽度",["760","940","1120"]],leading:["行距",["1.65","1.85","2.1"]],weight:["字重",["400","500","600"]],density:["密度",["comfortable","compact"]],accent:["强调色",["neutral","teal","blue","plum"]]}).map(([key,[label,values]])=>`<label>${label}<select name="${key}"><option value="">保持当前</option>${values.map(value=>`<option value="${value}">${display(value)}</option>`).join("")}</select></label>`).join("") + '</div>';
+      : '<div class="appearance-grid">' + Object.entries({theme:["主题",["light","dark"]],size:["字号",[15,16,17,18,20]],font:["字体",["sans","serif","mono"]],width:["正文宽度",["760","940","1120"]],leading:["行距",["1.65","1.85","2.1"]],weight:["字重",["400","500","600"]],density:["密度",["comfortable","compact"]],accent:["强调色",["clay","neutral","teal","blue","plum"]]}).map(([key,[label,values]])=>`<label>${label}<select name="${key}"><option value="">保持当前</option>${values.map(value=>`<option value="${value}">${display(value)}</option>`).join("")}</select></label>`).join("") + '</div>';
     const mode = $("[name=mode]");
     if (mode) { mode.onchange = () => { $("[data-agent-old]").hidden = mode.value !== "replace"; }; mode.onchange(); }
   }

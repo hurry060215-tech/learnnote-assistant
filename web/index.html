@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>LearnNote · 我的笔记</title>
     <link rel="icon" href="/web/learnnote-mark-32.png" />
-    <link rel="stylesheet" href="/web/desk.css?v=claim-follow-visible-20261018" />
-      <link rel="stylesheet" href="/web/task-diagnostic-export.css">
+    <link rel="stylesheet" href="/web/desk.css?v=study-20261214" />
+    <link rel="stylesheet" href="/web/task-diagnostic-export.css" />
   </head>
   <body>
     <a class="skip" href="#document">跳到正文</a>
@@ -38,19 +38,58 @@
           <button id="regenerate" hidden>重新整理</button>
         </div>
       </header>
-      <section id="welcome" class="welcome">
-        <span class="eyebrow">留给理解的空间</span>
-        <h1>看过的内容，<br />留下自己的理解。</h1>
-        <p>
-          从一段视频或一份资料开始。<br />在这里阅读笔记，核对来源，写下你的想法。
-        </p>
-        <button class="primary" id="welcomeNew">
-          创建第一份笔记 <span>↗</span>
-        </button>
-        <div class="welcome-steps">
-          <span>01　添加内容</span><span>02　阅读与核对</span
-          ><span>03　修改并保存</span>
-        </div>
+      <section id="welcome" class="welcome" aria-labelledby="welcomeTitle">
+        <header class="home-heading">
+          <div>
+            <h1 id="welcomeTitle">今天，想学些什么？</h1>
+            <p>把视频和资料整理成笔记，随时回到原文。</p>
+          </div>
+          <img src="/web/reading-desk.webp" width="800" height="370" alt="" />
+        </header>
+        <section class="home-create" aria-label="开始一份新笔记">
+          <form id="homeUrlForm" class="home-input">
+            <label for="homeUrl" class="sr-only">视频链接或 Bilibili BV 号</label>
+            <input id="homeUrl" type="text" placeholder="粘贴视频链接或 Bilibili BV 号" required autocomplete="off" />
+            <button class="primary" type="submit">识别链接</button>
+          </form>
+          <div class="home-source-actions">
+            <button id="homeLocal" type="button">本地文件</button>
+            <button id="homeBrowser" type="button">浏览器当前视频</button>
+            <button id="homePreferences" type="button" aria-label="生成设置" title="生成设置">生成设置</button>
+          </div>
+          <div class="home-modes" role="group" aria-label="笔记详略">
+            <button data-home-depth="brief" aria-pressed="false">快速浏览</button>
+            <button data-home-depth="standard" class="active" aria-pressed="true">标准学习</button>
+            <button data-home-depth="deep" aria-pressed="false">深入整理</button>
+            <span id="homeModeSummary" aria-live="polite">保留解释、例子与出处</span>
+          </div>
+        </section>
+        <section class="home-recent" aria-labelledby="recentTitle">
+          <header>
+            <h2 id="recentTitle">最近学习</h2>
+            <span id="homeLibraryCount"></span>
+            <button type="button" id="revisitLesson" hidden>试读示例</button>
+            <button type="button" id="homeResume" hidden>继续上次阅读</button>
+          </header>
+          <div id="homeRecentList"></div>
+          <button type="button" id="openLesson" hidden>
+            <span class="sample-cover" aria-hidden="true"></span>
+            <span class="sample-title"><strong>树荫下，气温降低了几度？</strong>
+              <span>示例笔记 · 3 分钟视频和逐段字幕</span></span>
+            <span class="sample-action">试读</span>
+          </button>
+        </section>
+        <details class="home-runtime" id="runtimeDetails">
+          <summary><strong>工作环境</strong><span id="runtimeSummary">检查中…</span></summary>
+          <dl>
+            <dt>文字模型</dt><dd id="runtimeModel">读取中…</dd>
+            <dt>转写</dt><dd id="runtimeAsr">读取中…</dd>
+            <dt>浏览器连接</dt><dd id="runtimeExtension">读取中…</dd>
+            <dt>处理中</dt><dd id="runtimeQueue">0 个任务</dd>
+          </dl>
+          <button id="runtimeSettings">管理模型与处理设置</button>
+        </details>
+        <button id="welcomeNew" hidden>新建笔记</button>
       </section>
       <section id="reading" hidden>
         <div id="taskStatus" class="task-status" hidden role="status"></div>
@@ -105,7 +144,6 @@
       <form id="createForm">
         <header>
           <div>
-            <span class="eyebrow">新建笔记</span>
             <h2>你想整理什么？</h2>
           </div>
           <button type="button" data-close aria-label="关闭">×</button>
@@ -129,13 +167,13 @@
         </div>
         <div id="fileInput" hidden>
           <label id="fileDrop" class="file-drop" for="file"
-            >选择或拖入视频、学习资料（可多选）<input
+            >选择或拖入视频、文档，可多选<input
               id="file"
               type="file"
               multiple
               accept=".mp4,.m4s,.m4v,.mov,.mkv,.webm,.flv,.avi,.pdf,.md,.markdown,.txt,.html,.htm"
             /><small
-              >每批最多 20 个文件、合计 4 GiB；每份文档最多 32 MiB。视频使用当前处理路线；PDF / Markdown / TXT / HTML 保留原文阅读。</small
+              >支持视频和 PDF、Markdown、TXT、HTML。每批最多 20 个文件，共 4 GiB。单份文档最多 32 MiB。</small
             ></label
           >
           <label id="materialEncodingChoice" class="material-encoding-choice" for="materialEncoding" hidden>
@@ -176,7 +214,7 @@
           <label
             ><input type="radio" name="contentMode" value="subtitles" /><strong
               >保存字幕原文</strong
-            ><small>只保存逐字原文和时间点，不生成 AI 总结。</small></label
+            ><small>保留原话和时间点</small></label
           >
           <label
             ><input
@@ -185,15 +223,21 @@
               value="text"
               checked
             /><strong>生成总结笔记</strong
-            ><small>提炼要点、大纲和结论，保留视频出处；已有字幕时无需下载。</small></label
+            ><small>从字幕提炼要点和出处</small></label
           >
           <label
             ><input type="radio" name="contentMode" value="visual" /><strong
               >图文笔记</strong
-            ><small>下载视频，结合字幕与画面，用视觉模型理解。</small></label
+            ><small>结合字幕和视频画面</small></label
           >
         </fieldset>
         <p id="contentModeExplanation"></p>
+        <details id="routeDetails" hidden>
+          <summary>数据范围与费用</summary>
+          <p>本机网关也可能转发请求。来源标题可能更新，标题和链接里的私人内容需要自行核对。</p>
+          <p id="pageDataLimits">浏览器额外采集的页面上下文最多 4,000 字符，单独确认后才发送。使用页面全文时会另行请求同意。</p>
+          <p>模型上下文和图片上限未知。费用与耗时区间未知，当前缺少输入、设备和服务商的测量依据。</p>
+        </details>
         <button id="configureCreateModel" type="button" hidden>配置文字模型</button>
         <details id="generationOptions">
           <summary>整理偏好</summary>
@@ -208,9 +252,6 @@
               type="checkbox"
             />使用已配置的视觉模型理解画面</label
           >
-          <p class="muted">
-            使用远程模型时，必要的字幕或画面会发送给你选择的提供商。
-          </p>
         </details>
         <p id="createStatus" role="status"></p>
         <footer>
@@ -225,30 +266,47 @@
           <h2>设置</h2>
           <button type="button" data-close aria-label="关闭">×</button>
         </header>
-        <p>配置文字模型后可生成整理后的笔记；未配置时保留可核对的字幕摘录。</p>
-        <label for="provider">模型服务</label
-        ><select id="provider">
-          <option value="deepseek">DeepSeek</option>
-          <option value="kimi">Kimi</option>
-          <option value="openai">OpenAI</option>
-          <option value="local">本机兼容服务</option>
-          <option value="custom">自定义 OpenAI 兼容服务</option></select
-        ><label for="baseUrl">服务地址</label
-        ><input id="baseUrl" type="url" required /><label for="model"
-          >模型名称</label
-        ><input id="model" required /><label for="apiKey">API Key</label
-        ><input
-          id="apiKey"
-          type="password"
-          autocomplete="off"
-          placeholder="保存到本机连接，不写入浏览器存储"
-        />
-        <p class="muted">网页与 App 共用本机模型连接。Key 保存在系统凭据库；不可用时会明确提示仅本次运行有效。</p>
+        <div class="model-fields">
+          <div>
+            <label for="provider">模型服务</label>
+            <select id="provider">
+              <option value="deepseek">DeepSeek</option>
+              <option value="kimi">Kimi</option>
+              <option value="openai">OpenAI</option>
+              <option value="local">本机兼容服务</option>
+              <option value="custom">自定义 OpenAI 兼容服务</option>
+            </select>
+          </div>
+          <div>
+            <label for="baseUrl">服务地址</label>
+            <input id="baseUrl" type="url" required />
+          </div>
+          <div>
+            <label for="modelChoice">可选型号</label>
+            <select id="modelChoice"><option value="">同步列表，或直接填写模型 ID</option></select>
+          </div>
+          <div>
+            <label for="model">模型 ID</label>
+            <input id="model" required list="availableModels" />
+            <datalist id="availableModels"></datalist>
+          </div>
+        </div>
+        <p id="modelCapabilityInfo" role="status"></p>
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="填写服务商提供的完整 Key" />
+        <p>网页和桌面端共用本机连接。密钥优先存入系统凭据库，只能临时保存时会提示。</p>
+        <div class="settings-inline-actions">
+          <button type="button" id="testModel">测试连接</button>
+          <button type="button" id="discoverModelList">同步可用模型</button>
+          <button type="button" id="providerConsole">获取 API Key</button>
+          <button type="button" id="forgetModelKey">清除已保存 Key</button>
+        </div>
         <p id="settingsStatus" role="status"></p>
-        <footer>
-          <button type="button" id="testModel">测试连接</button
-          ><button class="primary">保存设置</button>
-        </footer>
+        <div class="settings-inline-actions">
+          <button type="button" id="testVisionModel">测试图片识别</button>
+          <span>图片测试只发送程序生成的红蓝色块。</span>
+        </div>
+        <footer hidden><button class="primary">保存设置</button></footer>
         <details><summary>数据与学习管理</summary></details>
       </form>
     </dialog>
@@ -264,6 +322,6 @@
     <script src="/web/markdown.js?v=20260906-v0156"></script>
     <script src="/web/learning-spaces.js?v=0.2.15"></script>
     <script src="/web/task-diagnostic-export.js"></script>
-    <script type="module" src="/web/desk.js?v=post-release-20261029"></script>
+    <script type="module" src="/web/desk.js?v=study-20261214"></script>
   </body>
 </html>

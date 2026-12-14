@@ -2,13 +2,6 @@ import { api } from "/web/desk-api.js";
 
 export function installModelCatalog(state) {
   const $ = id => document.getElementById(id);
-  const panel = document.createElement("div");
-  panel.className = "model-catalog";
-  panel.innerHTML = '<label for="modelChoice">选择具体模型</label><select id="modelChoice"><option value="">同步模型列表后选择，也可填写下方模型 ID</option></select><p id="modelCapabilityInfo" class="muted" role="status">模型是否支持图片，需要按具体型号确认。</p><button id="testVisionModel" type="button">测试图片识别</button><p class="muted">图片测试只发送程序生成的红蓝色块，不上传笔记或视频。更换模型后请保存连接。</p>';
-  const modelLabel = document.querySelector('label[for="model"]');
-  modelLabel.textContent = "模型 ID";
-  modelLabel.before(panel);
-  $("discoverModelList").textContent = "同步可用模型";
   let details = [], epoch = 0;
   const cacheKey = "learnnote.model.catalog";
   const scope = () => $("provider").value + "|" + $("baseUrl").value.trim().replace(/\/$/, "");
@@ -19,15 +12,15 @@ export function installModelCatalog(state) {
     const item = details.find(row => row.id === $("model").value);
     $("modelChoice").value = item?.id || "";
     const step = stepPreset();
-    $("modelCapabilityInfo").textContent = item ? `${item.id} · ${item.capability_label || "视觉能力待测试"}`
-      : step ? `请输入完整模型 ID，例如 ${step.model}。` : "可同步模型列表或手动填写模型 ID。图片能力可单独测试。";
-    if (step) $("modelCapabilityInfo").textContent += " 文字与图片测试会使用 Step Plan 套餐额度。";
+    $("modelCapabilityInfo").textContent = item ? item.capability_label || "视觉能力待测试"
+      : step ? `请输入完整模型 ID，例如 ${step.model}。` : "尚未读取该型号的能力。可同步列表或手填模型 ID。";
+    if (step) $("modelCapabilityInfo").textContent += (item ? "。" : "") + "测试会消耗 Step Plan 套餐额度。";
   }
   function render(rows, cached = false) {
     const step = stepPreset();
     details = !rows.length && step ? [{id:step.model, capability_label:"官方型号 · 套餐内可用性待测试"}] : rows;
     const select = $("modelChoice");
-    select.replaceChildren(Object.assign(document.createElement("option"), {value:"",textContent:"选择模型，或在下方输入模型 ID"}), ...details.map(row => Object.assign(document.createElement("option"), {value:row.id,textContent:`${row.id} · ${row.capability_label || "视觉待测试"}`})));
+    select.replaceChildren(Object.assign(document.createElement("option"), {value:"",textContent:"同步列表，或直接填写模型 ID"}), ...details.map(row => Object.assign(document.createElement("option"), {value:row.id,textContent:row.id})));
     $("availableModels").replaceChildren(...details.map(row => Object.assign(document.createElement("option"), {value:row.id,label:row.capability_label || ""})));
     describe();
     if (cached && rows.length) $("modelCapabilityInfo").textContent += " · 上次读取的列表，可同步刷新";

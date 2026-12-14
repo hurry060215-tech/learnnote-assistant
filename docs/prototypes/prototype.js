@@ -6,7 +6,7 @@ const alternate = book ? "workbench" : "handbook";
 const screens = { site: "官网首页", desk: "工作台", extension: "扩展侧栏", reader: "阅读页" };
 const lesson = "街区温度，从哪里读起？";
 const sources = [
-  { id: "video", file: "samples/microclimate.mp4#t=134,162", link: "从 02:14 播放课程", kind: "课程片段", title: "测温时，先看测的是什么", locator: "02:14–02:42", author: "示例课程 · 街区微气候", quote: "红外测温仪指向路面时，记录的是表面温度。要描述行人呼吸高度的空气，需要在通风、遮阳的位置测量。", heading: "先分清路面与空气", body: "一份温度记录需要同时写清测量对象和位置。路面温度能提示脚下的材料吸收了多少热量，空气温度回答的是另一个问题。", tag: "字幕" },
+  { id: "video", file: "../../web/samples/microclimate.mp4#t=134,162", link: "从 02:14 播放课程", kind: "课程片段", title: "测温时，先看测的是什么", locator: "02:14–02:42", author: "示例课程 · 街区微气候", quote: "红外测温仪指向路面时，记录的是表面温度。要描述行人呼吸高度的空气，需要在通风、遮阳的位置测量。", heading: "先分清路面与空气", body: "一份温度记录需要同时写清测量对象和位置。路面温度能提示脚下的材料吸收了多少热量，空气温度回答的是另一个问题。", tag: "字幕" },
   { id: "pdf", file: "samples/observations.pdf#page=2", link: "打开 PDF 第 2 页", kind: "PDF", title: "街区午后温度观测表", locator: "第 2 页 · 表 1", author: "配套资料 · 共 3 页", quote: "14:00，同一路段，相邻测点。无遮阴路面 42°C，树荫路面 34°C；无遮阴处空气 31°C，树荫处空气 30°C。每点各测一次。", heading: "用同一时刻的数据作比较", body: "这组演示观测中，树荫下的路面低了 8°C，空气低了 1°C。两组差值分别对应不同测量对象。单次记录还不能代表整条街或全天的情况。", tag: "观测表" },
   { id: "old", file: "samples/field-notes.html#entry-3", link: "打开手记第 3 段", kind: "旧笔记", title: "上次测温时漏记了什么", locator: "田野手记 · 第 3 段", author: "个人旧笔记 · 观察记录", quote: "上一次只写了热和凉，后来已分不清测温仪当时指向地面还是空气。下次一起记：测量时间、位置、对象和遮阴情况。", heading: "下次观测多记四项", body: "把旧笔记里的遗漏变成下一次可以执行的记录项。给每条温度添上时间、位置、对象和遮阴条件，再决定哪些记录适合比较。", tag: "个人记录" }
 ];
@@ -76,7 +76,7 @@ function workspace() {
 }
 function extension() {
   const handoffLabel = book ? "交接到阅读手册" : "加入这门课的资料";
-  return '<div class="frame"><div class="page-title"><div><h1>交接当前课程</h1></div></div><div class="extension-grid"><section class="course-page"><h2>测温时，先看测的是什么</h2><video class="course-video" controls preload="metadata" poster="samples/course-frame.jpg" playsinline aria-label="街区微气候示例课程，有中文语音与画面字幕" src="samples/microclimate.mp4#t=134"></video><h3>02:14–02:42 的字幕</h3><blockquote>' + sources[0].quote + '</blockquote></section><aside class="extension-panel"><div class="panel-brand">' + brand() + '</div><div class="padded"><h2>测温时，先看测的是什么</h2><dl class="facts"><dt>交接内容</dt><dd>这段示例课程的链接和字幕</dd><dt>发送到</dt><dd>本浏览器中的演示工作台</dd><dt>引用位置</dt><dd>02:14–02:42</dd></dl>' + button(handoffLabel, "send", "primary fill") + '</div></aside></div></div>';
+  return '<div class="frame"><div class="page-title"><div><h1>交接当前课程</h1></div></div><div class="extension-grid"><section class="course-page"><h2>测温时，先看测的是什么</h2><video class="course-video" controls preload="metadata" poster="samples/course-frame.jpg" playsinline aria-label="街区微气候示例课程，有中文语音与画面字幕" src="../../web/samples/microclimate.mp4#t=134"></video><h3>02:14–02:42 的字幕</h3><blockquote>' + sources[0].quote + '</blockquote></section><aside class="extension-panel"><div class="panel-brand">' + brand() + '</div><div class="padded"><h2>测温时，先看测的是什么</h2><dl class="facts"><dt>交接内容</dt><dd>这段示例课程的链接和字幕</dd><dt>发送到</dt><dd>本浏览器中的演示工作台</dd><dt>引用位置</dt><dd>02:14–02:42</dd></dl>' + button(handoffLabel, "send", "primary fill") + '</div></aside></div></div>';
 }
 function subsection(s) {
   const expanded = sourceId === s.id && (courseFocus || !book);
