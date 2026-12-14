@@ -23,8 +23,8 @@ export function installModelCatalog(state) {
     const info = $("modelCapabilityInfo");
     if (!fix.hidden) info.textContent = "需要具体型号。";
     else if (item) info.textContent = item.capability_label || "视觉能力待测试";
-    else info.textContent = step ? "使用手填的模型 ID。" : "可同步列表或手填模型 ID，图片识别需单独测试。";
-    if (step) info.textContent += (item && fix.hidden ? "。" : "") + "测试会消耗 Step Plan 套餐额度。";
+    else info.textContent = step ? "使用手填的模型 ID。" : "尚未读取该型号的能力。可同步列表或手填模型 ID。";
+    if (step) info.textContent += (item && fix.hidden ? "。" : "") + "测试会使用套餐额度。";
   }
   function choose(model) {
     $("model").value = model;

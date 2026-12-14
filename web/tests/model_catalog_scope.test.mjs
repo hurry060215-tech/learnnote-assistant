@@ -70,4 +70,5 @@ assert.equal($("useStepModel").hidden,true);
 storage.set("learnnote.model.catalog", "null");
 $("provider").dispatchEvent({type:"change"});
 assert.equal($("modelChoice").children.length,1);
+assert.match($("modelCapabilityInfo").textContent,/尚未读取/, "untested manual model must not inherit the previous model's capability label");
 console.log("Catalog cache is isolated by actual provider/endpoint; same-scope cache and stale response behavior are deterministic");
