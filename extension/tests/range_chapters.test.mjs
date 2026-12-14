@@ -18,3 +18,10 @@ h.elements.get("#learningRangeMode").value="chapter";assert.deepEqual(JSON.parse
 h.elements.get("#learningRangeMode").value="custom";h.elements.get("#learningRangeStart").value="12";h.elements.get("#learningRangeEnd").value="30";assert.deepEqual(JSON.parse(JSON.stringify(h.api.learningRange(context))),{start:12,end:30});
 const identity=h.api.buildSourceIdentity(context),first=h.api.handoffId(identity,{start:0,end:60});assert.equal(h.api.handoffId(identity,{start:0,end:60}),first);assert.notEqual(h.api.handoffId(identity,{start:60,end:120}),first);
 console.log("Source-backed chapters, bounded position presets and range-scoped handoffs pass");
+
+h.elements.get("#learningRangeMode").value="whole";
+assert.deepEqual(JSON.parse(JSON.stringify(h.api.learningRange(context))), {}, "Whole ignores stale numeric fields");
+h.elements.get("#learningRangeMode").value="custom";
+h.elements.get("#learningRangeStart").value="";
+h.elements.get("#learningRangeEnd").value="";
+assert.throws(() => h.api.learningRange(context), /开始或结束时间/);

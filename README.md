@@ -6,17 +6,20 @@
 
 ## 从一句话开始
 
-> “学习率可以理解成每次往下走多远。”　[00:42 · 核对示例字幕](https://hurry060215-tech.github.io/learnnote-assistant/#demo-source)
+同一天下午两点，无遮阴处的路面是 42°C，树荫下是 34°C。能据此说“树荫让气温降低了 8°C”吗？[比较路面与空气](https://hurry060215-tech.github.io/learnnote-assistant/#plate-title)，再听 [01:05 的示例原话](https://hurry060215-tech.github.io/learnnote-assistant/#cue-air)，写下你的判断。
 
-为什么学习率太大反而会让损失变大？在[官网的教学演示](https://hurry060215-tech.github.io/learnnote-assistant/#plate-title)中切换步长，再核对原话、试写自己的补充。下图是已发布工作台打开同一主题教学资料时的画面。
+下图来自 v0.2.24 工作台。内置课程使用虚构街区的教学数据，下载入口以当前公开版本为准。
 
-![LearnNote 阅读工作台。左侧是笔记列表，正文的学习率解释保留了 00:42 的来源。](site/assets/learnnote-gradient-reader.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/microclimate-reader-dark.png">
+  <img alt="LearnNote 工作台显示街区测温笔记，00:44、01:05 和 01:48 可回到对应原课。" src="site/assets/microclimate-reader-light.png">
+</picture>
 
 ## 在电脑上使用
 
 | 入口 | 适用场景 |
 | --- | --- |
-| Windows 10 / 11 x64 | 下载上方安装包，启动 LearnNote 后打开工作台。 |
+| Windows 10 / 11 x64 | 请下载上方安装包，选择 D 盘等非系统盘安装，再启动 LearnNote。 |
 | macOS | [下载完整源码 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.23.zip)，解压后运行 `start-learnnote.command`。需要可用的 `python3`，首次启动联网准备依赖。 |
 | Chrome / Edge 扩展 | 需要使用已登录页面中的字幕或视频时，[下载扩展 ZIP](https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.23/LearnNote-Browser-Extension-v0.2.23.zip)，解压后加载包含 `manifest.json` 的文件夹。[安装与连接说明](docs/EXTENSION_CONNECTION.md) |
 

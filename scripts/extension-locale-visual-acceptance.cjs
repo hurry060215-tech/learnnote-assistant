@@ -138,6 +138,14 @@ async function run() {
       await page.locator("#learningRangeOptions > summary").click();await page.locator("#learningRangeMode").selectOption("chapter");
       await page.waitForFunction(()=>document.querySelector("#learningRangeStart").value==="0"&&document.querySelector("#learningRangeEnd").value==="60");
       await page.locator("#learningRangeMode").selectOption("whole");
+      await page.locator("#learningRangeMode").selectOption("custom");
+      const sentBefore = await page.evaluate(() => __localeFixture.sent.length);
+      await page.locator("#learningRangeOptions > summary").click();
+      await page.locator("#sendButton").click();
+      assert(await page.locator("#learningRangeOptions").evaluate(detail => detail.open));
+      assert(await page.locator("#learningRangeMode").evaluate(select => select === document.activeElement));
+      assert.equal(await page.evaluate(() => __localeFixture.sent.length), sentBefore, "An empty custom range must not start a whole-video task");
+      await page.locator("#learningRangeMode").selectOption("whole");
       await page.locator("#sourcePreviewCard > summary").click();
       assert((await page.locator("#sourcePreviewContent").innerText()).includes(FIXTURE.subtitle));
       await page.locator("#extensionOptions").evaluate(el=>el.open=true);await page.locator("#extensionPrompt").fill(FIXTURE.instruction);assert.equal(await page.locator("#extensionPrompt").inputValue(),FIXTURE.instruction);
