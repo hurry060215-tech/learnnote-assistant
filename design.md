@@ -205,9 +205,16 @@ There is one edit entry. The disclosure closes on selection, outside pointer, or
 Escape; Escape returns focus, and dialog actions inherit a visible return target.
 Outline navigation keeps h2/h3/h4 below the measured toolbar and utility strip,
 with a 12px gutter and the existing 140px minimum heading scroll offset.
+Reopening the same edition positions the previously visible passage below
+the live toolbar and utility strip. Preserve the fraction already read when
+the paragraph reflows. A saved position contains no text. In the utility strip,
+distinguish the loaded original from the user's saved revision.
 The assistant's empty explanation and dismissible suggestions share the history
 surface. Sending begins a regular history; hidden/dismissed preference state is
 preserved. The composer has one 2px focus ring, never competing inner/outer rings.
+For Step Plan, offer the full model ID beside a missing or abbreviated
+selection. Correcting the ID is local. Only an explicit test sends a request.
+Clear test feedback when the endpoint, credentials or model change.
 The update center reports Windows executable download/apply capability explicitly.
 On macOS/Linux, keep official release information and manual-update guidance visible,
 disable automatic installer download, and hide executable actions even when a copied
@@ -290,13 +297,14 @@ Chinese system font stack also work offline. Keep paragraph, caption, and contro
 text at 16px or larger. Focus rings, 44px minimum primary navigation targets,
 reduced-motion and forced-colors support apply across the site.
 
-The two-column homepage pairs the Windows and sample links with an interactive
-gradient descent plot. From the same starting point, visitors can compare four
-updates at two learning rates, jump to 00:42, and edit a local reflection.
-Show the example excerpts without JavaScript. Changes to the example live only
-in the current page. Published desktop screenshots are labeled as such.
-Keep the verified stable downloads during development. The home layout stacks
-below 850px and download choices stack below 620px.
+The two-column homepage pairs the Windows and sample links with observations
+from the bundled microclimate lesson. Visitors can compare road and air readings,
+follow 00:44 or 01:05 into the matching original video and caption, and try a
+personal reflection held only in the page. Keep the example readable without
+JavaScript and stop the clip when readers leave its tab. Capture the actual
+sample note and its source dialog in both themes, label the pictured version,
+and retain the last verified public download tag during release preparation.
+The layout stacks below 850px and the download choices stack below 620px.
 
 ## Required visual review
 
