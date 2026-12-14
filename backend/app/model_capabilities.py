@@ -6,11 +6,12 @@ import json
 import threading
 import time
 from .config import DATA_DIR
+from .step_plan import DEFAULT_MODEL as STEP_PLAN_MODEL, is_step_plan
 
 _lock = threading.Lock()
 _FLASH = {"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
 CAPABILITY_SCHEMA_VERSION = 1
-CAPABILITY_CATALOG_VERSION = 5
+CAPABILITY_CATALOG_VERSION = 6
 
 
 def declared_image_limit(base_url: str, model: str, api: str = "chat.completions") -> dict:
@@ -104,8 +105,9 @@ def model_description(provider: str, base_url: str, model: str) -> dict:
     # A provider picker is not proof of which service actually receives data.
     # Scope published capabilities to the documented endpoint and exact IDs;
     # proxies and aliases must retain their own explicit image-probe evidence.
-    official = (provider == "deepseek" and model in _FLASH
-                and base_url in {"https://api.deepseek.com", "https://api.deepseek.com/"})
+    official = ((provider == "deepseek" and model in _FLASH
+                 and base_url in {"https://api.deepseek.com", "https://api.deepseek.com/"})
+                or (is_step_plan(base_url) and model == STEP_PLAN_MODEL))
     return {"id": model, "catalog_version": CAPABILITY_CATALOG_VERSION,
             "vision": True if verified or official else None,
             "capability_source": "image_test" if verified else "official_catalog" if official else "unknown",

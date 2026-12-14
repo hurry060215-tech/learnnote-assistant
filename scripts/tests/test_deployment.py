@@ -6,13 +6,54 @@ import os
 import json
 import re
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class DeploymentContractTests(unittest.TestCase):
+    def test_image_probe_checks_the_configured_service_even_with_python_optimization(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        healthcheck = dockerfile.split("HEALTHCHECK ", 1)[1].splitlines()[1].strip()
+        executable, flag, code = json.loads(healthcheck.removeprefix("CMD "))
+        self.assertEqual((executable, flag), ("python", "-c"))
+        seen = []
+        response = {"ok": True, "service": "learnnote"}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(response).encode("utf-8"))
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                env = {**os.environ, "PORT": str(server.server_port), "NO_PROXY": "127.0.0.1", "PYTHONOPTIMIZE": "1"}
+                for ok, service, expected in ((True, "learnnote", 0), (False, "learnnote", 1), (True, "other", 1)):
+                    response.update(ok=ok, service=service)
+                    result = subprocess.run([sys.executable, flag, code], env=env, capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+            finally:
+                server.shutdown()
+                worker.join()
+        self.assertEqual(seen, ["/health"] * 3)
+
+    def test_compose_uses_the_checked_image_probe(self) -> None:
+        for name in ("compose.yaml", "compose.local.yaml"):
+            with self.subTest(name=name):
+                compose = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("healthcheck:", compose)
+                self.assertNotRegex(compose, r"(?m)^\s+(test|disable):")
+
     def test_container_runs_as_non_root_with_persistent_data_and_healthcheck(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")

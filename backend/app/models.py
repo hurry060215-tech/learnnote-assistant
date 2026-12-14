@@ -268,6 +268,7 @@ class TaskQuestionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     skill_id: Literal["note.qa", "note.summary", "study.quiz"] = "note.qa"
+    conversation_id: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
     question: str = Field(min_length=1, max_length=1000)
     options: TaskOptions | None = None
     selected_opinions: SelectedOpinionConsent | None = None

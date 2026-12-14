@@ -663,7 +663,7 @@ function renderContext(message = "") {
   if (destination) {
     destination.hidden = !sourceSite;
     destination.textContent = t(needsModel ? "action_local_handoff" : "action_local_transcript", { site: sourceSite });
-    if (needsModel && modelReadiness.configured) destination.textContent += " " + t(
+    if (needsModel && modelReadiness.configured) destination.textContent += "\n" + t(
       selectedProcessingMode === "deep" ? "action_visual_model" : subtitleReady ? "action_caption_model" : "action_deferred_model", recipient);
   }
   const modelDetail = document.querySelector("#modelDataDetail");
@@ -915,7 +915,8 @@ function pageSwitchMessage() {
 }
 
 function learningRange(context = currentContext) {
-  const mode = document.querySelector("#learningRangeMode")?.value || "custom";
+  const mode = document.querySelector("#learningRangeMode")?.value;
+  if (mode === "whole") return {};
   const duration = Number(context?.page?.active_video?.duration || 0), current = Number(context?.page?.active_video?.current_time);
   if (/^current(5|15|30)$/.test(mode)) {
     if (!Number.isFinite(current) || current < 0 || (duration > 0 && current >= duration)) throw new Error(t("range_position_unavailable"));
@@ -927,6 +928,7 @@ function learningRange(context = currentContext) {
     return {start:Number(chapter.start),end:Number(chapter.end)};
   }
   const startValue=document.querySelector("#learningRangeStart")?.value || "", endValue=document.querySelector("#learningRangeEnd")?.value || "";
+  if (!startValue && !endValue && mode === "custom") throw new Error(t("range_enter_bounds"));
   if (!startValue && !endValue) return {};
   const start=Number(startValue || 0), end=Number(endValue || duration);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || (duration > 0 && end > duration)) throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
@@ -937,16 +939,18 @@ async function updateLearningRangeMode() {
   resetSourceState(true);
   const mode=document.querySelector("#learningRangeMode")?.value || "whole";
   const hint=document.querySelector("#learningChapterHint"), status=document.querySelector("#learningRangeStatus"), start=document.querySelector("#learningRangeStart"), end=document.querySelector("#learningRangeEnd");
+  if (status) status.textContent="";
   if(mode === "whole") { if(start)start.value="";if(end)end.value="";if(hint)hint.textContent="";return; }
   if(mode === "custom")return;
   const expected=displayedIdentity;
   try {
     const fresh=await collectContext(true);
+    if (document.querySelector("#learningRangeMode")?.value !== mode) return;
     if(!fresh || !sameSourceIdentity(expected,buildSourceIdentity(fresh)))throw new Error(pageSwitchMessage());
     const range=learningRange(fresh);
     if(start)start.value=String(range.start);if(end)end.value=String(range.end);
     if(hint)hint.textContent=t("range_selected_bounds",{start:range.start,end:range.end});if(status)status.textContent="";
-  } catch(error) {if(status)status.textContent=productMessage(error.message);}
+  } catch(error) {if(status && document.querySelector("#learningRangeMode")?.value === mode)status.textContent=productMessage(error.message);}
 }
 
 function sitePermissionPattern(pageUrl = "") {
@@ -1106,8 +1110,10 @@ async function sendToClient(modeOverride = "") {
   try {
     selectedRange = learningRange();
   } catch (error) {
-    const status = document.querySelector("#learningRangeStatus");
+    const status = document.querySelector("#learningRangeStatus"), details = document.querySelector("#learningRangeOptions");
     if (status) status.textContent = productMessage(error.message);
+    if (details) details.open = true;
+    document.querySelector("#learningRangeMode")?.focus?.();
     return false;
   }
   const permissionEpoch = sitePermissionEpoch;

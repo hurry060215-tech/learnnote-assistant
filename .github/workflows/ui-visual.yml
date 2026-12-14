@@ -8,6 +8,7 @@ on:
       - "web/**"
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
+      - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
       - "backend/requirements*.txt"
@@ -86,6 +87,7 @@ on:
       - "web/**"
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
+      - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
       - "backend/requirements*.txt"
@@ -270,6 +272,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Progressive generated-section reader gate failed" }
             node scripts/global-assistant-acceptance.cjs http://127.0.0.1:8765 build/global-ui
             if ($LASTEXITCODE -ne 0) { throw "Global assistant and navigation gate failed" }
+            node scripts/studio-acceptance.cjs http://127.0.0.1:8765 build/studio-ui
+            if ($LASTEXITCODE -ne 0) { throw "Sample lesson and study skill acceptance failed" }
             node scripts/assistant-operations-visual-acceptance.cjs http://127.0.0.1:8765 build/assistant-operations-ui
             if ($LASTEXITCODE -ne 0) { throw "Native assistant operations and undo gate failed" }
             node scripts/assistant-runs-visual-acceptance.cjs build/assistant-runs-ui
@@ -415,6 +419,7 @@ jobs:
           path: |
             build/design-ui
             build/global-ui
+            build/studio-ui
             build/assistant-operations-ui
             build/assistant-runs-ui
             build/personal-review-ui

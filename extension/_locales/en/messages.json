@@ -979,5 +979,8 @@
   },
   "part_unconfirmed": {
     "message": "Part unconfirmed"
+  },
+  "range_enter_bounds": {
+    "message": "Enter a start or end time, or select the whole video."
   }
 }

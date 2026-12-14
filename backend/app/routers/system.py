@@ -13,6 +13,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..config import DATA_DIR
+from .. import step_plan
 from ..update_service import get_preferences as get_update_preferences
 from ..update_service import save_preferences as save_update_preferences
 from ..update_service import status as update_status
@@ -296,13 +297,22 @@ def _validated_model_endpoint(base_url: str) -> tuple[str, str, bool]:
     if local:
         if parsed.scheme != "http":
             raise HTTPException(status_code=422, detail={"code": "invalid_local_model_endpoint", "message": "本地模型地址必须使用 http。"})
-    elif parsed.scheme != "https" or host not in TRUSTED_MODEL_API_HOSTS:
+    elif host == "api.stepfun.com" and not step_plan.is_step_plan(base_url):
+        raise HTTPException(status_code=422, detail={"code": "invalid_step_plan_endpoint",
+            "message": f"要测试 Step Plan 套餐，请填写完整服务地址 {step_plan.BASE_URL}。"})
+    elif parsed.scheme != "https" or (host not in TRUSTED_MODEL_API_HOSTS and not step_plan.is_step_plan(base_url)):
         raise HTTPException(status_code=422, detail={"code": "untrusted_model_endpoint", "message": "测试连接仅允许内置供应商或本机模型地址。"})
     return base_url.strip().rstrip("/"), host, local
 
 
-def _model_check_failure(exc: Exception) -> tuple[str, str]:
+def _model_check_failure(exc: Exception, *, mode: str = "chat", step: bool = False) -> tuple[str, str]:
     status = int(getattr(exc, "status_code", 0) or 0)
+    if mode == "models" and status in {404, 405, 501}:
+        return "model_list_unavailable", "此服务未提供可用的模型列表。可手动填写完整模型 ID，再测试文字连接。"
+    if step and status == 403:
+        return "step_plan_access_denied", "Step Plan 拒绝本次请求。请核对该 Key 的套餐和模型权限。"
+    if step and status == 402:
+        return "step_plan_quota", "Step Plan 套餐额度不足。请在阶跃星辰控制台检查套餐状态和剩余额度。"
     if status in {401, 403}:
         return "invalid_api_key", "Key 无效或没有访问这个模型的权限。"
     if status == 404:
@@ -319,7 +329,14 @@ def _model_check_failure(exc: Exception) -> tuple[str, str]:
 
 @system_router.post("/api/model/setup/check")
 def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
+    from ..assistant_stream import StreamFailure, final_answer_text
     base_url, host, local = _validated_model_endpoint(payload.base_url)
+    model = payload.model.strip()
+    try:
+        step_plan.validate_selection(payload.provider, base_url, model if payload.mode != "models" else None)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "invalid_step_plan_selection", "message": str(exc)}) from exc
+    step = step_plan.is_step_plan(base_url)
     from ..model_connections import connected_api_key
     key = payload.api_key.strip() or connected_api_key(TaskOptions(llm_base_url=base_url, use_saved_connection=payload.use_saved_connection))
     if not key and not local:
@@ -349,7 +366,10 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
                 "message": f"已发现 {len(model_ids)} 个模型。",
             }
         provider_kwargs = chat_completion_provider_kwargs(base_url)
-        provider_kwargs["temperature"] = 0
+        if step and model == step_plan.DEFAULT_MODEL:
+            provider_kwargs["reasoning_effort"] = "low"
+        elif not step:
+            provider_kwargs["temperature"] = 0
         if payload.mode == "vision":
             import base64
             import io
@@ -360,22 +380,20 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
             buffer = io.BytesIO()
             picture.save(buffer, format="PNG")
             data_url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
-            response = tracked_completion(client, purpose="vision_connection_test", model=payload.model,
-                messages=[{"role":"user", "content":[{"type":"text", "text":"Name the left color then the right color. English color names only."}, {"type":"image_url", "image_url":{"url":data_url}}]}], max_tokens=32, **provider_kwargs)
-            answer = str(response.choices[0].message.content or "").strip().lower()
+            response = tracked_completion(client, purpose="vision_connection_test", model=model,
+                messages=[{"role":"user", "content":[{"type":"text", "text":"Name the left color then the right color. English color names only."}, {"type":"image_url", "image_url":{"url":data_url}}]}], max_tokens=512 if step else 32, **provider_kwargs)
+            answer = final_answer_text(response).strip().lower()
             passed = bool(re.search(r"\bred\b.*\bblue\b", answer, re.S))
             if passed:
-                save_image_probe(base_url, payload.model)
+                save_image_probe(base_url, model)
             return {"ok":passed,"mode":"vision","model":payload.model,"supports_vision":passed,"latency_ms":round((time.monotonic()-started)*1000),"message":"图片识别测试通过，已记住此接口与模型的视觉能力。" if passed else "接口接受了请求，但测试图未识别正确，暂不标记为已验证。"}
         response = tracked_completion(client, purpose="connection_test",
-            model=payload.model,
+            model=model,
             messages=[{"role": "user", "content": "Reply with OK only."}],
-            max_tokens=4,
+            max_tokens=512 if step else 4,
             **provider_kwargs,
         )
-        content = str(response.choices[0].message.content or "").strip()
-        if not content:
-            return {"ok": False, "code": "empty_model_response", "message": "模型已连接，但没有返回文本。", "provider": payload.provider, "model": payload.model}
+        final_answer_text(response)
         return {
             "ok": True,
             "mode": "chat",
@@ -386,8 +404,10 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
             "latency_ms": round((time.monotonic() - started) * 1000),
             "message": "短对话验证通过，可以用于 LearnNote。",
         }
+    except StreamFailure as exc:
+        return {"ok": False, "code": exc.code, "message": exc.message, "provider": payload.provider, "model": model}
     except Exception as exc:
-        code, message = _model_check_failure(exc)
+        code, message = _model_check_failure(exc, mode=payload.mode, step=step)
         return {"ok": False, "code": code, "message": message, "provider": payload.provider, "model": payload.model, "host": host}
 
 
@@ -455,7 +475,13 @@ class AssistantSkillRequest(BaseModel):
 @system_router.get("/api/assistant/skills")
 def assistant_skill_catalog():
     from ..assistant_skills import SKILLS, GUIDES
-    return {"schema_version":1,"skills":SKILLS,"features":[{"name":title,"description":text,"action":action} for _,title,text,action in GUIDES],"login_required":False}
+    from ..skill_cards import skill_card
+    return {
+        "schema_version": 1,
+        "skills": [skill_card(item["id"]) for item in SKILLS],
+        "features": [{"name": title, "description": text, "action": action} for _, title, text, action in GUIDES],
+        "login_required": False,
+    }
 
 @system_router.post("/api/assistant/route")
 def assistant_skill_route(request: AssistantSkillRequest):

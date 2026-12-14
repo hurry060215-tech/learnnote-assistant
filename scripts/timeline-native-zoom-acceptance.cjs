@@ -30,7 +30,18 @@ async function assertNativeTimelineZoom({ base, taskId, claimId, oversizedClaimI
     // Preparation includes managed type compilation before any baseline metrics.
     // Actual zoom, capture, dismissal and restoration retain their action budget.
     const timeout = zoom === "prepare" ? 45000 : 15000;
-    try { return JSON.parse(execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-File", path.join(__dirname, "timeline-native-zoom.ps1"), "-OwnedBrowserPid", String(ownedPid), "-Zoom", zoom, ...(capturePath ? ["-CapturePath", capturePath] : [])], { encoding: "utf8", timeout })); }
+    // Keep the verified root even while Edge displays its own transient zoom bubble.
+    // The helper rechecks process start, foreground and ownership before every action.
+    const binding = preparation && zoom !== "prepare"
+      ? ["-ExpectedWindow", String(preparation.window), "-ExpectedProcessStart", preparation.process_start]
+      : [];
+    try {
+      return JSON.parse(execFileSync("powershell.exe", [
+        "-NoProfile", "-NonInteractive", "-File", path.join(__dirname, "timeline-native-zoom.ps1"),
+        "-OwnedBrowserPid", String(ownedPid), "-Zoom", zoom, ...binding,
+        ...(capturePath ? ["-CapturePath", capturePath] : []),
+      ], { encoding: "utf8", timeout }));
+    }
     catch (error) { if (nativeFailures.length < 16) nativeFailures.push(nativeFailureEvidence(zoom, error)); throw error; }
   };
   const metrics = () => page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio,

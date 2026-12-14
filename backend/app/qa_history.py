@@ -1,14 +1,16 @@
-"""Backward-compatible task-QA history serialization with injected storage.
-
-The caller owns the task directory, file name, clock and identifiers. This
-module keeps the version-1 history schema/export text and never chooses paths.
-"""
+"""Version-1 QA history and export text. The caller supplies storage, IDs and clock."""
 from __future__ import annotations
 
 from collections.abc import Callable
+import hashlib
 
 from .models import TaskRecord, TaskQuestionRequest
 from .qa_evidence import clip_text as _clip_text
+
+
+def topic_key(conversation_id: str) -> str:
+    """An opaque topic marker, separate from exportable questions and answers."""
+    return hashlib.sha256(conversation_id.encode("ascii")).hexdigest() if conversation_id else ""
 
 def _redact_history_value(value, redact_text: Callable[[str], str]):
     if isinstance(value, str):
@@ -74,6 +76,8 @@ def append_task_qa_history(task: TaskRecord, request: TaskQuestionRequest, resul
             if isinstance(citation, dict)
         ],
     }
+    if request.conversation_id:
+        item["topic_id"] = topic_key(request.conversation_id)
     item = _redact_history_value(item, redact_text)
     history.append(item)
     write_json(task.id, filename, {"schema_version": 1, "items": history})

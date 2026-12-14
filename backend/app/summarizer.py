@@ -57,6 +57,9 @@ def _hostname_matches(hostname: str, domain: str) -> bool:
 
 
 def llm_provider_name(base_url: str) -> str:
+    from .step_plan import is_step_plan
+    if is_step_plan(base_url):
+        return "step-plan"
     host = (urlparse(base_url or "").hostname or "").lower()
     if _hostname_matches(host, "openai.com"):
         return "openai"
@@ -91,6 +94,8 @@ def llm_provider_name(base_url: str) -> str:
 
 def chat_completion_provider_kwargs(base_url: str) -> dict:
     provider = llm_provider_name(base_url)
+    if provider == "step-plan":
+        return {}  # Let the selected Step model choose its supported sampling defaults.
     if provider == "deepseek":
         return {"temperature": 0.2, "extra_body": {"thinking": {"type": "disabled"}}}
     if provider == "kimi":
@@ -144,7 +149,7 @@ def llm_model_supports_vision(base_url: str, model: str) -> bool:
     from .model_capabilities import image_probe_verified, model_description
     if image_probe_verified(base_url, model):
         return True
-    if provider == "deepseek":
+    if provider in {"deepseek", "step-plan"}:
         return model_description(provider, base_url, model)["vision"] is True
     if provider == "minimax":
         return False

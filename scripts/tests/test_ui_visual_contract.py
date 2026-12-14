@@ -140,7 +140,7 @@ class UiVisualContractTests(unittest.TestCase):
         self.assertIn("extension_locale_mismatch", script)
 
     def test_home_video_shortcut_uses_normalized_source_url(self) -> None:
-        script = (ROOT / "web" / "desk-product.js").read_text(encoding="utf-8")
+        script = (ROOT / "web" / "desk-home.js").read_text(encoding="utf-8")
         self.assertIn('$("url").value = result.source.normalized_url || result.source.url || "";', script)
 
     def test_local_document_import_is_not_presented_as_video_ai_generation(self) -> None:
@@ -196,9 +196,9 @@ class UiVisualContractTests(unittest.TestCase):
         html = (ROOT / "web/index.html").read_text(encoding="utf-8")
         entry = (ROOT / "web/desk.js").read_text(encoding="utf-8")
         settings = (ROOT / "web/desk-settings.js").read_text(encoding="utf-8")
-        key = "post-release-20261029"
-        self.assertIn('src="/web/desk.js?v=post-release-20261029"', html)
-        self.assertIn('href="/web/desk.css?v=claim-follow-visible-20261018"', html)
+        key = "study-20261214"
+        self.assertIn('src="/web/desk.js?v=study-20261214"', html)
+        self.assertIn('href="/web/desk.css?v=study-20261214"', html)
         self.assertIn(f'from "/web/desk-settings.js?v={key}"', entry)
         self.assertNotIn('from "/web/desk-settings.js"', entry)
         for module in ("data-migration.js", "data-migration-status.js"):
@@ -207,17 +207,17 @@ class UiVisualContractTests(unittest.TestCase):
     def test_first_run_assets_use_a_fresh_browser_cache_key(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         entry = (ROOT / "web" / "desk.js").read_text(encoding="utf-8")
-        self.assertIn("desk.js?v=post-release-20261029", html)
-        self.assertIn('from "/web/reader-progress.js?v=native-anchor-20261017"', entry)
+        self.assertIn("desk.js?v=study-20261214", html)
+        self.assertIn('from "/web/reader-progress.js?v=reading-place-20261214"', entry)
         self.assertNotIn('from "/web/reader-progress.js"', entry)
         self.assertIn('from "/web/reader-sections.js?v=source-preview-20261017"', entry)
         self.assertIn('from "/web/desk-progress.js?v=source-preview-20261017"', entry)
         self.assertNotIn('from "/web/reader-sections.js"', entry)
         self.assertIn("desk-tools.js?v=architecture-0217-20261026", entry)
         self.assertIn("model-data-consent.js?v=initial-focus-20261016", entry)
-        self.assertIn("desk-product.js?v=architecture-0217-20261026", entry)
+        self.assertIn("desk-product.js?v=study-20261214", entry)
 
-        for module in ("desk-tools.js", "desk-product.js", "desk-profile.js", "material-listing.js"):
+        for module in ("desk-tools.js", "desk-profile.js", "material-listing.js"):
             key = "post-release-20261029" if module == "material-listing.js" else "architecture-0217-20261026"
             self.assertIn(f'from "/web/{module}?v={key}"', entry)
             self.assertNotIn(f'from "/web/{module}"', entry)

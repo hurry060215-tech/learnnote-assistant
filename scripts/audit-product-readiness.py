@@ -504,8 +504,8 @@ def build_matrix(*, include_acceptance_gate: bool = True) -> list[ReadinessItem]
     ))
 
     public_site_content_contract = (
-        has_all(public_site_html, ["看一篇示例笔记", "理解梯度下降", 'id="demo-note"', 'id="demo-source"',
-                                   'id="demo-personal"', "learnnote-gradient-reader.png", "下载 Windows 版",
+        has_all(public_site_html, ["看一篇示例笔记", "街区微气候", 'id="demo-note"', 'id="demo-source"',
+                                   'id="demo-personal"', "microclimate-reader-light.png", "下载 Windows 版",
                                    "下载扩展 ZIP", "下载 macOS 源码", "/releases/download/", "privacy.html"])
         or
         has_all(public_site_html, ['id="demo-note"', 'id="demo-source"', 'id="demo-outline"', 'id="caption-route"', 'id="transcription-route"', 'id="download"', '/releases/latest', 'privacy.html', '示例'])
@@ -539,8 +539,8 @@ def build_matrix(*, include_acceptance_gate: bool = True) -> list[ReadinessItem]
         "The static no-login site shows a reproducible teaching case, real client evidence, clear data boundaries, and verified release links without exposing processing APIs." if public_site_ready else "Public-site case, privacy, visual acceptance, or deployment evidence is incomplete.",
         [
             (ROOT / "site" / "index.html", "public product, reproducible case, privacy, and download content"),
-            (ROOT / "site" / "assets" / "learnnote-gradient-reader.png", "desktop reader with a synthetic learning-rate lesson"),
-            (ROOT / "site" / "assets" / "learnnote-gradient-reader-dark.png", "dark reader for the same teaching case"),
+            (ROOT / "site" / "assets" / "microclimate-reader-light.png", "desktop reader with the bundled microclimate lesson"),
+            (ROOT / "site" / "assets" / "microclimate-reader-dark.png", "dark reader for the same teaching case"),
             (ROOT / "PRIVACY.md", "data handling and external-service disclosure"),
             (ROOT / "SECURITY.md", "supported version and vulnerability reporting"),
             (ROOT / "scripts" / "site-visual-acceptance.cjs", "desktop/mobile visual and interaction acceptance"),

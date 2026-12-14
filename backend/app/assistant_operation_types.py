@@ -59,7 +59,7 @@ class ReadingPatch(StrictModel):
     leading: Literal["1.65", "1.85", "2.1"] | None = None
     weight: Literal["400", "500", "600"] | None = None
     density: Literal["comfortable", "compact"] | None = None
-    accent: Literal["neutral", "teal", "blue", "plum"] | None = None
+    accent: Literal["clay", "neutral", "teal", "blue", "plum"] | None = None
 
 
 ARGUMENTS = {"read_note": ReadNote, "edit_note": EditNote,

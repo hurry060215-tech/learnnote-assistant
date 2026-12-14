@@ -7,6 +7,40 @@ from app.models import TranscriptResult, TranscriptSegment, VisualWindow
 
 
 class ClaimEvidenceTests(unittest.TestCase):
+    def test_ranked_candidates_keep_source_order_and_short_time_only_matches(self):
+        transcript = TranscriptResult(segments=[
+            TranscriptSegment(start=i, end=i + 0.5, text=f"alpha beta lecture {i}")
+            for i in range(12)
+        ] + [TranscriptSegment(start=299, end=300, text="x")])
+        claim = build_claim_evidence_map("ties", "", "[05:00] beta alpha example.", transcript)["claims"][0]
+        self.assertEqual(claim["verification"], "located_only")
+        self.assertEqual(claim["candidate_evidence_ids"], [
+            f"task-ties-transcript-{index:05d}" for index in (12, 0, 1, 2, 3, 4, 5, 6)
+        ])
+
+    def test_visual_quote_after_display_limit_still_classifies_the_claim(self):
+        text = "The chart shows five values."
+        transcript = TranscriptResult(segments=[
+            TranscriptSegment(start=i, end=i + 1, text=text) for i in range(10)
+        ])
+        visual = {"id": "chart", "start": 0, "end": 2, "summary": text}
+        claim = build_claim_evidence_map("ties", "", text, transcript, [visual])["claims"][0]
+        self.assertEqual((claim["verification"], claim["claim_type"]), ("direct", "visual"))
+        self.assertEqual(claim["evidence_ids"], [f"task-ties-transcript-{i:05d}" for i in range(8)])
+
+    def test_repeated_unicode_claims_keep_units_and_emoji_sequences_distinct(self):
+        phrase = "Café 图中 👩‍🔬 的面积为 2 m²。"
+        texts = [phrase, phrase.replace("é", "e\u0301"), phrase.replace("m²", "m2"), phrase.replace("\u200d", "")]
+        transcript = TranscriptResult(segments=[
+            TranscriptSegment(start=i, end=i + 1, text=text) for i, text in enumerate(texts)
+        ])
+        note = "\n\n".join(texts * 3)
+        result = build_claim_evidence_map("unicode", "", note, transcript)
+        expected = [[0, 1], [0, 1], [2], [3]] * 3
+        self.assertEqual([c["evidence_ids"] for c in result["claims"]], [
+            [f"task-unicode-transcript-{index:05d}" for index in indices] for indices in expected
+        ])
+
     def test_claim_ids_survive_unrelated_insertions_and_duplicate_claims_are_distinct(self):
         transcript = TranscriptResult()
         original = "第一条没有支持来源。\n\n第二条也需要人工核对。\n\n第一条没有支持来源。"

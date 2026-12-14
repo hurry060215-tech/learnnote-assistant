@@ -223,6 +223,8 @@ def _pairing_token_valid(value: str) -> bool:
         return False
     return _pairing_expires_at > time.time() and hmac.compare_digest(candidate, _pairing_token)
 
+# Windows installations do not consistently register the bundled WebP artwork.
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
 
 
@@ -1922,6 +1924,17 @@ MODEL_PROVIDER_PRESETS = [
         "recommended": True,
         "capabilities": ["text", "vision"],
     },
+    {
+        "key": "step-plan",
+        "label": "阶跃星辰 Step Plan",
+        "base_url": "https://api.stepfun.com/step_plan/v1",
+        "model": "step-3.7-flash",
+        "transcriber": "faster-whisper",
+        "whisper_model": "small",
+        "tier": "mainstream",
+        "recommended": False,
+        "capabilities": ["text", "vision"],
+    },
 ]
 
 
@@ -2154,8 +2167,9 @@ def _task_qa_context(task: TaskRecord) -> tuple[str, list[dict]]:
     return context, citations
 
 
-def _recent_qa_history(task_id: str, limit: int = 4) -> list[dict]:
-    return read_task_qa_history(task_id)[-limit:]
+def _recent_qa_history(task_id: str, limit: int = 4, *, conversation_id: str = "") -> list[dict]:
+    topic = qa_history.topic_key(conversation_id)
+    return [item for item in read_task_qa_history(task_id) if item.get("topic_id", "") == topic][-limit:]
 
 
 def task_next_actions(task: TaskRecord, limit: int = 9, *, evidence=None) -> list[dict]:
@@ -2241,9 +2255,11 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
     if not context.strip():
         raise HTTPException(status_code=404, detail={"code": "task_context_missing", "message": "任务还没有可用于问答的笔记、字幕或画面索引。"})
 
-    history = [] if strict_transcript else (_recent_qa_history(task.id) if _is_follow_up_question(request.question) else [])
+    history = []
+    if not strict_transcript and _is_follow_up_question(request.question):
+        history = _recent_qa_history(task.id, conversation_id=request.conversation_id)
     question_terms = _question_terms(request.question)
-    if _is_broad_summary_question(request.question):
+    if request.skill_id in {"note.summary", "study.quiz"} or _is_broad_summary_question(request.question):
         citations = _summary_citations(all_citations)
     else:
         citations = _rank_citations_for_question(
@@ -2261,8 +2277,9 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
         api_key = LLM_API_KEY
     model = options.llm_model or LLM_MODEL
     if api_key:
+        from .assistant_stream import StreamFailure, qa_completion
         try:
-            from .assistant_stream import qa_completion
+            from .skill_cards import skill_card
             answer = qa_completion(
                 api_key=api_key, base_url=base_url,
                 timeout=30 if emit is not None else LLM_REQUEST_TIMEOUT_SECONDS,
@@ -2280,7 +2297,8 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
                             "分析操作演示时要区分当前设置与假设示例：‘这里设为/达到/我们认为/我们设置的是 X’表示演示采用 X，"
                             "‘可以改成/比方说 X’仅表示替代示例；应综合相邻时间窗，不要因为 ASR 错写参数名而忽略明确的数值和含义。"
                             "不要假装知道，也不要推荐不存在的回看位置。默认用中文简洁直接回答，"
-                            "通常 1-3 个短段落或不超过 5 个要点，不复述问题，不描述你的工作过程。"
+                            "通常 1-3 个短段落或不超过 5 个要点，不复述问题，不描述你的工作过程。\n"
+                            + skill_card(request.skill_id)["guide"]
                         ),
                     },
                     *_qa_history_messages(history),
@@ -2305,14 +2323,14 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
                     "model": model,
                     "citations": citations,
                 }
-        except Exception:
+        except Exception as exc:
             if emit is not None:
                 raise
             local_answer, local_citations = _local_task_answer(request.question, citations)
             return {
                 "answer": local_answer,
                 "source": "local-extractive",
-                "warning": "llm_qa_failed",
+                "warning": exc.message if isinstance(exc, StreamFailure) else "llm_qa_failed",
                 "provider": llm_provider_name(base_url),
                 "model": model,
                 "citations": local_citations,
@@ -3419,10 +3437,7 @@ def _execute_task_qa(task: TaskRecord, request: TaskQuestionRequest, *, emit=Non
             raise selected_opinion_error(exc) from None
         except Exception:
             raise selected_opinion_error(ValueError("opinion_model_failed")) from None
-    instructions = {"note.summary": "总结当前内容的重点，保留来源。", "study.quiz": "根据当前来源给出三道自测题、参考答案与出处。"}
-    prefix = instructions.get(request.skill_id, "")
-    effective = request.model_copy(update={"question": f"{prefix} 用户要求：{request.question}"}) if prefix else request
-    result = _answer_task_question(task, effective, emit=emit, control=control)
+    result = _answer_task_question(task, request, emit=emit, control=control)
     if control is not None:
         control.check()
     history_item, history = append_task_qa_history(task, request, result)

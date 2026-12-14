@@ -19,6 +19,18 @@ export function preserveReaderPosition(element, scroller, key, render) {
   return result;
 }
 
+// A label is a stable anchor only when it occurs once. Index it once per
+// edition so long outlines and repeated chapter labels stay linear in size.
+function uniqueHeadings(headings) {
+  const unique = new Map();
+  for (const node of headings) {
+    const key = headingKey(node);
+    unique.set(key, unique.has(key) ? null : node);
+  }
+  return unique;
+}
+const headingKey = node => `${node.tagName}:${node.textContent}`;
+
 // Event-only progress must not rebuild an unchanged reader or reset its position.
 export function renderEditionStable(element, scroller, key, revision, render) {
   const source = element.dataset.readerSource, previousRevision = element.dataset.readerRevision;
@@ -26,28 +38,27 @@ export function renderEditionStable(element, scroller, key, revision, render) {
   if (sameSource && element.dataset.readerRevision === revision) return false;
   const top = scroller?.scrollTop || 0;
   const viewport = viewportTop(scroller);
-  const headings = [...element.querySelectorAll("h1,h2,h3")];
+  const headings = sameSource ? [...element.querySelectorAll("h1,h2,h3")] : [];
   const anchor = sameSource && (headings.findLast(node => node.getBoundingClientRect().top <= viewport)
     || headings.find(node => node.getBoundingClientRect().bottom >= viewport));
-  const keyFor = node => `${node.tagName}:${node.textContent}`;
-  // Markdown duplicate IDs are occurrence-based. An earlier arriving batch can
-  // take an old ID, so fall back to a unique enclosing source-range heading.
+  // An earlier batch can take an old occurrence-based Markdown ID. Work
+  // backwards to the closest unique heading shared by both editions.
+  const unique = uniqueHeadings(headings);
   const candidates = anchor ? headings.slice(0, headings.indexOf(anchor) + 1).reverse()
-    .filter(node => headings.filter(other => keyFor(other) === keyFor(node)).length === 1)
-    .map(node => ({ key: keyFor(node), offset: node.getBoundingClientRect().top - viewport })) : [];
+    .filter(node => unique.get(headingKey(node)) === node)
+    .map(node => ({ key: headingKey(node), offset: node.getBoundingClientRect().top - viewport })) : [];
   render();
   if (element.isConnected === false || element.hidden || element.dataset.readerSource !== source
       || element.dataset.readerRevision !== previousRevision) return true;
   element.dataset.readerSource = key;
   element.dataset.readerRevision = revision;
   if (sameSource && scroller) {
-    const nextHeadings = [...element.querySelectorAll("h1,h2,h3")];
-    const match = candidates.map(candidate => ({ candidate, nodes: nextHeadings.filter(node => keyFor(node) === candidate.key) }))
-      .find(item => item.nodes.length === 1);
+    const next = uniqueHeadings(element.querySelectorAll("h1,h2,h3"));
+    const match = candidates.find(candidate => next.get(candidate.key));
     if (match) {
       // Layout may already have applied native scroll anchoring. Correct only
       // the remaining offset, reading current scrollTop after that layout.
-      const delta = match.nodes[0].getBoundingClientRect().top - viewport - match.candidate.offset;
+      const delta = next.get(match.key).getBoundingClientRect().top - viewport - match.offset;
       if (delta) scroller.scrollTop += delta;
     } else scroller.scrollTop = top;
   }
@@ -57,22 +68,41 @@ export function renderEditionStable(element, scroller, key, revision, render) {
 // Remember the visible paragraph on this browser without storing note text.
 export function bindReadingPlace(element, scroller, win) {
   const slot = "learnnote.reading-places.v1";
-  const blocks = () => [...element.querySelectorAll("h1,h2,h3,p,li,pre,blockquote")];
+  const blocks = () => element.querySelectorAll("h1,h2,h3,p,li,pre,blockquote");
+  // Read the live dimensions too: the layout observer may not have run yet
+  // when reopening a note in a window of a different width.
+  const edge = () => {
+    const doc = element.ownerDocument;
+    const height = selector => doc?.querySelector(selector)?.getBoundingClientRect().height || 0;
+    return viewportTop(scroller) + height(".toolbar") + height(".reader-strip");
+  };
   function read() {
-    const items = JSON.parse(win.localStorage.getItem(slot) || "[]");
-    return Array.isArray(items) ? items : [];
+    try {
+      const items = JSON.parse(win.localStorage.getItem(slot) || "[]");
+      return Array.isArray(items) ? items : [];
+    } catch { return []; }
   }
   function save() {
     const { readerSource: id, readerRevision: revision } = element.dataset;
     if (!id || !revision || !element.getClientRects().length) return;
-    const parts = blocks();
-    const index = parts.findIndex(node => node.getBoundingClientRect().bottom > 0);
-    if (index < 0) return;
-    try {
-      const items = read().filter(item => item && item.id !== id);
-      if (scroller.scrollTop > 0 && element.getBoundingClientRect().top <= 0) {
-        items.push({ id, revision, index });
+    const items = read().filter(item => item && item.id !== id);
+    if (scroller.scrollTop > 0) {
+      const top = edge();
+      if (element.getBoundingClientRect().top <= top) {
+        const parts = blocks();
+        for (let index = 0; index < parts.length; index++) {
+          const rect = parts[index].getBoundingClientRect();
+          if (rect.bottom <= top) continue;
+          // Reflow changes line counts. Keep the fraction of a long block
+          // already read, or the small gap before the next visible block.
+          const fraction = rect.height > 0 ? Math.max(0, (top - rect.top) / rect.height) : 0;
+          const gap = Math.max(0, rect.top - top) || 0;
+          items.push({ id, revision, index, fraction, gap });
+          break;
+        }
       }
+    }
+    try {
       win.localStorage.setItem(slot, JSON.stringify(items.slice(-100)));
     } catch { /* Reading remains available when storage is disabled. */ }
   }
@@ -80,7 +110,15 @@ export function bindReadingPlace(element, scroller, win) {
   return { save, restore() {
     try {
       const item = read().find(row => row && row.id === element.dataset.readerSource && row.revision === element.dataset.readerRevision);
-      if (item && Number.isInteger(item.index)) blocks()[item.index]?.scrollIntoView({block:"start", behavior:"instant"});
+      if (!item || !Number.isInteger(item.index) || item.index < 0) return;
+      const node = blocks()[item.index];
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      const fraction = Number.isFinite(item.fraction) ? Math.min(1, Math.max(0, item.fraction)) : 0;
+      const gap = Number.isFinite(item.gap) ? Math.min(48, Math.max(0, item.gap)) : 12;
+      const delta = rect.top - edge() + fraction * rect.height - gap;
+      if (Number.isFinite(delta)) scroller.scrollTop += delta;
+      else node.scrollIntoView({ block: "start", behavior: "instant" });
     } catch { /* Older or unavailable local state has no saved position. */ }
   }};
 }

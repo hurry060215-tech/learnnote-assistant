@@ -28,7 +28,7 @@ YaHei UI, Microsoft YaHei, Segoe UI, system-ui, sans-serif. The app must not use
 this limited website subset for arbitrary user content. The original font file,
 license, and hash above are unchanged.
 
-The current HTML coverage audit finds these existing missing glyphs:
+The October 2026 HTML coverage audit found these missing glyphs:
 
 - Landing and security: `脚`.
 - Privacy: `仅余共历史呼态按旧状盖称稿空绑脚草表覆订输量链随预额` (26 glyphs).
@@ -39,3 +39,8 @@ computed CSS typography and actual Chromium/Edge platform font names and glyph
 counts via `CSS.getPlatformFontsForNode` in its JSON report. Its unavailable-font
 case verifies that the primary heading and download route still work without the
 local font. No third-party font request is introduced.
+
+The editorial layout uses locally available Chinese serif faces for headings
+(Noto Serif SC, Source Han Serif SC, Songti SC or SimSun) and retains this
+self-hosted sans subset for interface and body text. Heading fonts ship with
+the operating system when available; the site does not download a serif font.

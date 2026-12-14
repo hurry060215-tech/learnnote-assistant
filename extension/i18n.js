@@ -330,7 +330,8 @@
     "action_visual_model": "在工作台确认后，所选字幕和画面将发送给模型 {model}（{host}）。",
     "action_local_transcript": "需要站点权限：{site}。字幕交给本机工作台保存，不调用模型。",
     "model_host_unconfirmed": "服务地址待确认",
-    "part_unconfirmed": "分 P 待确认"
+    "part_unconfirmed": "分 P 待确认",
+    "range_enter_bounds": "请填写开始或结束时间，或选择整段视频。"
   },
   "en": {
     "extensionName": "LearnNote Current Video Assistant",
@@ -659,7 +660,8 @@
     "action_visual_model": "After you confirm in the workspace, the selected subtitles and frames will be sent to {model} ({host}).",
     "action_local_transcript": "Site permission: {site}. Save the subtitles in your local workspace without a model call.",
     "model_host_unconfirmed": "service address unconfirmed",
-    "part_unconfirmed": "Part unconfirmed"
+    "part_unconfirmed": "Part unconfirmed",
+    "range_enter_bounds": "Enter a start or end time, or select the whole video."
   }
 }/* END CATALOGS */;
   function locale() {

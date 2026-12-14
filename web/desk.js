@@ -1,7 +1,7 @@
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountQueueControls } from "/web/queue-controls.js";
 import { collapseSourceReviews } from "/web/source-review.js";
-import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=native-anchor-20261017";
+import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-place-20261214";
 import { createSectionReader } from "/web/reader-sections.js?v=source-preview-20261017";
 import {
   installConnections,
@@ -20,10 +20,10 @@ import { createTranscriptWindow } from "/web/transcript-window.js?v=timeline-foc
 import { evidenceAnchor, claimEvidenceAnchor, citationAnchor } from "/web/evidence-anchor.js";
 import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSourceLabel, claimMapVersion } from "/web/claim-timeline.js?v=claim-follow-visible-20261018";
 import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=timeline-navigation-20261016";
-import { installSettings } from "/web/desk-settings.js?v=post-release-20261029";
-import { installProductWorkspace } from "/web/desk-product.js?v=architecture-0217-20261026";
+import { installSettings } from "/web/desk-settings.js?v=study-20261214";
+import { installProductWorkspace } from "/web/desk-product.js?v=study-20261214";
 import { installTools } from "/web/desk-tools.js?v=architecture-0217-20261026";
-import { installMaterialBatch } from "/web/desk-material-batch.js";
+import { installMaterialBatch } from "/web/desk-material-batch.js?v=study-20261214";
 import { batchVideoRoute } from "/web/material-batch.js";
 import { reviewTaskModelData } from "/web/model-data-consent.js?v=initial-focus-20261016";
 import { annotationAnchorLabel, annotationStatusMessage, installAnnotationAnchors } from "/web/personal-anchors.js";
@@ -218,6 +218,8 @@ function updateContentMode() {
   if ($("localOcr")) $("localOcr").disabled = mode !== "visual";
   const configure = $("configureCreateModel");
   if (configure) configure.hidden = mode === "subtitles" || state.modelConnectionReady || $("contentModeChoices").hidden;
+  $("routeDetails").hidden = mode === "subtitles" || Boolean($("contentModeChoices").hidden);
+  $("pageDataLimits").hidden = state.input === "file";
   $("contentModeExplanation").textContent = batchVideoRoute({
     ...state.processing, llm_base_url: state.model.base_url, llm_model: state.model.model,
     content_mode: mode, visual_understanding: mode === "visual",
@@ -258,11 +260,12 @@ function drawList() {
     });
   if ($("libraryVisibleCount"))
     $("libraryVisibleCount").textContent = rows.length + " 项";
+  const year = String(new Date().getFullYear());
   const markup = rows.length
     ? rows
         .map(
           (item) =>
-            `<div class="library-row"><button data-id="${esc(item.id)}" data-kind="${item.kind}" aria-current="${state.selected?.id === item.id && state.selected?.kind === item.kind}"><strong>${esc(item.title || "未命名笔记")}</strong><small>${item.kind === "material" ? "资料原文" : statusLabel(item)}${item.updated_at ? " · " + esc(item.updated_at.slice(0, 10)) : ""}</small></button><button class="pin-note" data-pin="${item.kind}:${esc(item.id)}" aria-label="${state.pinned?.has(item.kind + ":" + item.id) ? "取消置顶" : "置顶笔记"}" aria-pressed="${Boolean(state.pinned?.has(item.kind + ":" + item.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6l-1 6 3 3v1H7v-1l3-3zM12 13v8"/></svg></button></div>`,
+            `<div class="library-row"><button data-id="${esc(item.id)}" data-kind="${item.kind}" aria-current="${state.selected?.id === item.id && state.selected?.kind === item.kind}"><strong>${esc(item.title || "未命名笔记")}</strong><small>${item.kind === "material" ? "资料原文" : statusLabel(item)}${item.updated_at ? ` · <time title="${esc(item.updated_at.slice(0, 10))}">${esc(item.updated_at.slice(item.updated_at.startsWith(year + "-") ? 5 : 0, 10))}</time>` : ""}</small></button><button class="pin-note" data-pin="${item.kind}:${esc(item.id)}" aria-label="${state.pinned?.has(item.kind + ":" + item.id) ? "取消置顶" : "置顶笔记"}" aria-pressed="${Boolean(state.pinned?.has(item.kind + ":" + item.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6l-1 6 3 3v1H7v-1l3-3zM12 13v8"/></svg></button></div>`,
         )
         .join("")
     : `<p class="muted" style="padding:12px">${query ? "没有匹配的笔记" : "添加内容后，笔记会出现在这里。"}</p>`;
@@ -726,10 +729,11 @@ function renderNote() {
   const decodeNotice = decode.encoding
     ? `<p class="encoding-provenance-note" role="status">原文解码：${esc(decode.encoding)} · ${esc(decodeSource)} · 选择依据${esc(decodeConfidence)}。${decode.encoding_confidence === "low" ? "自动识别把握较低，请核对原文。" : rawStatus}</p>`
     : "";
+  const warnBeforeReading = decode.encoding_confidence === "low" || !state.selected.stored_locally;
   $("document").innerHTML =
-    decodeNotice +
+    (warnBeforeReading ? decodeNotice : "") +
     (state.selected.kind === "task" && /llm/i.test(state.selected.summary_source || "")
-      ? '<p class="muted" role="status">AI 草稿：生成完成不代表逐条事实已验证。请结合字幕与原视频核对数字、名称和推断。<button id="reviewNoteSources" type="button">查看字幕与原视频</button></p>'
+      ? '<p class="muted" role="status">AI 笔记生成完成不代表逐条事实已验证。<button id="reviewNoteSources" type="button">查看字幕与原视频</button></p>'
       : "") +
     heading +
     (state.text.trim()
@@ -738,7 +742,8 @@ function renderNote() {
         : LearnNoteMarkdown.markdownToHtml(state.text, { sourceOffsets: true })
       : canOcrMaterial(state.selected)
         ? '<p class="muted">扫描 PDF 尚无可读的文字。可在上方查看 OCR 状态，并打开原始 PDF 核对。</p>'
-        : '<p class="muted">笔记准备好后会显示在这里，你可以先查看处理进度。</p>');
+        : '<p class="muted">笔记准备好后会显示在这里，你可以先查看处理进度。</p>') +
+    (warnBeforeReading ? "" : decodeNotice);
   const ocrSelection = state.selected, ocrEpoch = state.epoch;
   mountMaterialOcr($("document"), {
     material: ocrSelection, api,
@@ -1016,6 +1021,7 @@ async function loadAnnotations(epoch) {
     $("annotationText").value = item.text;
     $("annotationQuote").textContent = annotationAnchorLabel(item.anchor) || (state.annotationQuote ? `引用：${state.annotationQuote}` : "尚未关联原文。");
     $("saveAnnotation").textContent = item.anchor_status?.stale ? "修复出处并保存" : "保存修改";
+    $("cancelAnnotationEdit").textContent = "取消编辑";
     $("cancelAnnotationEdit").hidden = false;
     $("annotationText").focus();
   };
@@ -1443,9 +1449,14 @@ $("captureAnnotationQuote").onclick = () => {
   state.annotationQuoteReanchored = true;
   personalAnchorPicker.reset();
   $("annotationQuote").textContent = `引用：${quote}`;
+  if (!state.annotationEditingId) {
+    $("cancelAnnotationEdit").textContent = "移除引用";
+    $("cancelAnnotationEdit").hidden = false;
+  }
 };
 $("captureAnnotationQuote").onmousedown = (event) => event.preventDefault();
 $("cancelAnnotationEdit").onclick = () => {
+  const editing = Boolean(state.annotationEditingId);
   state.annotationEditingId = "";
   state.annotationEditingAnchor = {};
   state.annotationQuote = "";
@@ -1453,10 +1464,11 @@ $("cancelAnnotationEdit").onclick = () => {
   state.annotationRevision = "";
   state.annotationRequestId = "";
   personalAnchorPicker.reset();
-  $("annotationText").value = "";
+  if (editing) $("annotationText").value = "";
   $("annotationQuote").textContent = "";
   $("saveAnnotation").textContent = "保存补充";
   $("cancelAnnotationEdit").hidden = true;
+  $("annotationText").focus();
 };
 function create() {
   updateContentMode();
@@ -1480,7 +1492,9 @@ function updateCreateInputPresentation() {
   const hasVideo = files.some(item => item.kind === "task");
   const hideVideoOptions = state.input === "browser" || (state.input === "file" && !hasVideo);
   $("contentModeChoices").hidden = hideVideoOptions;
-  $("contentModeExplanation").hidden = hideVideoOptions;
+  $("contentModeExplanation").hidden = state.input !== "url";
+  $("routeDetails").hidden = hideVideoOptions || document.querySelector('[name="contentMode"]:checked')?.value === "subtitles";
+  $("pageDataLimits").hidden = state.input === "file";
   $("generationOptions").hidden = hideVideoOptions;
   if ($("configureCreateModel")) $("configureCreateModel").hidden = hideVideoOptions || state.modelConnectionReady || document.querySelector('[name="contentMode"]:checked')?.value === "subtitles";
   $("materialEncodingChoice").hidden = !files.some(item => /\.(md|markdown|txt|html?)$/i.test(item.file.name));
@@ -1633,32 +1647,6 @@ $("settings").onclick = () => {
 $("provider").onchange = () => {
   [$("baseUrl").value, $("model").value] = presets[$("provider").value];
   $("apiKey").value = "";
-};
-$("testModel").onclick = async () => {
-  $("testModel").disabled = true;
-  $("settingsStatus").textContent = "正在测试连接…";
-  try {
-    const result = await api("/api/model/setup/check", {
-      method: "POST",
-      body: JSON.stringify({
-        provider: $("provider").value,
-        base_url: $("baseUrl").value,
-        model: $("model").value,
-        api_key: $("apiKey").value,
-        use_saved_connection:
-          Boolean(state.model.use_saved_connection) &&
-          $("baseUrl").value.trim() === state.model.base_url &&
-          !$("apiKey").value.trim(),
-        mode: "chat",
-      }),
-    });
-    $("settingsStatus").textContent =
-      result.message || (result.ok ? "连接成功" : "连接失败");
-  } catch (error) {
-    $("settingsStatus").textContent = error.message;
-  } finally {
-    $("testModel").disabled = false;
-  }
 };
 $("settingsForm").onsubmit = async (e) => {
   e.preventDefault();

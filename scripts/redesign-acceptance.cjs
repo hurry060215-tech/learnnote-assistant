@@ -61,9 +61,31 @@ const path = require("node:path");
       ),
     );
     await page.locator("#closeSource").click();
+    // A note saved in a wide window must reopen on the same paragraph below
+    // the sticky controls, even if the reader now has a narrower column.
+    const position = () => page.evaluate(() => {
+      const edge = document.querySelector(".reader-strip").getBoundingClientRect().bottom;
+      return [...document.querySelectorAll("#document p")].find(node => node.getBoundingClientRect().bottom > edge)?.textContent;
+    });
+    await page.locator("#document p").filter({ hasText: /END_41$/ }).evaluate(node => {
+      const edge = document.querySelector(".reader-strip").getBoundingClientRect().bottom;
+      scrollBy({ top: node.getBoundingClientRect().top - edge, behavior: "instant" });
+    });
+    const before = await position();
+    assert.match(before, /END_41$/);
     await page.locator(".sidebar .brand").click();
+    await page.locator("#homeResume").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("#homeResume").click();
     await page.waitForFunction(() => document.querySelector("#document").textContent.includes("我的修订"));
+    await page.waitForFunction(expected => {
+      const edge = document.querySelector(".reader-strip").getBoundingClientRect().bottom;
+      return [...document.querySelectorAll("#document p")].find(node => node.getBoundingClientRect().bottom > edge)?.textContent === expected;
+    }, before);
+    assert.equal(await position(), before);
+    assert.equal(await page.locator("#readerMetadata").innerText(), "我的修订");
+    await page.screenshot({ path: path.join(out, "resume-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 960 });
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(out, "reading-desktop.png") });
     await page.locator("#theme").click();

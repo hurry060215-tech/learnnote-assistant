@@ -63,7 +63,7 @@ read again. No rollback overwrites the other writer.
 | leading | strings `"1.65"`, `"1.85"`, `"2.1"` |
 | weight | strings `"400"`, `"500"`, `"600"` |
 | density | `"comfortable"`, `"compact"` |
-| accent | `"neutral"`, `"teal"`, `"blue"`, `"plum"` |
+| accent | `"clay"`, `"neutral"`, `"teal"`, `"blue"`, `"plum"` |
 
 Empty patches, unknown keys and type coercions fail. `autoOpen` and `notify`
 remain accessible only through the existing manual form; the assistant cannot

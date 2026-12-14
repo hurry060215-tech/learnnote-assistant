@@ -979,5 +979,8 @@
   },
   "part_unconfirmed": {
     "message": "分 P 待确认"
+  },
+  "range_enter_bounds": {
+    "message": "请填写开始或结束时间，或选择整段视频。"
   }
 }

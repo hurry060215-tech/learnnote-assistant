@@ -46,7 +46,9 @@ export function installMaterialBatch({ state, options, updatePresentation, openR
         route = queue.snapshot?.route || batchVideoRoute(routeOptions, state.health);
       } catch (error) { routeError = error.message; route = error.message; }
     } else { routeOptions = {}; route = ""; }
-    $("materialBatchRoute").textContent = "资料：只在本机提取文字，原始字节保留；按内容哈希复用已有资料。" + route
+    const documentRoute = queue.items.some(item => item.kind === "material")
+      ? "文档只在本机提取文字，原始文件保留。相同内容会复用已有资料。" : "";
+    $("materialBatchRoute").textContent = documentRoute + route
       + (queue.snapshot ? " 本批重试沿用首次提交的编码与视频设置；更改设置请重新选择文件。" : "");
     if (state.input !== "file") return;
     $("createSubmit").disabled = busy || !queue.canSubmit || Boolean(routeError);

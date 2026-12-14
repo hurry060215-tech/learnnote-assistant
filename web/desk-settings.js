@@ -1,5 +1,5 @@
 import { createReadingSettingsAdapter, normalizeReading, applyReadingAppearance } from "/web/reading-settings.js";
-import { installModelCatalog } from "/web/desk-model-catalog.js";
+import { installModelCatalog } from "/web/desk-model-catalog.js?v=step-20261214";
 import { api, escapeHtml as esc } from "/web/desk-api.js";
 import { usageCoverage } from "/web/usage-coverage.js";
 import { installDataMigration } from "/web/data-migration.js";
@@ -318,21 +318,13 @@ export function installSettings(ctx) {
   }
   $("refreshTokenUsage").onclick = loadUsage;
   modelNodes.forEach((n) => panes.model.append(n));
-  const oldModelSave = panes.model.querySelector("footer button.primary");
-  if (oldModelSave) oldModelSave.hidden = true;
   panes.storage.append(nativeTools);
-  const modelActions = document.createElement("div");
-  modelActions.className = "settings-inline-actions";
-  modelActions.innerHTML =
-    '<button type="button" id="discoverModelList">发现模型</button><button type="button" id="providerConsole">获取 API Key</button><button type="button" id="forgetModelKey">清除已保存 Key</button><datalist id="availableModels"></datalist>';
-  $("model").setAttribute("list", "availableModels");
-  $("settingsStatus").before(modelActions);
   const routePanel = document.createElement("details");
   routePanel.className = "model-route-panel";
   routePanel.setAttribute("aria-labelledby", "modelRouteHeading");
   routePanel.innerHTML =
     '<summary id="modelRouteHeading">查看字幕与模型处理路线</summary><button type="button" id="refreshModelRoute">刷新路线</button><p id="modelRouteSummary" class="muted" role="status">正在读取字幕、模型和离线就绪度…</p><div id="modelRouteList" class="model-route-list"></div><p id="modelRouteCapabilities" class="muted"></p><p id="modelRouteEstimates" class="muted"></p>';
-  panes.model.querySelector("h3").after(routePanel);
+  panes.model.append(routePanel);
   let routeRequest = 0;
   async function loadModelRoute() {
     const summary = $("modelRouteSummary"), list = $("modelRouteList");
@@ -567,7 +559,7 @@ export function installSettings(ctx) {
   }
   panes.appearance.insertAdjacentHTML(
     "beforeend",
-    '<label for="prefFont">阅读字体</label><select id="prefFont"><option value="sans">清晰黑体</option><option value="serif">书页宋体</option><option value="mono">等宽字体</option></select><label for="prefWidth">阅读宽度</label><select id="prefWidth"><option value="760">专注 · 760 px</option><option value="940">标准 · 940 px</option><option value="1120">宽屏 · 1120 px</option></select><label for="prefLeading">正文行距</label><select id="prefLeading"><option value="1.65">紧凑 · 1.65</option><option value="1.85">舒适 · 1.85</option><option value="2.1">宽松 · 2.1</option></select><label for="prefAccent">强调色</label><select id="prefAccent"><option value="neutral">石墨</option><option value="teal">青绿</option><option value="blue">靛蓝</option><option value="plum">梅紫</option></select><p class="muted">外观保存在当前浏览器或客户端；不会修改笔记内容。深浅主题可用侧栏底部按钮切换。</p>',
+    '<label for="prefFont">阅读字体</label><select id="prefFont"><option value="sans">清晰黑体</option><option value="serif">书页宋体</option><option value="mono">等宽字体</option></select><label for="prefWidth">阅读宽度</label><select id="prefWidth"><option value="760">专注 · 760 px</option><option value="940">标准 · 940 px</option><option value="1120">宽屏 · 1120 px</option></select><label for="prefLeading">正文行距</label><select id="prefLeading"><option value="1.65">紧凑 · 1.65</option><option value="1.85">舒适 · 1.85</option><option value="2.1">宽松 · 2.1</option></select><label for="prefAccent">强调色</label><select id="prefAccent"><option value="clay">陶土</option><option value="neutral">石墨</option><option value="teal">青绿</option><option value="blue">靛蓝</option><option value="plum">梅紫</option></select><p class="muted">外观保存在当前浏览器或客户端；不会修改笔记内容。深浅主题可用侧栏底部按钮切换。</p>',
   );
   panes.appearance.insertAdjacentHTML("beforeend", '<label for="prefWeight">正文字重</label><select id="prefWeight"><option value="400">常规</option><option value="500">清晰</option><option value="600">加粗</option></select>');
   panes.appearance.insertAdjacentHTML("beforeend", '<div class="settings-inline-actions"><button type="button" id="restoreAssistantPrompts">恢复助手快捷建议</button></div><p class="muted">快捷建议只在空会话显示；可在助手中关闭单条或整组。</p>');
@@ -745,7 +737,7 @@ export function installSettings(ctx) {
         ? "已保存；留空继续使用，填写可替换"
         : "填写 API Key";
     $("settingsStatus").textContent =
-      "切换服务后请保存连接；不会使用其他地址的 Key。";
+      "请核对服务地址和型号，填写该服务的密钥后保存。";
   };
   const oldOpen = $("settings").onclick;
   $("settings").onclick = () => {
@@ -758,7 +750,7 @@ export function installSettings(ctx) {
     $("settingsStatus").textContent = state.modelConnectionMessage || "";
     saved(Object.keys(panes));
     $("preferencesStatus").textContent =
-      "各分类分别保存；阅读与外观无需连接后端。";
+      "只保存当前分类的设置。";
     loadModelRoute();
     load();
   };
@@ -838,6 +830,7 @@ export function installSettings(ctx) {
   };
   installModelCatalog(state);
   const consoles = {
+    "step-plan": "https://platform.stepfun.com/interface-key",
     deepseek: "https://platform.deepseek.com/api_keys",
     kimi: "https://platform.kimi.com/console/api-keys",
     groq: "https://console.groq.com/keys",

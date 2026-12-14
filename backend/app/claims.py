@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from heapq import nsmallest
 import re
 import unicodedata
 from typing import Any
@@ -62,16 +63,55 @@ def _quotation_text(text: str, *, claim: bool = False) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip().rstrip("。.!！").strip()
 
 
-def _supports_quotation(claim: str, evidence: str) -> bool:
-    """Literal complete source anchors only; never a semantic decision.
+def _match_claims(evidence: list[dict], spans: list[tuple[str, int, int]]):
+    if not spans:
+        return
+    if not evidence:
+        for text, start, end in spans:
+            yield text, start, end, _ranges(text), (), []
+        return
+    # Short sources can accompany many paragraphs. Bound temporary query vocabulary
+    # while still amortizing an evidence scan over many claims on a long transcript.
+    batch_size = max(1, len(evidence) // 4)
+    for offset in range(0, len(spans), batch_size):
+        yield from _match_claim_batch(evidence, spans[offset:offset + batch_size])
 
-    Conditions and attribution can span commas, semicolons, or sentences.
-    Without a semantic judgment we cannot safely remove any of that context.
-    A model may assess a paraphrase separately with the full selected context;
-    exact quotation checking is not itself such an assessment.
-    """
-    value = _quotation_text(claim, claim=True)
-    return len(value) >= 4 and value == _quotation_text(evidence)
+
+def _match_claim_batch(evidence, spans):
+    # Retain only terms and full quotations the note actually asks about.
+    queries = [(span, _tokens(span[0]), _quotation_text(span[0], claim=True)) for span in spans]
+    quotations = {quote: [] for _, _, quote in queries if len(quote) >= 4}
+    postings = {token: [] for _, words, _ in queries for token in words}
+    timed = []
+    for index, item in enumerate(evidence):
+        matching = quotations.get(_quotation_text(item["text"]))
+        if matching is not None:
+            matching.append(item)
+        for token in _tokens(item["text"]):
+            positions = postings.get(token)
+            if positions is not None:
+                positions.append(index)
+        if item["kind"] != "document":
+            timed.append((index, item["start"], item["end"]))
+
+    for (text, span_start, span_end), words, quote in queries:
+        # A literal match requires the complete normalized source, including conditions and attribution.
+        matched = quotations.get(quote, ())
+        denominator = max(1, len(words))
+        shared = {}
+        for word in words:
+            for index in postings[word]:
+                shared[index] = shared.get(index, 0) + 1
+        scores = {index: count / denominator for index, count in shared.items()
+                  if count >= 2 and count / denominator >= .18 and len(evidence[index]["text"]) >= 8}
+        ranges = _ranges(text)
+        if ranges:
+            for index, start, end in timed:
+                if any(_overlap(lo, hi, start, end) for lo, hi in ranges):
+                    scores[index] = 2 + shared.get(index, 0) / denominator
+        # Equal scores retain input evidence order, independent of set/dict iteration order.
+        ranked = nsmallest(8, scores, key=lambda index: (-scores[index], index))
+        yield text, span_start, span_end, ranges, matched, [evidence[index]["evidence_id"] for index in ranked]
 
 
 # Visible review markers are part of the portable note, not evidence. Rebuilds
@@ -212,23 +252,9 @@ def build_claim_evidence_map(
     evidence = transcript_items + visual_items + document_items
     claims = []
     occurrences: dict[str, int] = {}
-    for index, (text, span_start, span_end) in enumerate(_claim_spans(markdown)):
+    matches = _match_claims(evidence, _claim_spans(markdown))
+    for index, (text, span_start, span_end, ranges, matched, candidate_ids) in enumerate(matches):
         occurrences[text] = occurrences.get(text, 0) + 1
-        ranges = _ranges(text)
-        words = _tokens(text)
-        matched = []
-        candidates = []
-        for item in evidence:
-            range_match = item["kind"] != "document" and any(
-                _overlap(start, end, item["start"], item["end"]) for start, end in ranges
-            )
-            shared = len(words & _tokens(item["text"]))
-            overlap = shared / max(1, len(words))
-            lexical_match = shared >= 2 and overlap >= .18
-            if range_match or lexical_match and len(item["text"]) >= 8:
-                candidates.append((2 * int(range_match) + overlap, item))
-            if _supports_quotation(text, item["text"]):
-                matched.append(item)
         inference = bool(_INFERENCE_RE.search(text))
         visual_intent = bool(_VISUAL_RE.search(text))
         if inference and not matched:
@@ -245,7 +271,7 @@ def build_claim_evidence_map(
             verification = "inference"
         elif matched:
             verification = "direct"
-        elif candidates:
+        elif candidate_ids:
             verification = "located_only"
         else:
             verification = "pending_review"
@@ -256,7 +282,7 @@ def build_claim_evidence_map(
             "text": text,
             "claim_type": claim_type,
             "evidence_ids": [item["evidence_id"] for item in matched[:8]],
-            "candidate_evidence_ids": [item["evidence_id"] for _, item in sorted(candidates, key=lambda pair: pair[0], reverse=True)[:8]],
+            "candidate_evidence_ids": candidate_ids,
             "source_ranges": ranges,
             "verification": verification,
             "review_required": claim_type in {"inference", "unsupported"},

@@ -9,6 +9,7 @@ import threading
 from urllib.parse import urlsplit
 
 from .config import DATA_DIR, PUBLIC_DEPLOYMENT
+from .step_plan import validate_selection as validate_step_plan_selection
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
 _lock = threading.RLock()
@@ -168,6 +169,7 @@ def save_selected_connection(provider: str, base_url: str, model: str, api_key: 
     if PUBLIC_DEPLOYMENT:
         raise ValueError("模型连接仅在本机工作台保存。")
     base = validate_connection_base(base_url)
+    validate_step_plan_selection(provider, base, model)
     if not model.strip():
         raise ValueError("请填写模型名称。")
     key = api_key.strip()

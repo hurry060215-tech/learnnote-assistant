@@ -16,7 +16,7 @@ import unicodedata
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLES = ROOT / "docs/prototypes/samples"
+SAMPLES = ROOT / "web/samples"
 MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
 MODEL_DIGESTS = {
     "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
