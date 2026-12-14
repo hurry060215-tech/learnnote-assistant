@@ -29,8 +29,13 @@ class StudioSkillsTests(unittest.TestCase):
             self.assertEqual(card["slug"], card["id"].replace(".", "-"))
             self.assertNotIn("guide", assistant_skills.BY_ID[card["id"]])
             self.assertTrue((Path(assistant_skills.__file__).parent / "skills" / card["slug"] / "SKILL.md").is_file())
-        with self.assertRaises(KeyError):
-            skill_card("../other")
+
+    def test_unregistered_card_never_opens_a_file(self):
+        with patch.object(Path, "read_text") as read:
+            for unknown in ("../other", "note-qa", "note.qa.extra", "unknown"):
+                with self.subTest(unknown=unknown), self.assertRaises(KeyError):
+                    skill_card(unknown)
+            read.assert_not_called()
 
     def test_packaged_skills_use_the_desktop_data_tree(self):
         self.addCleanup(skill_card.cache_clear)

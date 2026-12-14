@@ -7,23 +7,23 @@ from pathlib import Path
 
 # Only these application handlers choose a scope, destination and execution mode.
 # A Markdown instruction cannot grant a new tool or change its permissions.
+# The directory must come from this static table, never from a request field.
 _HANDLERS = {
-    "product.help": ("global", "local"),
-    "product.status": ("global", "local"),
-    "library.search": ("library", "local"),
-    "note.qa": ("source", "configured_model_or_extract"),
-    "note.summary": ("source", "configured_model_or_extract"),
-    "note.outline": ("source", "local"),
-    "study.quiz": ("source", "configured_model_or_extract"),
-    "general.chat": ("conversation", "configured_model"),
+    "product.help": ("product-help", "global", "local"),
+    "product.status": ("product-status", "global", "local"),
+    "library.search": ("library-search", "library", "local"),
+    "note.qa": ("note-qa", "source", "configured_model_or_extract"),
+    "note.summary": ("note-summary", "source", "configured_model_or_extract"),
+    "note.outline": ("note-outline", "source", "local"),
+    "study.quiz": ("study-quiz", "source", "configured_model_or_extract"),
+    "general.chat": ("general-chat", "conversation", "configured_model"),
 }
 
 
 @lru_cache(maxsize=len(_HANDLERS))
 def skill_card(skill_id: str) -> dict:
     """Read LN's fixed subset of SKILL.md with two single-line YAML fields."""
-    scope, execution = _HANDLERS[skill_id]
-    slug = skill_id.replace(".", "-")
+    slug, scope, execution = _HANDLERS[skill_id]
     # PyInstaller can load Python from the PYZ while both desktop specs put
     # the application data tree under _internal/backend/app.
     bundle = getattr(sys, "_MEIPASS", None)
