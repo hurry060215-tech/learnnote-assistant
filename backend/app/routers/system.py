@@ -329,6 +329,7 @@ def _model_check_failure(exc: Exception, *, mode: str = "chat", step: bool = Fal
 
 @system_router.post("/api/model/setup/check")
 def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
+    from ..assistant_stream import StreamFailure, final_answer_text
     base_url, host, local = _validated_model_endpoint(payload.base_url)
     model = payload.model.strip()
     try:
@@ -381,8 +382,7 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
             data_url = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
             response = tracked_completion(client, purpose="vision_connection_test", model=model,
                 messages=[{"role":"user", "content":[{"type":"text", "text":"Name the left color then the right color. English color names only."}, {"type":"image_url", "image_url":{"url":data_url}}]}], max_tokens=512 if step else 32, **provider_kwargs)
-            content = response.choices[0].message.content
-            answer = content.strip().lower() if isinstance(content, str) else ""
+            answer = final_answer_text(response).strip().lower()
             passed = bool(re.search(r"\bred\b.*\bblue\b", answer, re.S))
             if passed:
                 save_image_probe(base_url, model)
@@ -393,9 +393,7 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
             max_tokens=512 if step else 4,
             **provider_kwargs,
         )
-        content = response.choices[0].message.content
-        if not isinstance(content, str) or not content.strip():
-            return {"ok": False, "code": "empty_model_response", "message": "服务已响应，尚未收到最终文本。请核对模型 ID 后重试。", "provider": payload.provider, "model": model}
+        final_answer_text(response)
         return {
             "ok": True,
             "mode": "chat",
@@ -406,6 +404,8 @@ def check_model_setup(payload: ModelSetupCheckRequest) -> dict:
             "latency_ms": round((time.monotonic() - started) * 1000),
             "message": "短对话验证通过，可以用于 LearnNote。",
         }
+    except StreamFailure as exc:
+        return {"ok": False, "code": exc.code, "message": exc.message, "provider": payload.provider, "model": model}
     except Exception as exc:
         code, message = _model_check_failure(exc, mode=payload.mode, step=step)
         return {"ok": False, "code": code, "message": message, "provider": payload.provider, "model": payload.model, "host": host}

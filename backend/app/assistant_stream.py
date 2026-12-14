@@ -60,13 +60,26 @@ class StreamControl:
                 close()
 
 
+def final_answer_text(response):
+    """Require complete public text; provider reasoning cannot substitute for it."""
+    choices = getattr(response, "choices", None) or []
+    choice = choices[0] if choices else None
+    reason = getattr(choice, "finish_reason", None)
+    if isinstance(reason, str) and reason != "stop":
+        raise StreamFailure("answer_incomplete", "模型未返回完整回答。请重试或缩小问题范围。")
+    content = getattr(getattr(choice, "message", None), "content", None)
+    if not isinstance(content, str) or not content.strip():
+        raise StreamFailure("empty_model_response", "服务已响应，但没有返回最终回答。请重试或检查模型设置。")
+    return content
+
+
 def completion_text(client, *, emit=None, control=None, before_dispatch=None, **kwargs):
     """Keep the existing nonstream API; use genuine provider deltas when requested."""
     if before_dispatch is not None:
         before_dispatch()
     if emit is None:
         response = tracked_completion(client, purpose="assistant", **kwargs)
-        return response.choices[0].message.content or ""
+        return final_answer_text(response)
     control.check()
     control.track(client.close)
     stream = None

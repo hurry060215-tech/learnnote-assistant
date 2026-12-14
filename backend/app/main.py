@@ -223,6 +223,8 @@ def _pairing_token_valid(value: str) -> bool:
         return False
     return _pairing_expires_at > time.time() and hmac.compare_digest(candidate, _pairing_token)
 
+# Windows installations do not consistently register the bundled WebP artwork.
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
 
 
@@ -2165,8 +2167,9 @@ def _task_qa_context(task: TaskRecord) -> tuple[str, list[dict]]:
     return context, citations
 
 
-def _recent_qa_history(task_id: str, limit: int = 4) -> list[dict]:
-    return read_task_qa_history(task_id)[-limit:]
+def _recent_qa_history(task_id: str, limit: int = 4, *, conversation_id: str = "") -> list[dict]:
+    topic = qa_history.topic_key(conversation_id)
+    return [item for item in read_task_qa_history(task_id) if item.get("topic_id", "") == topic][-limit:]
 
 
 def task_next_actions(task: TaskRecord, limit: int = 9, *, evidence=None) -> list[dict]:
@@ -2252,7 +2255,9 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
     if not context.strip():
         raise HTTPException(status_code=404, detail={"code": "task_context_missing", "message": "任务还没有可用于问答的笔记、字幕或画面索引。"})
 
-    history = [] if strict_transcript else (_recent_qa_history(task.id) if _is_follow_up_question(request.question) else [])
+    history = []
+    if not strict_transcript and _is_follow_up_question(request.question):
+        history = _recent_qa_history(task.id, conversation_id=request.conversation_id)
     question_terms = _question_terms(request.question)
     if request.skill_id in {"note.summary", "study.quiz"} or _is_broad_summary_question(request.question):
         citations = _summary_citations(all_citations)
@@ -2272,8 +2277,8 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
         api_key = LLM_API_KEY
     model = options.llm_model or LLM_MODEL
     if api_key:
+        from .assistant_stream import StreamFailure, qa_completion
         try:
-            from .assistant_stream import qa_completion
             from .skill_cards import skill_card
             answer = qa_completion(
                 api_key=api_key, base_url=base_url,
@@ -2318,14 +2323,14 @@ def _answer_task_question(task: TaskRecord, request: TaskQuestionRequest, *, emi
                     "model": model,
                     "citations": citations,
                 }
-        except Exception:
+        except Exception as exc:
             if emit is not None:
                 raise
             local_answer, local_citations = _local_task_answer(request.question, citations)
             return {
                 "answer": local_answer,
                 "source": "local-extractive",
-                "warning": "llm_qa_failed",
+                "warning": exc.message if isinstance(exc, StreamFailure) else "llm_qa_failed",
                 "provider": llm_provider_name(base_url),
                 "model": model,
                 "citations": local_citations,

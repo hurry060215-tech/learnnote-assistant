@@ -10,7 +10,7 @@ import httpx2
 import openai
 from fastapi.testclient import TestClient
 
-from app import main, model_capabilities, model_connections, summarizer, token_usage
+from app import assistant_skills, main, model_capabilities, model_connections, summarizer, token_usage
 from app.models import TaskOptions, TaskQuestionRequest, TaskRecord, TranscriptResult, TranscriptSegment
 from app.step_plan import BASE_URL, DEFAULT_MODEL
 
@@ -20,7 +20,7 @@ class StepPlanTests(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.directory = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
-        for module in (model_connections, model_capabilities, token_usage):
+        for module in (assistant_skills, model_connections, model_capabilities, token_usage):
             self.stack.enter_context(patch.object(module, "DATA_DIR", self.directory))
         self.stack.enter_context(patch.object(model_connections, "connection_storage", return_value="session"))
         self.stack.enter_context(patch.dict(model_connections._selected_sessions, clear=True))
@@ -32,6 +32,7 @@ class StepPlanTests(unittest.TestCase):
         self.requests = []
         self.status = 200
         self.answer = "OK"
+        self.finish_reason = "stop"
         real_client = openai.OpenAI
 
         def isolated_client(**options):
@@ -52,7 +53,7 @@ class StepPlanTests(unittest.TestCase):
         if request.url.path.endswith("/models"):
             return httpx2.Response(200, json={"data": [{"id": DEFAULT_MODEL}]})
         return httpx2.Response(200, json={"id": "fixture", "model": DEFAULT_MODEL, "created": 1,
-            "object": "chat.completion", "choices": [{"index": 0, "finish_reason": "stop",
+            "object": "chat.completion", "choices": [{"index": 0, "finish_reason": self.finish_reason,
             "message": {"role": "assistant", "content": self.answer, "reasoning_content": "private-provider-reasoning"}}]})
 
     def probe(self, mode="chat", **overrides):
@@ -148,3 +149,24 @@ class StepPlanTests(unittest.TestCase):
         self.assertTrue(model_capabilities.image_probe_verified(BASE_URL, DEFAULT_MODEL))
         self.assertFalse(model_capabilities.image_probe_verified("https://api.stepfun.com/v1", DEFAULT_MODEL))
         self.assertFalse(main.llm_model_supports_vision(BASE_URL, "step-3.5-flash"))
+
+    def test_empty_or_truncated_replies_are_not_completed_answers(self):
+        self.assertTrue(self.save().json()["configured"])
+        task = TaskRecord(id="abc123def456", title="Synthetic note", source_type="local", created_at="", updated_at="")
+        citation = {"source": "transcript", "text": "路面温度是 42°C。", "label": "00:01"}
+        for reason, content, expected in (("stop", None, "empty_model_response"),
+                                          ("length", "partial-provider-output", "answer_incomplete")):
+            with self.subTest(reason=reason):
+                self.finish_reason, self.answer = reason, content
+                before = len(self.requests)
+                self.assertEqual(self.probe().json()["code"], expected)
+                result = assistant_skills.execute_global("general.chat", "说一句话", conversation_id="test-topic")
+                self.assertEqual(result["execution"]["state"], "failed")
+                with patch.object(main, "_task_qa_context", return_value=("fixture transcript", [citation])):
+                    qa = main._answer_task_question(task, TaskQuestionRequest(question="温度是多少？"))
+                self.assertEqual(qa["source"], "local-extractive")
+                self.assertIn("路面温度是 42", qa["answer"])
+                self.assertNotEqual(qa["warning"], "missing_api_key")
+                self.assertNotIn("private-provider", str((result, qa)))
+                self.assertNotIn("partial-provider-output", str((result, qa)))
+                self.assertEqual(len(self.requests) - before, 3)

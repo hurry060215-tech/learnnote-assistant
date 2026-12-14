@@ -121,7 +121,7 @@ def is_broad_summary_question(question: str) -> bool:
 def is_follow_up_question(question: str) -> bool:
     text = re.sub(r"\s+", "", str(question or "").lower())
     return bool(re.search(
-        r"^(那|那么|所以|然后|还有|另外|刚才|前面|上面)|"
+        r"^继续[吧呢。？！?!]*$|^(那|那么|所以|然后|还有|另外|刚才|前面|上面)|"
         r"(它|这个|那个|上述|前述|前面提到|刚才提到|继续说|展开说|为什么必须有它)",
         text,
     ))
@@ -348,6 +348,8 @@ def rank_citations_for_question(
 
 def summary_citations(citations: list[dict], limit: int = 6, *, sanitize_citations: Callable, rank_citations: Callable) -> list[dict]:
     """Prefer non-overlapping transcript windows spanning the full timeline."""
+    if limit < 1:
+        return []
     accepted_citations = sanitize_citations(citations)
     windows = sorted(
         (
@@ -364,8 +366,10 @@ def summary_citations(citations: list[dict], limit: int = 6, *, sanitize_citatio
             continue
         selected.append(item)
         last_end = float(item.get("end") or start)
-        if len(selected) >= limit:
-            return selected
+    if len(selected) >= limit:
+        if limit == 1:
+            return selected[:1]
+        return [selected[round(i * (len(selected) - 1) / (limit - 1))] for i in range(limit)]
     if selected:
         selected_ids = {id(item) for item in selected}
         for item in windows:

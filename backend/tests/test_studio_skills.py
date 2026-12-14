@@ -11,6 +11,16 @@ from app.skill_cards import skill_card
 
 
 class StudioSkillsTests(unittest.TestCase):
+    def test_home_artwork_is_served_as_webp(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        client = TestClient(app, base_url="http://127.0.0.1")
+        self.addCleanup(client.close)
+        response = client.get("/web/reading-desk.webp")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "image/webp")
+        self.assertEqual(response.content[8:12], b"WEBP")
+
     def test_catalog_has_a_bundled_guide_for_every_registered_handler(self):
         catalog = assistant_skill_catalog()["skills"]
         self.assertEqual(len(catalog), 8)

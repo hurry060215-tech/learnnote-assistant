@@ -104,6 +104,8 @@ def public_contract():
     for name in ("SelectedOpinionPreviewRequest", "SelectedOpinionConsent"):
         schema["components"]["schemas"].pop(name)
     schema["components"]["schemas"]["TaskQuestionRequest"]["properties"].pop("selected_opinions")
+    # Optional same-task topic IDs scope followups; older requests and archives retain their shape.
+    schema["components"]["schemas"]["TaskQuestionRequest"]["properties"].pop("conversation_id")
     # #135/#146 add only per-request captured-page scopes and reviewed-start
     # parameters. Their strict defaults and stale-source enforcement have their
     # own contracts; every pre-existing field and /start operation stays frozen.

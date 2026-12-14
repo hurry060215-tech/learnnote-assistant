@@ -194,17 +194,17 @@ def execute_global(skill_id: str, question: str, options=None, *, emit=None, con
             for turn in previous:
                 messages.extend([{"role":"user","content":turn["question"]},{"role":"assistant","content":turn["answer"][:4000]}])
             messages.append({"role":"user","content":sanitize_export_text(question)})
+            from .assistant_stream import StreamFailure, completion_text
             try:
-                from .assistant_stream import completion_text
                 from .summarizer import chat_completion_provider_kwargs
                 with OpenAI(api_key=key,base_url=base,timeout=30,max_retries=0) as client:
                     answer=completion_text(client,model=model,messages=messages,emit=emit,control=control,**chat_completion_provider_kwargs(base))
-                result["answer"]=answer or "模型没有返回回答。"
+                result["answer"]=answer
                 result["source"]="llm"
-            except Exception:
+            except Exception as exc:
                 if emit is not None:
                     raise
-                result["answer"]="当前文字模型连接失败。可以在设置中测试连接；本地使用帮助和资料搜索仍可用。"
+                result["answer"]=exc.message if isinstance(exc, StreamFailure) else "当前文字模型连接失败。可以在设置中测试连接；本地使用帮助和资料搜索仍可用。"
                 result["execution"]["state"]="failed"
                 result["actions"]=[{"id":"settings_model","label":"检查模型连接"}]
     if control is not None:
