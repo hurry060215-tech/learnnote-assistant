@@ -5,19 +5,48 @@ export function installModelCatalog(state) {
   let details = [], epoch = 0;
   const cacheKey = "learnnote.model.catalog";
   const scope = () => $("provider").value + "|" + $("baseUrl").value.trim().replace(/\/$/, "");
-  const readCache = () => { try { return JSON.parse(localStorage.getItem(cacheKey) || "{}"); } catch { return {}; } };
+  function readCache() {
+    try {
+      const cache = JSON.parse(localStorage.getItem(cacheKey) || "{}");
+      return cache && typeof cache === "object" && !Array.isArray(cache) ? cache : {};
+    } catch { return {}; }
+  }
   const stepPreset = () => state.health?.model_provider_presets?.find(preset =>
     preset.key === "step-plan" && preset.base_url === $("baseUrl").value.trim().replace(/\/+$/, ""));
+  const incomplete = () => ["", "step"].includes($("model").value.trim().toLowerCase());
   function describe() {
     const item = details.find(row => row.id === $("model").value);
     $("modelChoice").value = item?.id || "";
+    const step = stepPreset(), fix = $("useStepModel");
+    fix.hidden = !step || !incomplete();
+    if (!fix.hidden) fix.textContent = `改用 ${step.model}`;
+    const info = $("modelCapabilityInfo");
+    if (!fix.hidden) info.textContent = "需要具体型号。";
+    else if (item) info.textContent = item.capability_label || "视觉能力待测试";
+    else info.textContent = step ? "使用手填的模型 ID。" : "可同步列表或手填模型 ID，图片识别需单独测试。";
+    if (step) info.textContent += (item && fix.hidden ? "。" : "") + "测试会消耗 Step Plan 套餐额度。";
+  }
+  function choose(model) {
+    $("model").value = model;
+    $("model").dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  $("useStepModel").onclick = () => {
     const step = stepPreset();
-    $("modelCapabilityInfo").textContent = item ? item.capability_label || "视觉能力待测试"
-      : step ? `请输入完整模型 ID，例如 ${step.model}。` : "尚未读取该型号的能力。可同步列表或手填模型 ID。";
-    if (step) $("modelCapabilityInfo").textContent += (item ? "。" : "") + "测试会消耗 Step Plan 套餐额度。";
+    if (!step || !incomplete()) return;
+    choose(step.model);
+    $("model").focus();
+  };
+  function validModel() {
+    const step = stepPreset();
+    if (step ? !incomplete() : $("model").value.trim()) return true;
+    $("settingsStatus").textContent = step
+      ? `请填写完整的 Step Plan 模型 ID，例如 ${step.model}。`
+      : "请先选择或填写模型 ID。";
+    return false;
   }
   function render(rows, cached = false) {
     const step = stepPreset();
+    rows = rows.filter(row => typeof row?.id === "string" && row.id.trim());
     details = !rows.length && step ? [{id:step.model, capability_label:"官方型号 · 套餐内可用性待测试"}] : rows;
     const select = $("modelChoice");
     select.replaceChildren(Object.assign(document.createElement("option"), {value:"",textContent:"同步列表，或直接填写模型 ID"}), ...details.map(row => Object.assign(document.createElement("option"), {value:row.id,textContent:row.id})));
@@ -28,23 +57,33 @@ export function installModelCatalog(state) {
   function reset() { epoch++; const cached = readCache()[scope()]; render(Array.isArray(cached?.models) && Date.now() - cached.at < 86400000 ? cached.models : [], true); }
   function remember(key, rows) {
     const cache = readCache(); cache[key] = {at:Date.now(),models:rows};
-    try { localStorage.setItem(cacheKey,JSON.stringify(Object.fromEntries(Object.entries(cache).sort((a,b)=>b[1].at-a[1].at).slice(0,12)))); } catch {}
+    try { localStorage.setItem(cacheKey,JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([,v])=>Number.isFinite(v?.at)).sort((a,b)=>b[1].at-a[1].at).slice(0,12)))); } catch {}
   }
   function payload(mode) {
     const base = $("baseUrl").value.trim().replace(/\/+$/, "");
     return {provider:$("provider").value,base_url:base,model:$("model").value.trim() || "auto",api_key:$("apiKey").value.trim(),use_saved_connection:Boolean(state.model.use_saved_connection) && base === state.model.base_url && !$("apiKey").value.trim(),mode};
   }
+  function edited() {
+    epoch++;
+    $("settingsStatus").textContent = "";
+  }
   $("provider").addEventListener("change",reset);
-  $("baseUrl").addEventListener("input",reset);
-  $("apiKey").addEventListener("input",() => {epoch++;});
-  $("model").addEventListener("input",describe);
-  $("modelChoice").onchange = () => { if (!$("modelChoice").value) return; $("model").value = $("modelChoice").value; $("model").dispatchEvent(new Event("input",{bubbles:true})); };
+  $("baseUrl").addEventListener("input", () => {
+    edited();
+    reset();
+    $("apiKey").placeholder = state.modelConnectionReady && $("baseUrl").value.trim().replace(/\/+$/, "") === state.model.base_url
+      ? "已保存，留空继续使用" : "填写该服务的 API Key";
+  });
+  $("apiKey").addEventListener("input", () => {
+    edited();
+    // A capability test with another key does not establish this account's access.
+    if (details.some(row => row.capability_label)) render(details.map(row => ({id: row.id})));
+  });
+  $("model").addEventListener("input", () => { edited(); describe(); });
+  $("modelChoice").onchange = () => { if ($("modelChoice").value) choose($("modelChoice").value); };
   $("testModel").onclick = async () => {
-    const status = $("settingsStatus"), step = stepPreset(), model = $("model").value.trim();
-    if (!model || (step && model.toLowerCase() === "step")) {
-      status.textContent = step ? `请填写完整的 Step Plan 模型 ID，例如 ${step.model}。` : "请先选择或填写模型 ID。";
-      return;
-    }
+    if (!validModel()) return;
+    const status = $("settingsStatus"), model = $("model").value.trim();
     const id = ++epoch, key = scope(), button = $("testModel");
     const current = () => id === epoch && key === scope() && model === $("model").value.trim();
     button.disabled = true; status.textContent = "正在测试文字连接…";
@@ -72,7 +111,7 @@ export function installModelCatalog(state) {
     finally { button.disabled = false; }
   };
   $("testVisionModel").onclick = async () => {
-    if (!$("model").value.trim()) { $("settingsStatus").textContent = "请先选择或填写具体模型。"; return; }
+    if (!validModel()) return;
     const button = $("testVisionModel"), selected = payload("vision"), key = scope(), id = ++epoch;
     button.disabled = true; $("settingsStatus").textContent = "正在测试图片输入与识别…";
     try {

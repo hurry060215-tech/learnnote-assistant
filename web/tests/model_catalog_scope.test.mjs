@@ -5,6 +5,7 @@ const nodes=new Map(),storage=new Map();
 class Element {
   constructor(){this.value="";this.children=[];this.listeners={};}
   before(){}
+  focus(){this.focused=true;}
   replaceChildren(...children){this.children=children;}
   addEventListener(type,callback){(this.listeners[type]||=[]).push(callback);}
   dispatchEvent(event){for(const fn of this.listeners[event.type]||[])fn(event);}
@@ -37,6 +38,15 @@ for (const provider of ["step-plan", "custom"]) {
   await $("testModel").onclick();
   assert.equal(calls,0);
   assert.match($("settingsStatus").textContent,/step-3\.7-flash/);
+  assert.equal($("useStepModel").hidden, false);
+  await $("testVisionModel").onclick();
+  assert.equal(calls, 0, "short ID never spends image-test credit");
+  $("useStepModel").onclick();
+  assert.equal(calls, 0, "choosing a preset is a local edit");
+  assert.equal($("model").value, step.model);
+  assert.equal($("model").focused, true);
+  assert.equal($("useStepModel").hidden, true);
+  assert.equal($("settingsStatus").textContent, "");
   $("modelChoice").value=step.model; $("modelChoice").onchange();
   await $("discoverModelList").onclick();
   assert.equal($("model").value,step.model);
@@ -45,4 +55,19 @@ for (const provider of ["step-plan", "custom"]) {
   assert.equal(calls,2);
   assert.match($("settingsStatus").textContent,/短对话验证通过/);
 }
+$("model").value = "step-5";
+$("model").dispatchEvent({type: "input"});
+assert.equal($("settingsStatus").textContent, "", "previous success cannot describe a different model");
+response=()=>new Promise(resolve=>{finish=resolve;});
+const late = $("testModel").onclick();
+$("apiKey").dispatchEvent({type: "input"});
+finish({ok:true, message:"old key worked"});
+await late;
+assert.equal($("settingsStatus").textContent, "", "editing a key dismisses the pending result");
+$("baseUrl").value="https://example.invalid/v1";
+$("baseUrl").dispatchEvent({type:"input"});
+assert.equal($("useStepModel").hidden,true);
+storage.set("learnnote.model.catalog", "null");
+$("provider").dispatchEvent({type:"change"});
+assert.equal($("modelChoice").children.length,1);
 console.log("Catalog cache is isolated by actual provider/endpoint; same-scope cache and stale response behavior are deterministic");

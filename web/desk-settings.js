@@ -1,5 +1,5 @@
 import { createReadingSettingsAdapter, normalizeReading, applyReadingAppearance } from "/web/reading-settings.js";
-import { installModelCatalog } from "/web/desk-model-catalog.js";
+import { installModelCatalog } from "/web/desk-model-catalog.js?v=step-20261214";
 import { api, escapeHtml as esc } from "/web/desk-api.js";
 import { usageCoverage } from "/web/usage-coverage.js";
 import { installDataMigration } from "/web/data-migration.js";

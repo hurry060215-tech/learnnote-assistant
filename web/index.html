@@ -291,7 +291,10 @@
             <datalist id="availableModels"></datalist>
           </div>
         </div>
-        <p id="modelCapabilityInfo" role="status"></p>
+        <div class="settings-inline-actions">
+          <p id="modelCapabilityInfo" role="status"></p>
+          <button type="button" id="useStepModel" hidden></button>
+        </div>
         <label for="apiKey">API Key</label>
         <input id="apiKey" type="password" autocomplete="off" placeholder="填写服务商提供的完整 Key" />
         <p>网页和桌面端共用本机连接。密钥优先存入系统凭据库，只能临时保存时会提示。</p>
