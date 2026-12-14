@@ -70,8 +70,12 @@ export function installModelCatalog(state) {
       if (!result.ok) throw new Error(result.message || "模型列表读取失败");
       const rows = result.model_details || (result.models || []).map(id => ({id})); render(rows);
       remember(key, rows);
-      $("settingsStatus").textContent = `${result.message} 选择模型后保存；旧的自定义模型不会被自动替换。`;
-    } catch(error) { if(id === epoch) $("settingsStatus").textContent = error.message; }
+      $("settingsStatus").textContent = rows.length ? `${result.message} 可选择型号或继续使用手填的模型 ID。`
+        : "服务没有返回模型 ID。请手动填写完整型号，再测试文字连接。";
+    } catch(error) {
+      if(id === epoch) $("settingsStatus").textContent = error.message.includes("手动填写") ? error.message
+        : `${error.message} 已保留手填的模型 ID。`;
+    }
     finally { button.disabled = false; }
   };
   $("testVisionModel").onclick = async () => {

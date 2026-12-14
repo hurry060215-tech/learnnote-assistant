@@ -18,6 +18,14 @@ privacy failure, do not open a detailed public issue. Follow
 Community support is best effort. There is no guaranteed response time or
 private one-to-one support channel.
 
+## 阶跃星辰 Step Plan
+
+1. 在工作台打开 **设置 → AI 模型**，选择 **阶跃星辰 Step Plan**。已有自定义 OpenAI 兼容连接也可以继续使用同一地址。
+2. 服务地址填 `https://api.stepfun.com/step_plan/v1`，模型 ID 填 `step-3.7-flash`。LearnNote 会追加 `/chat/completions`。填写自己的 Step API Key，然后点击 **测试连接**。这会使用套餐额度发送一次短对话。
+3. 文字测试通过后选择 **保存模型连接**。后续任务通过本机服务使用这组连接。需要画面笔记时，可点 **测试图片识别**，它仅发送程序生成的红蓝测试图。
+
+如果同步模型列表时提示接口不可用，保留手填的模型 ID，直接测试文字连接。填写 `step` 时请改为完整型号。鉴权失败时，核对 Key 所属账号及其套餐权限；额度或限流错误可在供应商控制台核对。请勿将 Key 放入服务地址、笔记或诊断截图。[阶跃星辰官方套餐接口与型号](https://platform.stepfun.com/docs/zh/step-plan/integrations/reasoning-api)
+
 ## Before filing
 
 1. Update the desktop client and browser extension to the same latest version.
