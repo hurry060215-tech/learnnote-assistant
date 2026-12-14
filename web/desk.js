@@ -1018,6 +1018,7 @@ async function loadAnnotations(epoch) {
     $("annotationText").value = item.text;
     $("annotationQuote").textContent = annotationAnchorLabel(item.anchor) || (state.annotationQuote ? `引用：${state.annotationQuote}` : "尚未关联原文。");
     $("saveAnnotation").textContent = item.anchor_status?.stale ? "修复出处并保存" : "保存修改";
+    $("cancelAnnotationEdit").textContent = "取消编辑";
     $("cancelAnnotationEdit").hidden = false;
     $("annotationText").focus();
   };
@@ -1445,9 +1446,14 @@ $("captureAnnotationQuote").onclick = () => {
   state.annotationQuoteReanchored = true;
   personalAnchorPicker.reset();
   $("annotationQuote").textContent = `引用：${quote}`;
+  if (!state.annotationEditingId) {
+    $("cancelAnnotationEdit").textContent = "移除引用";
+    $("cancelAnnotationEdit").hidden = false;
+  }
 };
 $("captureAnnotationQuote").onmousedown = (event) => event.preventDefault();
 $("cancelAnnotationEdit").onclick = () => {
+  const editing = Boolean(state.annotationEditingId);
   state.annotationEditingId = "";
   state.annotationEditingAnchor = {};
   state.annotationQuote = "";
@@ -1455,10 +1461,11 @@ $("cancelAnnotationEdit").onclick = () => {
   state.annotationRevision = "";
   state.annotationRequestId = "";
   personalAnchorPicker.reset();
-  $("annotationText").value = "";
+  if (editing) $("annotationText").value = "";
   $("annotationQuote").textContent = "";
   $("saveAnnotation").textContent = "保存补充";
   $("cancelAnnotationEdit").hidden = true;
+  $("annotationText").focus();
 };
 function create() {
   updateContentMode();

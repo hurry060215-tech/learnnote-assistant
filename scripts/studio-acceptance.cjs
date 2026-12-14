@@ -102,20 +102,21 @@ async function run(origin, output) {
 
     const passage = page.locator("#document p[data-note-start]").filter({hasText: "两个相邻测点"}).first();
     async function selectText() {
-      await passage.scrollIntoViewIfNeeded();
-      await passage.evaluate(node => {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-      });
+      await passage.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      const box = await passage.boundingBox();
+      // A native triple click selects the paragraph and moves focus out of the editor.
+      await page.mouse.click(box.x + 24, box.y + box.height / 2, { clickCount: 3 });
       await page.locator(".passage-actions").waitFor();
     }
     await selectText();
     await shot("selection");
     await page.locator(".passage-actions button").last().click();
     assert.match(await page.locator("#annotationQuote").innerText(), /两个相邻测点/);
+    await page.locator("#annotationText").fill("个人草稿");
+    await page.getByRole("button", { name: "移除引用", exact: true }).click();
+    assert.equal(await page.locator("#annotationQuote").innerText(), "");
+    assert.equal(await page.locator("#annotationText").inputValue(), "个人草稿");
+    await page.locator("#annotationText").fill("");
     await selectText();
     await page.locator(".passage-actions button").first().click();
     assert.match(await field.inputValue(), /两个相邻测点/);
