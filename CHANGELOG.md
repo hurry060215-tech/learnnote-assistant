@@ -2,6 +2,14 @@
 
 All notable changes to LearnNote are documented here. The project follows semantic versioning while the `0.x` series is under active development.
 
+## 0.2.24 - A study workspace with source-linked practice
+
+- Open a bundled lesson with timed subtitles, return from a note to the original moment and practise with local source excerpts.
+- Choose a study skill, keep drafts separate by source, and start a new topic without carrying earlier video answers into the next conversation.
+- Connect Step Plan with the subscription endpoint and a full model ID, even when model discovery is unavailable.
+- Index long transcripts for faster source lookup, retain the visible passage after reflow and distinguish personal edits from original documents.
+- Clarify the extension handoff and keep the container health check aligned with its configured port.
+
 ## 0.2.23 - Resume reading and reliable handoff
 
 - Resume reading at the last paragraph and retain inputs while configuring a model.
