@@ -208,7 +208,7 @@ class UiVisualContractTests(unittest.TestCase):
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         entry = (ROOT / "web" / "desk.js").read_text(encoding="utf-8")
         self.assertIn("desk.js?v=study-20261214", html)
-        self.assertIn('from "/web/reader-progress.js?v=native-anchor-20261017"', entry)
+        self.assertIn('from "/web/reader-progress.js?v=reading-place-20261214"', entry)
         self.assertNotIn('from "/web/reader-progress.js"', entry)
         self.assertIn('from "/web/reader-sections.js?v=source-preview-20261017"', entry)
         self.assertIn('from "/web/desk-progress.js?v=source-preview-20261017"', entry)

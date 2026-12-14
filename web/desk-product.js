@@ -685,7 +685,7 @@ export function installProductWorkspace(ctx) {
           s.kind === "task"
             ? await assistantStream(
                 `/api/tasks/${s.id}/qa/stream`,
-                { question, skill_id: plan.skill.id, options: options() },
+                { question, skill_id: plan.skill.id, options: options(), conversation_id: conversations.id(`task:${s.id}`) },
                 streamingOptions,
               )
             : await api(`/api/library/materials/${s.id}/ask`, {
@@ -852,11 +852,16 @@ export function installProductWorkspace(ctx) {
                 : "正在准备内容";
     $("readerMetadata").textContent =
       s.kind === "material"
-        ? "原始资料 · 可编辑修订"
+        ? "资料笔记"
         : `${[stateLabel, contentType].filter(Boolean).join(" · ")}${s.media_integrity?.duration ? " · " + timestamp(s.media_integrity.duration) : ""}`;
     $("sourceFrames").hidden =
       s.kind !== "task" || !(s.frame_grids || []).length;
   }
+  window.addEventListener("learnnote:document", () => {
+    if (state.selected?.kind === "material") {
+      $("readerMetadata").textContent = state.edition?.edited ? "我的修订" : "原始资料";
+    }
+  });
   window.addEventListener("learnnote:metadata", event => {
     const source = event.detail;
     if (source?.epoch === state.epoch && source.id === state.selected?.id && source.kind === state.selected?.kind) updateReadingContext();

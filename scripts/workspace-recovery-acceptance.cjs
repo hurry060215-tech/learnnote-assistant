@@ -54,6 +54,7 @@ const assert = require("node:assert/strict"),
     },
     execution: { state: "completed" },
   };
+  const topics = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
@@ -69,6 +70,14 @@ const assert = require("node:assert/strict"),
         historyFails ? { detail: "模拟读取失败" } : { items: [] },
         historyFails ? 503 : 200,
       );
+    if (p === `/api/tasks/${id}/qa/stream`) {
+      topics.push(req.postDataJSON().conversation_id);
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: "event: result\ndata: " + JSON.stringify({ answer: "合成的本地回答", source: "local" }) + "\n\n",
+      });
+    }
     if (p === "/api/assistant/execute/stream")
       return route.fulfill({
         status: 200,
@@ -220,6 +229,22 @@ const assert = require("node:assert/strict"),
     );
     await page.locator("#closeAssistant").click();
     await page.locator(`#notes [data-id="${id}"]`).click();
+    await page.locator("#aiAssistant").click();
+    const askTask = async () => {
+      await page.locator("#aiQuestion").fill("这份笔记的行程有什么变化？");
+      await page.locator("#aiSend").click();
+      await page.waitForFunction(() => !document.querySelector("#aiSend").disabled && !document.querySelector("#aiQuestion").value);
+    };
+    await askTask();
+    await askTask();
+    await page.getByRole("button", { name: "新话题", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#aiStatus").textContent.includes("已开始新话题"));
+    await askTask();
+    assert.equal(topics.length, 3);
+    for (const topic of topics) assert.match(topic, /^[A-Za-z0-9_-]{1,64}$/);
+    assert.equal(topics[0], topics[1]);
+    assert.notEqual(topics[1], topics[2]);
+    await page.locator("#closeAssistant").click();
     await page.locator("#readerOptions > summary").click(); await page.locator("#openVersions").click();
     await page.locator("[data-summary-version]").first().click();
     await page.locator(".summary-version-preview h2").waitFor();

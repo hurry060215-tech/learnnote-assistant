@@ -163,6 +163,45 @@ test("superseded, hidden or detached render callbacks cannot stamp or scroll an 
   }
 });
 
+test("reading place tracks the visible block below sticky controls after reflow", () => {
+  const storage = new Map();
+  const win = { localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }, addEventListener() {} };
+  const scroller = {scrollTop: 1000};
+  let strip = 60, height = 100;
+  const doc = {scrollingElement: scroller, querySelector: selector => ({
+    getBoundingClientRect: () => ({height: selector === ".toolbar" ? 70 : strip}),
+  })};
+  const element = { ownerDocument: doc, dataset: {readerSource:"material:11", readerRevision:"r1"},
+    getClientRects: () => [1], getBoundingClientRect: () => ({top: -900}),
+    querySelectorAll: () => [0, 1, 2].map(i => ({ textContent: "private passage", getBoundingClientRect: () => {
+      const top = 900 + i * height - scroller.scrollTop;
+      return {top, height, bottom: top + height};
+    }})),
+  };
+  const place = bindReadingPlace(element, scroller, win);
+  storage.set("learnnote.reading-places.v1", "incomplete json");
+  place.save();
+  const data = storage.get("learnnote.reading-places.v1");
+  assert.doesNotMatch(data, /private passage/);
+  assert.equal(JSON.parse(data)[0].index, 2);
+  strip = 100; height = 200; scroller.scrollTop = 0;
+  place.restore();
+  // Same 30% into block 2, after the toolbar grew and the paragraph wrapped.
+  assert.equal(scroller.scrollTop, 900 + 400 + 60 - 170);
+  storage.set("learnnote.reading-places.v1", JSON.stringify([{id:"material:11", revision:"r1", index:1}]));
+  place.restore();
+  assert.equal(scroller.scrollTop, 900 + 200 - 170 - 12, "legacy record clears the sticky controls");
+});
+
+test("an outline refresh reads heading labels a linear number of times", () => {
+  let reads = 0;
+  const headings = Array.from({length: 600}, (_, i) => ({ tagName: "H2", get textContent() { reads++; return String(i); },
+    getBoundingClientRect: () => ({top: i - 600, bottom: i - 580}) }));
+  const element = {dataset: {readerSource: "task:x", readerRevision: "old"}, querySelectorAll: () => headings};
+  renderEditionStable(element, {scrollTop: 900}, "task:x", "new", () => {});
+  assert.ok(reads <= 5 * headings.length, `read ${reads} labels for ${headings.length} headings`);
+});
+
 test("reading place restores a paragraph only for the same source and edition", () => {
   const store = new Map(), handlers = {};
   const win = {localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)}, addEventListener: (event, fn) => handlers[event] = fn};

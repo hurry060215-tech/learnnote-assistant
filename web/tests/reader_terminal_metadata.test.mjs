@@ -7,11 +7,11 @@ const source = readFileSync(new URL("../desk-product.js", import.meta.url), "utf
 const projection = source.slice(source.indexOf("  function updateReadingContext() {"), source.indexOf('  $("sourceFrames").onclick ='));
 assert.ok(projection.includes('$("readerMetadata").textContent'), "exercise the actual shipped projection");
 function harness(selected) {
-  const state = { selected }, nodes = new Map(), readerNav = {};
+  const state = { selected }, nodes = new Map(), readerNav = {}, events = {};
   const $ = id => { if (!nodes.has(id)) nodes.set(id, {}); return nodes.get(id); };
-  const context = vm.createContext({ window: { addEventListener() {} }, state, $, readerNav, timestamp: () => "5:00" });
+  const context = vm.createContext({ window: { addEventListener(name, handler) { events[name] = handler; } }, state, $, readerNav, timestamp: () => "5:00" });
   vm.runInContext(projection, context);
-  return { state, $, readerNav, update: () => context.updateReadingContext() };
+  return { state, $, readerNav, events, update: () => context.updateReadingContext() };
 }
 const draft = status => ({ kind: "task", id: "retained", status, summary_source: "transcript-draft",
   transcript_path: "transcript.json", note_path: "draft.md", artifact_status: { draft_available: true },
@@ -71,9 +71,15 @@ test("actual repeated projection refreshes status without resetting frame/versio
   assert.equal(h.$("readerMetadata").textContent, "字幕已取得 · 等待总结 · 5:00");
 });
 
-test("material and cleared-selection projections remain unchanged", () => {
+test("material identifies the loaded original or personal edition and clears on navigation", () => {
   const h = harness({ kind: "material", status: "failed" }); h.update();
-  assert.equal(h.$("readerMetadata").textContent, "原始资料 · 可编辑修订");
+  assert.equal(h.$("readerMetadata").textContent, "资料笔记");
+  h.state.edition = { edited: false };
+  h.events["learnnote:document"]();
+  assert.equal(h.$("readerMetadata").textContent, "原始资料");
+  h.state.edition.edited = true;
+  h.events["learnnote:document"]();
+  assert.equal(h.$("readerMetadata").textContent, "我的修订");
   assert.equal(h.$("sourceFrames").hidden, true); assert.equal(h.$("openVersions").hidden, true);
   h.state.selected = null; h.update(); assert.equal(h.readerNav.hidden, true);
 });

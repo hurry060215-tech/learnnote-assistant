@@ -1,7 +1,7 @@
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountQueueControls } from "/web/queue-controls.js";
 import { collapseSourceReviews } from "/web/source-review.js";
-import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=native-anchor-20261017";
+import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-place-20261214";
 import { createSectionReader } from "/web/reader-sections.js?v=source-preview-20261017";
 import {
   installConnections,
