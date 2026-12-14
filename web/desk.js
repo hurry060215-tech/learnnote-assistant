@@ -1634,32 +1634,6 @@ $("provider").onchange = () => {
   [$("baseUrl").value, $("model").value] = presets[$("provider").value];
   $("apiKey").value = "";
 };
-$("testModel").onclick = async () => {
-  $("testModel").disabled = true;
-  $("settingsStatus").textContent = "正在测试连接…";
-  try {
-    const result = await api("/api/model/setup/check", {
-      method: "POST",
-      body: JSON.stringify({
-        provider: $("provider").value,
-        base_url: $("baseUrl").value,
-        model: $("model").value,
-        api_key: $("apiKey").value,
-        use_saved_connection:
-          Boolean(state.model.use_saved_connection) &&
-          $("baseUrl").value.trim() === state.model.base_url &&
-          !$("apiKey").value.trim(),
-        mode: "chat",
-      }),
-    });
-    $("settingsStatus").textContent =
-      result.message || (result.ok ? "连接成功" : "连接失败");
-  } catch (error) {
-    $("settingsStatus").textContent = error.message;
-  } finally {
-    $("testModel").disabled = false;
-  }
-};
 $("settingsForm").onsubmit = async (e) => {
   e.preventDefault();
   const collect = () => ({

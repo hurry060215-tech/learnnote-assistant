@@ -838,6 +838,7 @@ export function installSettings(ctx) {
   };
   installModelCatalog(state);
   const consoles = {
+    "step-plan": "https://platform.stepfun.com/interface-key",
     deepseek: "https://platform.deepseek.com/api_keys",
     kimi: "https://platform.kimi.com/console/api-keys",
     groq: "https://console.groq.com/keys",

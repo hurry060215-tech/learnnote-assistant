@@ -1922,6 +1922,17 @@ MODEL_PROVIDER_PRESETS = [
         "recommended": True,
         "capabilities": ["text", "vision"],
     },
+    {
+        "key": "step-plan",
+        "label": "阶跃星辰 Step Plan",
+        "base_url": "https://api.stepfun.com/step_plan/v1",
+        "model": "step-3.7-flash",
+        "transcriber": "faster-whisper",
+        "whisper_model": "small",
+        "tier": "mainstream",
+        "recommended": False,
+        "capabilities": ["text", "vision"],
+    },
 ]
 
 
