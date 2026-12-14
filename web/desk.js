@@ -260,11 +260,12 @@ function drawList() {
     });
   if ($("libraryVisibleCount"))
     $("libraryVisibleCount").textContent = rows.length + " 项";
+  const year = String(new Date().getFullYear());
   const markup = rows.length
     ? rows
         .map(
           (item) =>
-            `<div class="library-row"><button data-id="${esc(item.id)}" data-kind="${item.kind}" aria-current="${state.selected?.id === item.id && state.selected?.kind === item.kind}"><strong>${esc(item.title || "未命名笔记")}</strong><small>${item.kind === "material" ? "资料原文" : statusLabel(item)}${item.updated_at ? " · " + esc(item.updated_at.slice(0, 10)) : ""}</small></button><button class="pin-note" data-pin="${item.kind}:${esc(item.id)}" aria-label="${state.pinned?.has(item.kind + ":" + item.id) ? "取消置顶" : "置顶笔记"}" aria-pressed="${Boolean(state.pinned?.has(item.kind + ":" + item.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6l-1 6 3 3v1H7v-1l3-3zM12 13v8"/></svg></button></div>`,
+            `<div class="library-row"><button data-id="${esc(item.id)}" data-kind="${item.kind}" aria-current="${state.selected?.id === item.id && state.selected?.kind === item.kind}"><strong>${esc(item.title || "未命名笔记")}</strong><small>${item.kind === "material" ? "资料原文" : statusLabel(item)}${item.updated_at ? ` · <time title="${esc(item.updated_at.slice(0, 10))}">${esc(item.updated_at.slice(item.updated_at.startsWith(year + "-") ? 5 : 0, 10))}</time>` : ""}</small></button><button class="pin-note" data-pin="${item.kind}:${esc(item.id)}" aria-label="${state.pinned?.has(item.kind + ":" + item.id) ? "取消置顶" : "置顶笔记"}" aria-pressed="${Boolean(state.pinned?.has(item.kind + ":" + item.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6l-1 6 3 3v1H7v-1l3-3zM12 13v8"/></svg></button></div>`,
         )
         .join("")
     : `<p class="muted" style="padding:12px">${query ? "没有匹配的笔记" : "添加内容后，笔记会出现在这里。"}</p>`;
@@ -728,10 +729,11 @@ function renderNote() {
   const decodeNotice = decode.encoding
     ? `<p class="encoding-provenance-note" role="status">原文解码：${esc(decode.encoding)} · ${esc(decodeSource)} · 选择依据${esc(decodeConfidence)}。${decode.encoding_confidence === "low" ? "自动识别把握较低，请核对原文。" : rawStatus}</p>`
     : "";
+  const warnBeforeReading = decode.encoding_confidence === "low" || !state.selected.stored_locally;
   $("document").innerHTML =
-    decodeNotice +
+    (warnBeforeReading ? decodeNotice : "") +
     (state.selected.kind === "task" && /llm/i.test(state.selected.summary_source || "")
-      ? '<p class="muted" role="status">AI 草稿：生成完成不代表逐条事实已验证。请结合字幕与原视频核对数字、名称和推断。<button id="reviewNoteSources" type="button">查看字幕与原视频</button></p>'
+      ? '<p class="muted" role="status">AI 笔记生成完成不代表逐条事实已验证。<button id="reviewNoteSources" type="button">查看字幕与原视频</button></p>'
       : "") +
     heading +
     (state.text.trim()
@@ -740,7 +742,8 @@ function renderNote() {
         : LearnNoteMarkdown.markdownToHtml(state.text, { sourceOffsets: true })
       : canOcrMaterial(state.selected)
         ? '<p class="muted">扫描 PDF 尚无可读的文字。可在上方查看 OCR 状态，并打开原始 PDF 核对。</p>'
-        : '<p class="muted">笔记准备好后会显示在这里，你可以先查看处理进度。</p>');
+        : '<p class="muted">笔记准备好后会显示在这里，你可以先查看处理进度。</p>') +
+    (warnBeforeReading ? "" : decodeNotice);
   const ocrSelection = state.selected, ocrEpoch = state.epoch;
   mountMaterialOcr($("document"), {
     material: ocrSelection, api,

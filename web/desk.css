@@ -241,9 +241,11 @@ small,
 }
 #notes small {
   display: block;
-  font-size: 15px;
+  font-size: 14px;
   margin-top: 4px;
+  overflow-wrap: anywhere;
 }
+#notes time { white-space: nowrap; }
 .workspace {
   min-width: 0;
   container-type: inline-size;
@@ -1738,6 +1740,7 @@ body.assistant-full .assistant-panel form {
 .skill-search { display: flex; gap: 10px; flex-wrap: wrap; }
 .skill-search input { flex: 1; min-width: min(180px, 100%); }
 .skill-search button { border-color: var(--line); min-height: 44px; }
+.document > .encoding-provenance-note:last-child { margin: 24px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 14px 0 0; font-size: 15px; }
 .document .source-time { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; padding: 2px; font: inherit; }
 .skill-request { white-space: normal; background: var(--tint); color: var(--accent); }
 .personal-skill-editor footer { flex-wrap: wrap; }
