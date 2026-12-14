@@ -47,6 +47,13 @@ class DeploymentContractTests(unittest.TestCase):
                 worker.join()
         self.assertEqual(seen, ["/health"] * 3)
 
+    def test_compose_uses_the_checked_image_probe(self) -> None:
+        for name in ("compose.yaml", "compose.local.yaml"):
+            with self.subTest(name=name):
+                compose = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("healthcheck:", compose)
+                self.assertNotRegex(compose, r"(?m)^\s+(test|disable):")
+
     def test_container_runs_as_non_root_with_persistent_data_and_healthcheck(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
