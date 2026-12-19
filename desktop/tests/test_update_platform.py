@@ -1,5 +1,6 @@
 """Offline updater capability contracts; no installers or native UI run."""
 import copy
+import hashlib
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -43,6 +44,39 @@ class UpdatePlatformTests(unittest.TestCase):
                 self.assertEqual(api.cancel_extension_update_download()["phase"], phase)
             self.assertFalse(api._update_cancel.is_set())
             self.assertFalse(api._extension_update_cancel.is_set())
+
+    def test_moved_or_changed_packages_allow_a_fresh_download_and_never_launch(self):
+        for component in ("client", "extension"):
+            for missing in (False, True):
+                with self.subTest(component=component, missing=missing), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    api = desktop.DesktopApi(root)
+                    filename = desktop.WINDOWS_INSTALLER_NAME if component == "client" else "LearnNote-Browser-Extension-v9.8.7.zip"
+                    destination = "installers" if component == "client" else "extension-updates"
+                    path = root / destination / "v9.8.7" / filename
+                    path.parent.mkdir(parents=True)
+                    checksum = hashlib.sha256(b"known package").hexdigest()
+                    info = dict(phase="ready", path=str(path), version="9.8.7", sha256=checksum, bytes=13)
+                    if not missing:
+                        path.write_bytes(b"changed")
+                    if component == "client":
+                        api._remember_download(info)
+                        action = api.apply_update
+                    else:
+                        api._extension_update_state = info
+                        action = api.apply_extension_update
+                    with patch.object(desktop.sys, "platform", "win32"), patch.object(desktop.sys, "frozen", True, create=True), \
+                            patch.object(desktop.requests, "get") as request, patch.object(desktop.subprocess, "Popen") as launch:
+                        request.return_value.json.return_value = {"tasks": []}
+                        with self.assertRaisesRegex((ValueError, RuntimeError), "重新下载"):
+                            action("9.8.7", str(path), checksum)
+                        launch.assert_not_called()
+                    current = api._update_state if component == "client" else api._extension_update_state
+                    self.assertEqual(current["phase"], "failed")
+                    self.assertNotIn("path", current)
+                    self.assertEqual(desktop.DesktopApi(root)._update_state["phase"], "idle")
+                    if not missing:
+                        self.assertEqual(path.read_bytes(), b"changed")
 
     def test_unsupported_actions_fail_before_network_files_threads_or_processes(self):
         for platform in ("darwin", "linux"):

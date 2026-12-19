@@ -131,6 +131,21 @@ class DesktopApi:
             temporary.write_text(json.dumps(self._update_state), encoding="utf-8")
             temporary.replace(path)
 
+    def _forget_invalid_download(self, version: str, path: Path, *, extension: bool = False) -> None:
+        """Invalidate only the matching receipt, leaving changed files untouched."""
+        with self._update_lock:
+            state = self._extension_update_state if extension else self._update_state
+            if (state.get("phase") != "ready" or state.get("version") != version
+                    or Path(str(state.get("path") or "")).resolve() != path):
+                return
+            state.clear()
+            state.update(phase="failed", version=version, error_code="package_changed")
+            if not extension:
+                try:
+                    (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                except OSError:
+                    pass
+
     def _bind_window(self, window) -> None:
         self._window = window
 
@@ -853,12 +868,14 @@ class DesktopApi:
         archive = Path(str(archive_path or "")).resolve()
         expected_path = update_dir / f"{EXTENSION_ASSET_PREFIX}{version}{EXTENSION_ASSET_SUFFIX}"
         if archive != expected_path or not archive.is_file():
-            raise ValueError("Extension update package is not ready")
+            self._forget_invalid_download(version, archive, extension=True)
+            raise ValueError("找不到扩展更新包，请重新下载。")
         expected = str(sha256 or "").strip().lower()
         if expected:
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             if not re.fullmatch(r"[a-f0-9]{64}", expected) or digest != expected:
-                raise RuntimeError("扩展更新包已变化或校验失败，原扩展未改变。")
+                self._forget_invalid_download(version, archive, extension=True)
+                raise RuntimeError("扩展更新包已变化，原扩展未改变。请重新下载。")
         stage = (self.data_dir / "extension-staging" / f"v{version}").resolve()
         if stage.parent != (self.data_dir / "extension-staging").resolve():
             raise ValueError("Unsafe extension staging path")
@@ -946,13 +963,15 @@ class DesktopApi:
         expected = str(sha256 or "").strip().lower()
         if expected:
             if not re.fullmatch(r"[a-f0-9]{64}", expected) or not installer.is_file():
-                raise RuntimeError("更新包校验信息无效，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise RuntimeError("安装包缺失或校验信息无效，原程序未改变。请重新下载。")
             digest = hashlib.sha256()
             with installer.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
             if digest.hexdigest() != expected:
-                raise RuntimeError("更新包已变化或校验失败，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise RuntimeError("更新包已变化，原程序未改变。请重新下载。")
         return self.install_update(version, installer_path)
 
     def set_update_preferences(self, auto_check: bool = True, auto_download: bool = True) -> dict:
@@ -984,13 +1003,15 @@ class DesktopApi:
         update_dir = (self.data_dir / "installers" / f"v{version}").resolve()
         installer = Path(str(installer_path or "")).resolve()
         if installer != update_dir / WINDOWS_INSTALLER_NAME or not installer.is_file():
-            raise ValueError("Update installer is not ready")
+            self._forget_invalid_download(version, installer)
+            raise ValueError("找不到安装包，请重新下载。")
         expected_hash = self._update_state.get("sha256", "")
         if self._update_state.get("version") != version or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ValueError("请先通过更新中心下载并校验安装包。")
         with installer.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected_hash:
-                raise ValueError("更新包已变化，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise ValueError("更新包已变化，原程序未改变。请重新下载。")
         root = application_root().resolve()
         app_path = (root / "LearnNote.exe").resolve()
         if root.drive.upper() == "C:" or not app_path.is_file() or self._window is None:

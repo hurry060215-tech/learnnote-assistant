@@ -125,7 +125,9 @@ export function installSettings(ctx) {
     }
     if (transfer.phase === "cancelling") return "正在取消下载…";
     if (transfer.phase === "cancelled") return "已取消下载，保留原版本。";
-    if (transfer.phase === "failed") return "下载失败。请检查网络和磁盘空间后重试。";
+    if (transfer.phase === "failed") return transfer.error_code === "package_changed"
+      ? "下载的文件已移动或发生变化，请重新下载。"
+      : "下载失败。请检查网络和磁盘空间后重试。";
     if (transfer.phase === "ready") return ready
       ? version.trim() + " 已下载并校验。"
       : "已下载的文件与当前版本信息不匹配，请检查版本后重新下载。";
@@ -284,6 +286,7 @@ export function installSettings(ctx) {
     } catch (error) {
       applyingUpdate = false;
       $("applyUpdate").disabled = false;
+      await refreshUpdates(false);
       $("updateDownloadStatus").textContent = error.message || "更新未启动，原程序未改变。";
     }
   }
@@ -328,6 +331,7 @@ export function installSettings(ctx) {
         }
       }
     } catch (error) {
+      await refreshUpdates(false);
       $("updateExtensionAvailability").textContent = error.message || "扩展更新失败，原扩展未改变。";
     } finally {
       applyingExtension = false;

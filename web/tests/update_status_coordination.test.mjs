@@ -12,6 +12,7 @@ function harness({ bridge = false } = {}) {
   const request = target => { const pending = deferred(); requests.push({ target, ...pending }); return pending.promise; };
   const context = vm.createContext({ $, window: bridge ? { pywebview: { api: { update_status: force => request(force), start_update_download: async (...args) => { downloads.push(args); return { phase: "downloading" }; },
     start_extension_update_download: async (...args) => { extensionDownloads.push(args); return { phase: "downloading" }; },
+    apply_update: async () => { throw new Error("安装包已变化，请重新下载。"); },
     apply_extension_update: async (...args) => { extensionApplies.push(args); return { ok: true }; } } } } : {},
     state: { items: [], health: { app_version: "0.2.9" } }, ctx: { guard: () => true }, saved: () => {}, updateDirty: () => [], notice: () => {},
     api: target => request(target), setTimeout: () => 0, setInterval: (fn, ms) => { const token = {}; polling.set(token, fn); return token; }, clearInterval: token => polling.delete(token), Date });
@@ -256,6 +257,26 @@ test("a failed preference save restores the checked values and keeps the existin
   assert.equal(app.$("updateAutoDownload").disabled,false);
   assert.equal(app.$("applyUpdate").hidden,false);
   assert.match(app.$("updatePreferenceStatus").textContent,/未能保存/);
+});
+
+test("a failed package verification replaces the stale install action with a retry", async () => {
+  const app = harness({bridge:true});
+  const current = {capabilities:{download:true, apply:true}};
+  const initial = app.methods.refreshUpdates();
+  app.requests[0].resolve(offered({}, {...current,download:{phase:"ready",version:"9.8.7",path:"moved.exe"}}));
+  await initial;
+  assert.equal(app.$("applyUpdate").hidden,false);
+  const attempt = app.$("applyUpdate").onclick();
+  for (let i=0;i<4;i++) await Promise.resolve();
+  assert.equal(app.requests.length,2);
+  app.requests[1].resolve(offered({}, {...current,download:{phase:"failed",version:"9.8.7",error_code:"package_changed"}}));
+  await attempt;
+  assert.equal(app.$("applyUpdate").hidden,true);
+  assert.equal(app.$("downloadUpdate").hidden,false);
+  assert.match(app.$("updateDownloadStatus").textContent,/重新下载/);
+  assert.equal(app.downloads.length,0);
+  await app.$("downloadUpdate").onclick();
+  assert.equal(app.downloads.length,1);
 });
 
 test("rechecking after cancellation does not implicitly restart that package", async () => {
