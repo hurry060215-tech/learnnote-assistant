@@ -51,7 +51,9 @@ def _cloze_subject(quote: str):
 _NUMBER = re.compile(
     r"(?<![a-zA-Z0-9_.．+−＋－^/负正-])(?<!\d,)[+−＋－负正-]?"
     r"(?:\d{1,3}(?:,\d{3}){1,3}|\d{1,8})(?:[.．]\d+)?(?!\d|[.．,]\d)"
-    r"|(?<![零〇一二两三四五六七八九十百千万亿点负正\d])[负正]?(?:[零〇一二两三四五六七八九十百]|千(?![克米]))+(?:点[零〇一二三四五六七八九]+)?"
+    # Prefer 一千 + 米, but 三十 + 千米 and 三十 + 千克.
+    r"|(?<![零〇一二两三四五六七八九十百千万亿点负正\d])[负正]?"
+    r"(?:[一二两三四五六七八九]千(?=米)|(?:[零〇一二两三四五六七八九十百]|千(?![克米]))+(?:点[零〇一二三四五六七八九]+)?)"
 )
 _UNIT = re.compile(
     r"\s*(?:(?P<celsius>°C|℃|摄氏度|degrees?\s+Celsius\b)"
@@ -72,12 +74,15 @@ def _numbers(text):
         if not unit and not any(ch.isdecimal() for ch in match.group()):
             continue  # Do not turn ordinary wording like “第一节” into a value.
         value = literal_number(match.group().translate(_SIGNS))
-        if value is not None:
-            yield value, match, unit.lastgroup if unit else None
+        yield value, match, unit.lastgroup if unit else None
 
 
 def _options(text):
     numbers = list(_numbers(text))
+    if any(value is None for value, _, _ in numbers):
+        # An ambiguous spoken measure must not become an incidental subject
+        # question (for example, asking for "the reading" in a malformed row).
+        return
     values = dict.fromkeys(value for value, _, unit in numbers if unit)
     for target in values:
         # A shared value with two different units (or identifiers) does not

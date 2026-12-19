@@ -165,6 +165,8 @@ class MaterialPassageTests(unittest.TestCase):
 
     def test_numbers_are_compared_literally_without_converting_units(self):
         for text, expected in [
+            ("实验场地的长度为一千米，复测时记录为 1,000 m。", "实验场地的长度为____米，复测时记录为 ____ m。"),
+            ("该路段的长度为三十千米，复测时记录为 30 km。", "该路段的长度为____千米，复测时记录为 ____ km。"),
             ("第一个箱子的净重为三十千克，复测为 30 kg。", "第一个箱子的净重为____千克，复测为 ____ kg。"),
             ("观测时气温为三十摄氏度，第二处温度也是 30.0°C。", "观测时气温为____摄氏度，第二处温度也是 ____°C。"),
             ("The track measures 1,240 metres, confirmed as 1240 m.", "The track measures ____ metres, confirmed as ____ m."),
@@ -184,6 +186,7 @@ class MaterialPassageTests(unittest.TestCase):
             "```text\nThe air temperature was 38°C on Tuesday.\n```",
             "The sample remained in place for one hundred twenty seconds.",
             "该项的人工记录有疑问，样品的重量共一百一千克。",
+            "上次记录是一百一米，含义需重新核对。",
         ]:
             with self.subTest(text=text):
                 answer = self.ask([text], "出题", "study.quiz")
