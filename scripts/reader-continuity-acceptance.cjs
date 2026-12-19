@@ -172,6 +172,17 @@ async function test(origin, dir) {
     await page.locator(".brand").click();
     await paste("生长条件 "+id,"# 植物观察 "+id+"\n\n🧭"+"先记录空气温度和阳光强度。".repeat(180)+"光合作用的强度会随光照条件而变化。");
     await waitContent("光合作用");
+    assert(await $("notice").isHidden(), "a duplicate warning must not follow the next document");
+    await page.setViewportSize({width:195,height:422});
+    await page.locator("#readerOptions > summary").click();
+    await page.waitForFunction(()=>{
+      const menu = document.querySelector(".reader-options-menu").getBoundingClientRect();
+      return menu.width>0 && menu.left>=0 && menu.right<=innerWidth+1 && menu.bottom<=innerHeight+1;
+    });
+    const bounds = await page.locator(".reader-options-menu").boundingBox();
+    assert(bounds.x>=0 && bounds.x+bounds.width<=195 && bounds.y+bounds.height<=423);
+    await shot("menu-compact");
+    await page.keyboard.press("Escape");
     await page.setViewportSize({width:390,height:844});
     await $("aiAssistant").click();
     await $("askThisSource").click();

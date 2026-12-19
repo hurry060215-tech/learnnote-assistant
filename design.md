@@ -220,7 +220,10 @@ Find and personal supplements are beside the outline. In the reading view,
 Ctrl/Cmd+F opens an in-memory text search inside the sticky strip. Match across
 inline formatting without rewriting the rendered note. Enter, Shift+Enter and
 Escape move forward, backward and close. Highlight using the reader palette.
-If opened from a quote, Escape returns to that button. Retain the reading
+At 195 CSS pixels, place the close control on the input row and keep the
+counter and two navigation actions on a second row. The More menu opens
+entirely inside the window. Document-specific confirmations clear on a
+selection change. If opened from a quote, Escape returns to that button. Retain the reading
 position across a detour to write a supplement. Opening the editor on a long
 note uses the current result or the visible paragraph. Ctrl/Cmd+S saves an
 edit, Ctrl/Cmd+Enter submits a supplement. Returning home always shows the

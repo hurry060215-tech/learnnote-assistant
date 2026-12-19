@@ -2333,8 +2333,23 @@ small, .muted, .settings-status { color: var(--muted); font-weight: 500; }
   .reader-strip .reader-actions { width: 100%; justify-content: space-between; }
 }
 @container (max-width: 340px) {
-  #readerFind input { flex-basis: 100%; }
-  #findCount { margin-right: auto; }
+  #readerFind { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; }
+  #readerFind input { grid-column: 1/3; }
+  #closeFind { grid-column: 3; grid-row: 1; }
+  #findCount { padding-inline: 0; overflow-wrap: anywhere; }
+  #readerOptions { margin-inline-start: auto; }
+}
+@container (max-width: 300px) {
+  .reader-strip:not(.finding) > .reader-actions:last-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .reader-actions #openOutline svg { display: none; }
+  .reader-actions #openOutline { white-space: normal; }
+  .reader-actions #readerOptions > summary { padding-inline: 4px; gap: 4px; }
+  .reader-actions #toAnnotations { justify-self: end; }
+  .home-source-actions { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 300px) {
+  #pasteMaterialDialog { padding: 12px; width: calc(100vw - 12px); }
+  #pasteMaterialDialog h2 { font-size: 21px; }
 }
 @media (forced-colors: active) {
   ::highlight(learnnote-active-match) { background-color: Highlight; color: HighlightText; }

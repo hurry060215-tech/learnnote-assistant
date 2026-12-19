@@ -151,6 +151,12 @@ try {
   );
 } catch {}
 let noticeTimer;
+window.addEventListener("learnnote:selection", () => {
+  // A confirmation may mention the previous document. Never carry it over.
+  clearTimeout(noticeTimer);
+  $("notice").hidden = true;
+  $("notice").textContent = "";
+});
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = false;
