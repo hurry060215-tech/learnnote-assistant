@@ -9,6 +9,18 @@ import re
 from collections.abc import Iterable, Iterator
 
 
+def _starts_list_item(text: str) -> bool:
+    """Recognize a bullet or a decimal list marker followed by whitespace."""
+    if not text:
+        return False
+    if text[0] in "-*+":
+        return len(text) > 1 and text[1].isspace()
+    index = 0
+    while index < len(text) and text[index].isdecimal():
+        index += 1
+    return 0 < index < len(text) - 1 and text[index] in ".)" and text[index + 1].isspace()
+
+
 def structural_lines(lines: Iterable[str]) -> Iterator[tuple[str, bool]]:
     fence_character = ""
     fence_length = 0
@@ -16,7 +28,7 @@ def structural_lines(lines: Iterable[str]) -> Iterator[tuple[str, bool]]:
     for line in lines:
         stripped = line.lstrip(" \t")
         indent = len(line) - len(stripped)
-        list_item = bool(re.match(r"(?:[-*+]|\d+[.)])\s+",stripped))
+        list_item = _starts_list_item(stripped)
         if list_item and (indent < 4 or in_list): in_list = True
         elif stripped.strip() and indent == 0 and not fence_character: in_list = False
         fence = re.match(r"^\s*(`{3,}|~{3,})(.*)$",line) if (indent <= 3 or in_list or fence_character) else None

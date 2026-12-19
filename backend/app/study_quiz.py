@@ -56,7 +56,7 @@ _NUMBER = re.compile(
     r"(?:[一二两三四五六七八九]千(?=米)|(?:[零〇一二两三四五六七八九十百]|千(?![克米]))+(?:点[零〇一二三四五六七八九]+)?)"
 )
 _UNIT = re.compile(
-    r"\s*(?:(?P<celsius>°C|℃|摄氏度|degrees?\s+Celsius\b)"
+    r"(?:(?P<celsius>°C|℃|摄氏度|degrees?\s+Celsius\b)"
     r"|(?P<fahrenheit>°F|华氏度|degrees?\s+Fahrenheit\b)"
     r"|(?P<percent>%|％|percent\b)"
     r"|(?P<km>公里|千米|(?:kilomet(?:er|re)s?|km)\b)"
@@ -70,7 +70,11 @@ _SIGNS = str.maketrans({"−": "-", "＋": "+", "－": "-", "．": ".", ",": Non
 
 def _numbers(text):
     for match in _NUMBER.finditer(text):
-        unit = _UNIT.match(text, match.end())
+        # Skip the separator once without changing any source offsets.
+        unit_start = match.end()
+        while unit_start < len(text) and text[unit_start].isspace():
+            unit_start += 1
+        unit = _UNIT.match(text, unit_start)
         if not unit and not any(ch.isdecimal() for ch in match.group()):
             continue  # Do not turn ordinary wording like “第一节” into a value.
         value = literal_number(match.group().translate(_SIGNS))
