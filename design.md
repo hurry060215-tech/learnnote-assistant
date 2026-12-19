@@ -142,7 +142,13 @@ component rather than making a new general spacing scale from every literal.
 - Home: max-width 960px with a responsive 20–48px inset, 16px on phones.
   Keep URL normalization, file drop and browser handoff together. The action
   below the composer opens a three-minute local lesson for an empty library.
-  With saved materials, surface recent documents, resume and a smaller sample link.
+  Pasted text stays in the current window until the learner saves it. Show
+  an optional title, the exact body, a save action and a way to clear the draft.
+  Never read the clipboard or contact a model on paste. On smaller screens the
+  four source and settings actions use two columns. Keep actions at least 44px high.
+  With saved materials, show the title and resume action in one row. Exclude
+  that entry from the recent list. Record the source only when its body is
+  available. A failed open must not replace the previous reading position.
 - The sample opens on the relevant frame with sound off until playback. Cue
   boundaries use the new cue at its exact start. Match the bundled teaching
   note before attaching sample timestamps to a saved document.
@@ -209,12 +215,35 @@ Reopening the same edition positions the previously visible passage below
 the live toolbar and utility strip. Preserve the fraction already read when
 the paragraph reflows. A saved position contains no text. In the utility strip,
 distinguish the loaded original from the user's saved revision.
+
+Find and personal supplements are beside the outline. In the reading view,
+Ctrl/Cmd+F opens an in-memory text search inside the sticky strip. Match across
+inline formatting without rewriting the rendered note. Enter, Shift+Enter and
+Escape move forward, backward and close. Highlight using the reader palette.
+If opened from a quote, Escape returns to that button. Retain the reading
+position across a detour to write a supplement. Opening the editor on a long
+note uses the current result or the visible paragraph. Ctrl/Cmd+S saves an
+edit, Ctrl/Cmd+Enter submits a supplement. Returning home always shows the
+top of the home page.
+
+Clear the old editing buffer before switching sources. Until the new edition
+loads, keep editing and export unavailable. Failures in the body and the
+annotation list have independent retry actions. Do not replace an unsubmitted
+supplement with an older one silently. A compact assistant yields the screen
+to a citation and offers a return to the same answer. Only highlight an
+excerpt or word after checking its exact UTF-16 offset against the source.
+
 The assistant's empty explanation and dismissible suggestions share the history
 surface. Sending begins a regular history; hidden/dismissed preference state is
 preserved. The composer has one 2px focus ring, never competing inner/outer rings.
 For Step Plan, offer the full model ID beside a missing or abbreviated
 selection. Correcting the ID is local. Only an explicit test sends a request.
-Clear test feedback when the endpoint, credentials or model change.
+Clear test feedback when the endpoint, credentials or model change. Entered
+keys belong to one provider address. Changing that address clears the draft
+key with an explanation. A trailing slash leaves the same address intact.
+Keep each component's version, progress and actions together in the update
+center. List automatic update preferences below them. An offline check or
+missing history cannot claim that the installation is current.
 The update center reports Windows executable download/apply capability explicitly.
 On macOS/Linux, keep official release information and manual-update guidance visible,
 disable automatic installer download, and hide executable actions even when a copied
@@ -286,7 +315,10 @@ data destination immediately before sending. Subtitle extraction identifies
 the local recipient and states that no model is called. Model routes name the configured destination and say
 when workspace confirmation is required. Keep the full page-data and cookie
 scope in one disclosure. Use 16px text for the destination and allow long model
-names to wrap. The compact mode buttons remain keyboard-operable at narrow widths.
+names to wrap. Show a selected clip range even when the controls are folded.
+Changing clip bounds prepares a new handoff. A new video or part clears the
+previous search, playback position and handoff feedback. Reject late responses
+from an earlier source. Keep the mode buttons usable with a keyboard.
 
 ## Public website
 
@@ -300,7 +332,9 @@ reduced-motion and forced-colors support apply across the site.
 The two-column homepage pairs the Windows and sample links with observations
 from the bundled microclimate lesson. Visitors can compare road and air readings,
 follow 00:44 or 01:05 into the matching original video and caption, and try a
-personal reflection held only in the page. Keep the example readable without
+personal reflection held only in the page. Shared cue links and browser history
+keep the measurement choice, quotation, captions and clip in sync. Enter and
+Space both activate the selected tab. Keep the example readable without
 JavaScript and stop the clip when readers leave its tab. Capture the actual
 sample note and its source dialog in both themes, label the pictured version,
 and retain the last verified public download tag during release preparation.
