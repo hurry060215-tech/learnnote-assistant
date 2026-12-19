@@ -719,13 +719,18 @@ def api_export_pdf(task_id: str, include_annotations: bool = False) -> Response:
 
 
 def _unified_export_inputs(task_id: str, request: UnifiedExportRequest):
+    from .notes import requested_export_edition
+
+    options = normalize_export_options(request.options)
     try:
         task = get_task(task_id)
-        note = read_task_note(task_id)
+        note = requested_export_edition("task", task_id, request.options)
+        if note is None:
+            note = read_task_note(task_id)
         transcript = read_task_transcript(task_id)
     except FileNotFoundError as exc:
         raise HTTPException(404, {"code": "task_not_found", "message": "任务或笔记不存在。"}) from exc
-    if not note.strip() and not request.options.get("include_note"):
+    if not note.strip() and options["include_note"]:
         raise HTTPException(404, {"code": "note_not_found", "message": "任务还没有可导出的笔记。"})
     from ..personal_notes import annotation_markdown
     annotations = request.annotations
@@ -737,7 +742,7 @@ def _unified_export_inputs(task_id: str, request: UnifiedExportRequest):
             practice = list_space_practice(request.space_id)
         except (FileNotFoundError, ValueError, OSError) as exc:
             raise HTTPException(404, {"code": "learning_space_not_found", "message": "学习空间不存在。"}) from exc
-    return task, note, transcript, annotations, practice, normalize_export_options(request.options)
+    return task, note, transcript, annotations, practice, options
 
 
 @task_study_router.post("/{task_id}/exports/preview")

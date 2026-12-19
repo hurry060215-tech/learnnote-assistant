@@ -324,9 +324,13 @@ def api_material_source(material_id: str) -> FileResponse:
 
 
 def _material_unified_export_inputs(material_id: str, request: MaterialUnifiedExportRequest):
-    material = get_material(material_id)
-    note = material_content(material_id)
+    from .notes import requested_export_edition
     from ..personal_notes import annotation_markdown
+
+    material = get_material(material_id)
+    note = requested_export_edition("material", material_id, request.options)
+    if note is None:
+        note = material_content(material_id)
 
     annotations = request.annotations
     options = normalize_export_options(request.options)

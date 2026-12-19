@@ -22,7 +22,7 @@ import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSour
 import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=reading-20261219";
 import { installSettings } from "/web/desk-settings.js?v=reading-20261219";
 import { installProductWorkspace } from "/web/desk-product.js?v=reading-20261219";
-import { installTools } from "/web/desk-tools.js?v=architecture-0217-20261026";
+import { installTools } from "/web/desk-tools.js?v=export-20261219";
 import { installMaterialBatch } from "/web/desk-material-batch.js?v=study-20261214";
 import { batchVideoRoute } from "/web/material-batch.js";
 import { reviewTaskModelData } from "/web/model-data-consent.js?v=initial-focus-20261016";

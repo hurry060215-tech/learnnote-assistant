@@ -8,6 +8,7 @@ All notable changes to LearnNote are documented here. The project follows semant
 - Retry unavailable bodies and annotations independently. Protect unsent edits and reconcile an identical edition after a lost response.
 - Preserve existing source IDs, improve long-document imports, return exact matching excerpts and avoid exposing answers across local practice questions.
 - Isolate clip, subtitle and location state across browser videos and parts. Keep public lesson links, playback and readings synchronized.
+- Match exports to the chosen saved revision across preview, HTML, Word, PDF and Markdown. Allow the original and personal annotations to be selected independently. Reject stale revisions.
 - Clear unsaved keys on service changes, honor explicit account selection and resume update status without applying stale or modified files.
 
 ## 0.2.24 - A study workspace with source-linked practice

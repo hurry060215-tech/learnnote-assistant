@@ -213,7 +213,7 @@ class UiVisualContractTests(unittest.TestCase):
         self.assertIn('from "/web/reader-sections.js?v=source-preview-20261017"', entry)
         self.assertIn('from "/web/desk-progress.js?v=source-preview-20261017"', entry)
         self.assertNotIn('from "/web/reader-sections.js"', entry)
-        self.assertIn("desk-tools.js?v=architecture-0217-20261026", entry)
+        self.assertIn("desk-tools.js?v=export-20261219", entry)
         self.assertIn("model-data-consent.js?v=initial-focus-20261016", entry)
         self.assertIn("desk-product.js?v=reading-20261219", entry)
         self.assertIn("desk-connections.js?v=reading-20261219", entry)
@@ -221,7 +221,7 @@ class UiVisualContractTests(unittest.TestCase):
         self.assertIn("desk-home.js?v=reading-20261219", (ROOT / "web" / "desk-product.js").read_text(encoding="utf-8"))
 
         for module in ("desk-tools.js", "desk-profile.js", "material-listing.js"):
-            key = "post-release-20261029" if module == "material-listing.js" else "architecture-0217-20261026"
+            key = {"desk-tools.js": "export-20261219", "material-listing.js": "post-release-20261029"}.get(module, "architecture-0217-20261026")
             self.assertIn(f'from "/web/{module}?v={key}"', entry)
             self.assertNotIn(f'from "/web/{module}"', entry)
 

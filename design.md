@@ -236,6 +236,12 @@ supplement with an older one silently. A compact assistant yields the screen
 to a citation and offers a return to the same answer. Only highlight an
 excerpt or word after checking its exact UTF-16 offset against the source.
 
+Exports use the explicitly selected, saved edition. Show the original and
+revised versions in a selector only when a revision exists. Tell editors that
+unsaved typing is excluded. Keep format, inclusion controls, preview and download
+visible before the advanced layout controls. An old preview cannot authorize a
+silent change of edition. Existing clients without an edition selection keep
+their original behavior.
 The assistant's empty explanation and dismissible suggestions share the history
 surface. Sending begins a regular history; hidden/dismissed preference state is
 preserved. The composer has one 2px focus ring, never competing inner/outer rings.
