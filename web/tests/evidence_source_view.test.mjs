@@ -22,6 +22,27 @@ const source = { kind: "task", id: "episode", visual_windows: [
   { id: "second", start: 10, end: 20, grid_url: "/api/tasks/episode/assets/second.jpg" },
 ] };
 
+test("long material citations verify the exact UTF-16 offset or keep the whole anchor", () => {
+  const container = new Element(), text = "☀️🧭" + "原文".repeat(750) + "比较空气温度。";
+  const anchor = {evidence_id:"verified",locator:"第 2 段",text};
+  const part = {evidence_id:"verified",excerpt:"比较空气温度。",excerpt_start:text.indexOf("比较")};
+  renderMaterialSource(container, text, [anchor]);
+  const precise = {...part, matched_text:"空气", match_start:2};
+  assert(highlightMaterialSource(container,"verified",precise));
+  assert.equal(container.children[0].children[1].children[1].textContent,"空气");
+  assert.equal(container.children[0].children[1].children[1].scrolled,true);
+  assert.equal(container.children[0].children[1].textContent,part.excerpt);
+  assert(highlightMaterialSource(container,"verified",{...precise,match_start:1}));
+  assert.equal(container.children[0].children[1].children.length,0,"do not highlight stale matches");
+  for (const citation of [part, {...part,excerpt_start:part.excerpt_start-1}, {...part,excerpt_start:0.5},
+    {...part,excerpt:"伪造的摘录"}, {...part,evidence_id:"other"}, undefined]) {
+    assert.equal(highlightMaterialSource(container,"verified",citation),true);
+    assert.equal(container.children[0].children[1].textContent,citation===part ? part.excerpt : text);
+    assert.equal(container.children[2].textContent,text);
+    assert.equal(container.children[0].textContent.includes("伪造"),false);
+  }
+});
+
 test("window references use exact identity and timestamp overlap without arbitrary fallback", () => {
   assert.equal(sourceWindow(source, 0, "second").id, "second");
   assert.equal(sourceWindow(source, 10).id, "second");

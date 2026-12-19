@@ -193,6 +193,24 @@ test("reading place tracks the visible block below sticky controls after reflow"
   assert.equal(scroller.scrollTop, 900 + 200 - 170 - 12, "legacy record clears the sticky controls");
 });
 
+test("a detour to write a supplement follows the same paragraph across reflow, and never crosses editions", () => {
+  const previous = new Map(), scroller = {scrollTop: 145};
+  let height = 60;
+  const win = {innerHeight:900,localStorage:{getItem:k=>previous.get(k),setItem:(k,v)=>previous.set(k,v)},addEventListener(){}};
+  const ownerDocument = {scrollingElement:scroller,querySelector:()=>null,
+    getElementById:()=>({getBoundingClientRect:()=>({top:650})})};
+  const element = {ownerDocument,dataset:{readerSource:"material:a",readerRevision:"a1"},getClientRects:()=>[1],
+    getBoundingClientRect:()=>({top:-scroller.scrollTop}),querySelectorAll:()=>[0,1,2,3].map(i=>({
+      getBoundingClientRect:()=>({top:i*height-scroller.scrollTop,bottom:(i+1)*height-scroller.scrollTop,height})}))};
+  const place = bindReadingPlace(element,scroller,win);
+  place.mark(); scroller.scrollTop = 600; place.save();
+  height = 120;
+  assert.equal(place.back(),true); assert.equal(scroller.scrollTop,290);
+  scroller.scrollTop=0; assert(place.restore()); assert.equal(scroller.scrollTop,290);
+  place.mark(); element.dataset.readerRevision="a2"; scroller.scrollTop=440;
+  assert.equal(place.back(),false); assert.equal(scroller.scrollTop,440);
+});
+
 test("an outline refresh reads heading labels a linear number of times", () => {
   let reads = 0;
   const headings = Array.from({length: 600}, (_, i) => ({ tagName: "H2", get textContent() { reads++; return String(i); },

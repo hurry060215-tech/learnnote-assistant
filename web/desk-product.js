@@ -1,11 +1,12 @@
+import { installReaderFind } from "/web/reader-find.js";
 import { installReaderActions, renderAnswer } from "/web/reader-actions.js";
 import { executionLabel, openSkillShelf } from "/web/skill-shelf.js";
-import { installHome } from "/web/desk-home.js";
+import { installHome } from "/web/desk-home.js?v=reading-20261219";
 import { assistantStream } from "/web/desk-chat-stream.js";
 import { createDraftStore } from "/web/desk-drafts.js?v=study-20261214";
 import { createAssistantConversations } from "/web/assistant-session.js";
 import { installSummaryVersions } from "/web/desk-summary-versions.js";
-import { createOutlineControls } from "/web/desk-note-controls.js?v=reader-standard-20261018";
+import { createOutlineControls } from "/web/desk-note-controls.js?v=reading-20261219";
 import { installAssistantOperations } from "/web/assistant-operations.js";
 import { installAssistantRuns } from "/web/assistant-runs.js";
 import { api, escapeHtml as esc, timestamp, taskAsset } from "/web/desk-api.js";
@@ -141,13 +142,15 @@ export function installProductWorkspace(ctx) {
   const scopeLabel = document.createElement("div");
   scopeLabel.id = "assistantScope";
   scopeLabel.className = "assistant-scope";
-  scopeLabel.innerHTML = '<button type="button" id="chooseSkill">自动选择</button><span id="activeSkillScope"></span><button type="button" id="resetSkill" aria-label="取消选定技能" hidden>×</button>';
+  scopeLabel.innerHTML = '<button type="button" id="chooseSkill">自动选择</button><button type="button" id="askThisSource" hidden>只问本篇</button><span id="activeSkillScope"></span><button type="button" id="resetSkill" aria-label="取消选定技能" hidden>×</button>';
   $("aiForm").prepend(scopeLabel);
   let skills = [], features = [], selectedSkill = "auto", skillRequest;
   function showSkill() {
     const skill = skills.find(item => item.id === selectedSkill);
     $("chooseSkill").textContent = skill?.name || (selectedSkill === "auto" ? "自动选择" : "技能待加载");
     $("resetSkill").hidden = selectedSkill === "auto";
+    $("askThisSource").hidden = !state.selected || selectedSkill !== "auto" || !skills.some(item => item.id === "note.qa");
+    $("askThisSource").textContent = state.selected?.kind === "material" ? "在本篇查找" : "问这篇笔记";
     $("activeSkillScope").textContent = skill ? executionLabel(skill, state.selected, state) : "";
   }
   function setSkill(id) {
@@ -297,6 +300,11 @@ export function installProductWorkspace(ctx) {
       },
     });
   }
+  $("askThisSource").onclick = () => {
+    if (!state.selected || pending) return;
+    setSkill("note.qa");
+    $("aiQuestion").focus();
+  };
   $("resetSkill").onclick = () => { setSkill("auto"); $("aiQuestion").focus(); };
   shelfButton.onclick = $("chooseSkill").onclick = $("skillCatalog").onclick = openShelf;
   document.addEventListener("keydown", event => {
@@ -328,7 +336,8 @@ export function installProductWorkspace(ctx) {
     previousSkill = "";
   function promptPreferences() {
     try {
-      return JSON.parse(localStorage.getItem("learnnote.assistant.prompts") || "{}");
+      const saved = JSON.parse(localStorage.getItem("learnnote.assistant.prompts") || "{}");
+      return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
     } catch {
       return {};
     }
@@ -411,7 +420,19 @@ export function installProductWorkspace(ctx) {
       b.type = "button";
       b.onclick = async () => {
         const citation = result.citations[Number(b.dataset.citation)] || {};
-        try { await ctx.openCitation(citation, messageSource); }
+        try {
+          await ctx.openCitation(citation, messageSource);
+          if (!pane.hidden && !$("sourcePanel").hidden && b.isConnected &&
+              (innerWidth <= 1100 || document.body.classList.contains("assistant-full"))) {
+            // A narrow or full-screen assistant would cover the cited passage.
+            toggleAssistant(false);
+            const back = $("backToAnswer");
+            back.hidden = false;
+            back.onclick = () => toggleAssistant(true, b);
+            $("sourcePanel").scrollIntoView({ block: "start", behavior: "instant" });
+            back.focus({ preventScroll: true });
+          }
+        }
         catch (error) { notice(error.message || "这条回答没有可靠的来源定位。"); }
       };
     });
@@ -472,7 +493,7 @@ export function installProductWorkspace(ctx) {
       ? "已恢复未发送的草稿 · 仅保存在本机"
       : "";
     pending = false;
-    $("aiSend").disabled = false;
+    $("aiSend").disabled = $("askThisSource").disabled = false;
     $("assistantHistory").replaceChildren();
     updateAssistantSourceTag();
     $("skillExecution").textContent = s ? "问题会根据措辞决定是否读取这份来源" : "自由提问不会自动读取笔记或资料";
@@ -518,12 +539,20 @@ export function installProductWorkspace(ctx) {
       }
     }
   }
-  function toggleAssistant(open) {
+  function toggleAssistant(open, answerButton = null) {
     pane.hidden = !open;
     document.body.classList.toggle("assistant-visible", open);
     launch.setAttribute("aria-expanded", String(open));
     window.LearnNoteLayout?.refresh();
     if (open) {
+      const back = $("backToAnswer");
+      back.hidden = true;
+      back.onclick = null;
+      if (answerButton?.isConnected && pane.contains(answerButton)) {
+        answerButton.focus({ preventScroll: true });
+        answerButton.scrollIntoView({ block: "nearest", behavior: "instant" });
+        return;
+      }
       const scope = state.selected
         ? `${state.selected.kind}:${state.selected.id}`
         : "global";
@@ -546,6 +575,9 @@ export function installProductWorkspace(ctx) {
     window.LearnNoteLayout?.refresh();
   };
   window.addEventListener("learnnote:selection", () => {
+    $("askThisSource").disabled = false;
+    $("backToAnswer").onclick = null;
+    $("backToAnswer").hidden = true;
     if (!pane.hidden) loadHistory();
     else {
       activeRequest?.abort();
@@ -589,6 +621,7 @@ export function installProductWorkspace(ctx) {
     const epoch = ++assistantEpoch;
     pending = true;
     $("aiSend").disabled = true;
+    $("askThisSource").disabled = true;
     const controller = new AbortController();
     activeRequest = controller;
     const timeout = setTimeout(() => controller.abort("timeout"), 185000);
@@ -757,7 +790,7 @@ export function installProductWorkspace(ctx) {
       if (epoch === assistantEpoch) {
         $("aiStop").hidden = true;
         pending = false;
-        $("aiSend").disabled = false;
+        $("aiSend").disabled = $("askThisSource").disabled = false;
       }
     }
   };
@@ -765,8 +798,9 @@ export function installProductWorkspace(ctx) {
   readerNav.className = "reader-strip";
   readerNav.id = "readerStrip";
   readerNav.hidden = true;
-  readerNav.innerHTML = `<div id="readerMetadata"></div><div class="reader-actions"><button id="openOutline" type="button">${icons.outline} 内容目录</button><details id="readerOptions" class="reader-options"><summary>更多操作</summary><div class="reader-options-menu"><div id="readerDocumentActions" class="reader-options-group" role="group" aria-label="笔记操作"></div><div class="reader-options-group" role="group" aria-label="阅读设置"><button id="readingLayout" type="button">正文排版</button><button id="sourceFrames" type="button">画面索引</button><button id="openVersions" type="button">${icons.history} 历史版本</button><button id="focusReading" type="button">专注阅读</button></div></div></details></div>`;
+  readerNav.innerHTML = `<div id="readerMetadata"></div><div class="reader-actions"><button type="button" id="findInNote" title="查找正文 (Ctrl / ⌘ + F)" aria-label="查找正文" aria-controls="readerFind" aria-expanded="false" aria-keyshortcuts="Control+F Meta+F">${svg('<circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/>')}<span>查找</span></button><button type="button" id="toAnnotations" aria-label="我的补充" title="我的补充" aria-controls="annotations">${svg('<path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"/>')}<span>补充</span></button><button id="openOutline" type="button">${icons.outline} 内容目录</button><details id="readerOptions" class="reader-options"><summary>更多操作</summary><div class="reader-options-menu"><div id="readerDocumentActions" class="reader-options-group" role="group" aria-label="笔记操作"></div><div class="reader-options-group" role="group" aria-label="阅读设置"><button id="readingLayout" type="button">正文排版</button><button id="sourceFrames" type="button">画面索引</button><button id="openVersions" type="button">${icons.history} 历史版本</button><button id="focusReading" type="button">专注阅读</button></div></div></details></div>`;
   toolbar.after(readerNav);
+  installReaderFind({ state, notice });
   $("readerDocumentActions").append($("export"), $("moreTools"));
   const readerOptions = $("readerOptions"), readerOptionsTrigger = readerOptions.querySelector("summary");
   readerOptions.addEventListener("click", event => {
@@ -852,15 +886,13 @@ export function installProductWorkspace(ctx) {
                 : "正在准备内容";
     $("readerMetadata").textContent =
       s.kind === "material"
-        ? "资料笔记"
+        ? (state.edition ? (state.edition.edited ? "我的修订" : "原始资料") : "资料笔记")
         : `${[stateLabel, contentType].filter(Boolean).join(" · ")}${s.media_integrity?.duration ? " · " + timestamp(s.media_integrity.duration) : ""}`;
     $("sourceFrames").hidden =
       s.kind !== "task" || !(s.frame_grids || []).length;
   }
   window.addEventListener("learnnote:document", () => {
-    if (state.selected?.kind === "material") {
-      $("readerMetadata").textContent = state.edition?.edited ? "我的修订" : "原始资料";
-    }
+    if (state.selected?.kind === "material") updateReadingContext();
   });
   window.addEventListener("learnnote:metadata", event => {
     const source = event.detail;

@@ -15,7 +15,7 @@ const migrationStatus = createMigrationStatus({ bridge: () => ({ data_migration_
 $("settings").onclick = () => requests.push("dialog-open");
 const context = vm.createContext({ $, migrationStatus, state: { health: { data_paths: { root: "C:\\Synthetic\\current" } }, processing: {} },
   api(path) { requests.push(path); const read = deferred(); preferenceReads.push(read); return read.promise; },
-  processingSections: [], panes: {}, pref: {}, appearance() {}, fill() {}, saved() {}, dirty() { return false; }, loadModelRoute() {},
+  processingSections: [], panes: {updates: {hidden: true}}, pref: {}, appearance() {}, fill() {}, saved() {}, dirty() { return false; }, loadModelRoute() {},
   location: { origin: "http://127.0.0.1:8765" },
 });
 vm.runInContext(loadSource + openSource, context);

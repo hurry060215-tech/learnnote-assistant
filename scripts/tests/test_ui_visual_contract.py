@@ -196,9 +196,9 @@ class UiVisualContractTests(unittest.TestCase):
         html = (ROOT / "web/index.html").read_text(encoding="utf-8")
         entry = (ROOT / "web/desk.js").read_text(encoding="utf-8")
         settings = (ROOT / "web/desk-settings.js").read_text(encoding="utf-8")
-        key = "study-20261214"
-        self.assertIn('src="/web/desk.js?v=study-20261214"', html)
-        self.assertIn('href="/web/desk.css?v=study-20261214"', html)
+        key = "reading-20261219"
+        self.assertIn('src="/web/desk.js?v=reading-20261219"', html)
+        self.assertIn('href="/web/desk.css?v=reading-20261219"', html)
         self.assertIn(f'from "/web/desk-settings.js?v={key}"', entry)
         self.assertNotIn('from "/web/desk-settings.js"', entry)
         for module in ("data-migration.js", "data-migration-status.js"):
@@ -207,15 +207,18 @@ class UiVisualContractTests(unittest.TestCase):
     def test_first_run_assets_use_a_fresh_browser_cache_key(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         entry = (ROOT / "web" / "desk.js").read_text(encoding="utf-8")
-        self.assertIn("desk.js?v=study-20261214", html)
-        self.assertIn('from "/web/reader-progress.js?v=reading-place-20261214"', entry)
+        self.assertIn("desk.js?v=reading-20261219", html)
+        self.assertIn('from "/web/reader-progress.js?v=reading-20261219"', entry)
         self.assertNotIn('from "/web/reader-progress.js"', entry)
         self.assertIn('from "/web/reader-sections.js?v=source-preview-20261017"', entry)
         self.assertIn('from "/web/desk-progress.js?v=source-preview-20261017"', entry)
         self.assertNotIn('from "/web/reader-sections.js"', entry)
         self.assertIn("desk-tools.js?v=architecture-0217-20261026", entry)
         self.assertIn("model-data-consent.js?v=initial-focus-20261016", entry)
-        self.assertIn("desk-product.js?v=study-20261214", entry)
+        self.assertIn("desk-product.js?v=reading-20261219", entry)
+        self.assertIn("desk-connections.js?v=reading-20261219", entry)
+        self.assertIn("evidence-source-view.js?v=reading-20261219", entry)
+        self.assertIn("desk-home.js?v=reading-20261219", (ROOT / "web" / "desk-product.js").read_text(encoding="utf-8"))
 
         for module in ("desk-tools.js", "desk-profile.js", "material-listing.js"):
             key = "post-release-20261029" if module == "material-listing.js" else "architecture-0217-20261026"
@@ -224,7 +227,8 @@ class UiVisualContractTests(unittest.TestCase):
 
         product = (ROOT / "web/desk-product.js").read_text(encoding="utf-8")
         for owner, module in ((entry, "desk-note-controls.js"), (entry, "personal-review.js"), (product, "desk-note-controls.js")):
-            self.assertIn(f'from "/web/{module}?v=reader-standard-20261018"', owner)
+            key = "reader-standard-20261018" if module == "personal-review.js" else "reading-20261219"
+            self.assertIn(f'from "/web/{module}?v={key}"', owner)
             self.assertNotIn(f'from "/web/{module}"', owner)
 
     def test_reader_workflow_preserves_primary_error_and_exact_triggers(self) -> None:

@@ -28,6 +28,22 @@ function harness(api) {
   return {context,$,stored,marked:()=>marked};
 }
 
+test("saved connection survives repeated trailing slashes and an unavailable browser cache", async () => {
+  let body;
+  const h = harness(async (_, request) => {
+    body = JSON.parse(request.body);
+    return {model, configured:true, storage:"system", message:"saved"};
+  });
+  h.context.localStorage.setItem = () => { throw new Error("storage quota"); };
+  h.$("baseUrl").value = model.base_url + "///";
+  await h.$("settingsForm").onsubmit({preventDefault(){}});
+  assert.equal(body.base_url,model.base_url);
+  assert.equal(body.use_saved_connection,true);
+  assert.equal(h.marked(),1);
+  assert.equal(h.context.state.modelConnectionReady,true);
+  assert.doesNotMatch(h.$("settingsStatus").textContent,/未能保存/);
+});
+
 test("a fresh browser restores the server-selected provider without receiving a key",async()=>{
   const h=harness(async()=>({model:{...model},configured:true,storage:"system",message:"saved"}));
   h.context.state.model={provider:"kimi"};

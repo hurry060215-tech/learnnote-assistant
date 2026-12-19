@@ -82,43 +82,64 @@ export function bindReadingPlace(element, scroller, win) {
       return Array.isArray(items) ? items : [];
     } catch { return []; }
   }
-  function save() {
+  let origin;
+  function capture() {
     const { readerSource: id, readerRevision: revision } = element.dataset;
-    if (!id || !revision || !element.getClientRects().length) return;
-    const items = read().filter(item => item && item.id !== id);
-    if (scroller.scrollTop > 0) {
-      const top = edge();
-      if (element.getBoundingClientRect().top <= top) {
-        const parts = blocks();
-        for (let index = 0; index < parts.length; index++) {
-          const rect = parts[index].getBoundingClientRect();
-          if (rect.bottom <= top) continue;
-          // Reflow changes line counts. Keep the fraction of a long block
-          // already read, or the small gap before the next visible block.
-          const fraction = rect.height > 0 ? Math.max(0, (top - rect.top) / rect.height) : 0;
-          const gap = Math.max(0, rect.top - top) || 0;
-          items.push({ id, revision, index, fraction, gap });
-          break;
-        }
+    if (!id || !revision || !element.getClientRects().length) return null;
+    const top = edge();
+    if (scroller.scrollTop > 0 && element.getBoundingClientRect().top <= top) {
+      const parts = blocks();
+      for (let index = 0; index < parts.length; index++) {
+        const rect = parts[index].getBoundingClientRect();
+        if (rect.bottom <= top) continue;
+        // Preserve progress within a long block when the layout changes.
+        const fraction = rect.height > 0 ? Math.max(0, (top - rect.top) / rect.height) : 0;
+        const gap = Math.max(0, rect.top - top) || 0;
+        return { id, revision, index, fraction, gap };
       }
     }
+    return { id, revision };
+  }
+  function same(item) {
+    return item && item.id === element.dataset.readerSource && item.revision === element.dataset.readerRevision;
+  }
+  function save() {
+    // Returning home from the annotation form should resume at the cited
+    // passage, even when the form pushed the entire article off screen.
+    const form = same(origin) && element.ownerDocument?.getElementById?.("annotations");
+    const atNotes = form && form.getBoundingClientRect().top < win.innerHeight;
+    const item = atNotes ? origin : capture();
+    if (!item) return;
+    const items = read().filter(row => row && row.id !== item.id);
+    if (Number.isInteger(item.index)) items.push(item);
     try {
       win.localStorage.setItem(slot, JSON.stringify(items.slice(-100)));
     } catch { /* Reading remains available when storage is disabled. */ }
   }
+  function place(item) {
+    if (!same(item) || !Number.isInteger(item.index) || item.index < 0) return false;
+    const node = blocks()[item.index];
+    if (!node) return false;
+    const rect = node.getBoundingClientRect();
+    const fraction = Number.isFinite(item.fraction) ? Math.min(1, Math.max(0, item.fraction)) : 0;
+    const gap = Number.isFinite(item.gap) ? Math.min(48, Math.max(0, item.gap)) : 12;
+    const delta = rect.top - edge() + fraction * rect.height - gap;
+    if (Number.isFinite(delta)) scroller.scrollTop += delta;
+    else node.scrollIntoView({ block: "start", behavior: "instant" });
+    return true;
+  }
   win.addEventListener("pagehide", save);
-  return { save, restore() {
-    try {
-      const item = read().find(row => row && row.id === element.dataset.readerSource && row.revision === element.dataset.readerRevision);
-      if (!item || !Number.isInteger(item.index) || item.index < 0) return;
-      const node = blocks()[item.index];
-      if (!node) return;
-      const rect = node.getBoundingClientRect();
-      const fraction = Number.isFinite(item.fraction) ? Math.min(1, Math.max(0, item.fraction)) : 0;
-      const gap = Number.isFinite(item.gap) ? Math.min(48, Math.max(0, item.gap)) : 12;
-      const delta = rect.top - edge() + fraction * rect.height - gap;
-      if (Number.isFinite(delta)) scroller.scrollTop += delta;
-      else node.scrollIntoView({ block: "start", behavior: "instant" });
-    } catch { /* Older or unavailable local state has no saved position. */ }
-  }};
+  return {
+    save,
+    mark() { origin = capture(); },
+    back() {
+      const item = origin;
+      origin = null;
+      return place(item);
+    },
+    restore() {
+      origin = null;
+      return place(read().find(same));
+    },
+  };
 }

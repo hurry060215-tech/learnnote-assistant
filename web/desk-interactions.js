@@ -135,19 +135,23 @@ export function installInteractions({
       localStorage.getItem("learnnote.sidebar.collapsed") === "true",
     );
   } catch {}
+  function rememberPreference(key, value) {
+    // The current window can still sort, pin and collapse if storage is full.
+    try { localStorage.setItem(key, value); } catch {}
+  }
   $("menu").onclick = () => {
     if (document.body.classList.contains("focus-reading")) {
       document.body.classList.remove("focus-reading", "sidebar-collapsed");
       $("focusReading").textContent = "专注阅读";
       if (compactScreen()) document.body.classList.add("menu-open");
-      localStorage.setItem("learnnote.sidebar.collapsed", "false");
+      rememberPreference("learnnote.sidebar.collapsed", "false");
       updateSidebar();
       return;
     }
     if (compactScreen()) document.body.classList.toggle("menu-open");
     else {
       document.body.classList.toggle("sidebar-collapsed");
-      localStorage.setItem(
+      rememberPreference(
         "learnnote.sidebar.collapsed",
         String(document.body.classList.contains("sidebar-collapsed")),
       );
@@ -189,10 +193,11 @@ export function installInteractions({
     state.pinned = new Set();
     state.listSort = "updated";
   }
+  if (!["updated", "title", "active"].includes(state.listSort)) state.listSort = "updated";
   $("librarySort").value = state.listSort;
   $("librarySort").onchange = () => {
     state.listSort = $("librarySort").value;
-    localStorage.setItem("learnnote.library.sort", state.listSort);
+    rememberPreference("learnnote.library.sort", state.listSort);
     drawList();
   };
   $("notes").addEventListener("click", (event) => {
@@ -201,7 +206,7 @@ export function installInteractions({
     const key = button.dataset.pin;
     if (state.pinned.has(key)) state.pinned.delete(key);
     else state.pinned.add(key);
-    localStorage.setItem("learnnote.pinned", JSON.stringify([...state.pinned]));
+    rememberPreference("learnnote.pinned", JSON.stringify([...state.pinned]));
     drawList();
     [...$("notes").querySelectorAll("[data-pin]")]
       .find((el) => el.dataset.pin === key)
