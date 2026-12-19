@@ -2,29 +2,34 @@ import { api } from "/web/desk-api.js";
 
 // Only connection metadata crosses back into a page. Keys stay in the local
 // service/OS credential store, so changing browser or port does not lose them.
-export async function loadModelConnection(state) {
-  const epoch = state.modelSaveEpoch || 0;
-  const result = await api("/api/model/connection");
-  if (
-    epoch !== (state.modelSaveEpoch || 0) ||
-    document.getElementById("settingsDialog")?.dataset.unsaved
-  )
-    return result;
+function applyConnection(state, result) {
   if (result.model) {
     state.model = result.model;
     state.key = "";
-    localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model));
-  } else if (state.model.use_saved_connection) {
+  } else if (state.model?.use_saved_connection) {
     // The shared connection may have been cleared in another window. Do not
     // silently resurrect that endpoint from this page's localStorage.
     state.model = {};
     state.key = "";
-    localStorage.removeItem?.("learnnote.desk.model");
   }
+  try {
+    if (result.model) localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model));
+    else if (!state.model?.base_url) localStorage.removeItem?.("learnnote.desk.model");
+  } catch { /* The local service remains authoritative if storage is full or disabled. */ }
   state.modelConnectionReady = Boolean(result.model && result.configured);
   state.modelConnectionMessage = result.message;
   state.modelConnectionStorage = result.storage;
   window.dispatchEvent(new CustomEvent("learnnote:settings"));
+}
+
+export async function loadModelConnection(state) {
+  const epoch = state.modelSaveEpoch || 0;
+  const request = state.modelReadEpoch = (state.modelReadEpoch || 0) + 1;
+  const result = await api("/api/model/connection");
+  if (epoch === (state.modelSaveEpoch || 0) && request === state.modelReadEpoch &&
+      !document.getElementById("settingsDialog")?.dataset.unsaved) {
+    applyConnection(state, result);
+  }
   return result;
 }
 
@@ -83,36 +88,48 @@ export function installConnections({ state, notice }) {
     }
   };
   $("useOpenRouter").onclick = async () => {
-    const current =
-      $("provider").value === "openrouter" ? $("model").value.trim() : "";
+    const button = $("useOpenRouter");
+    if (button.disabled) return;
+    const fields = ["provider", "baseUrl", "model", "apiKey"];
+    const draft = fields.map(id => $(id).value);
+    const current = $("provider").value === "openrouter" ? $("model").value.trim() : "";
     const selection = {
       provider: "openrouter",
       base_url: "https://openrouter.ai/api/v1",
       model: current || "openrouter/auto",
       use_saved_connection: true,
+      use_connected_account: true,
     };
+    button.disabled = true;
+    const epoch = state.modelSaveEpoch = (state.modelSaveEpoch || 0) + 1;
     try {
       const result = await api("/api/model/connection", {
         method: "PUT",
         body: JSON.stringify(selection),
       });
-      state.model = result.model;
+      if (epoch !== state.modelSaveEpoch) return;
+      applyConnection(state, result);
+      if (!state.modelConnectionReady) {
+        notice(result.message || "OpenRouter 授权不可用，请重新登录。");
+        return;
+      }
+      if (!$("settingsDialog").open) return;
+      if (fields.some((id, i) => $(id).value !== draft[i])) {
+        $("settingsStatus").textContent = "已选择 OpenRouter，保存期间的新修改尚未保存。";
+        window.LearnNoteSettings?.updateDirty();
+        return;
+      }
+      if (![...$("provider").options].some((item) => item.value === "openrouter"))
+        $("provider").add(new Option("OpenRouter", "openrouter"));
+      $("provider").value = "openrouter";
+      $("baseUrl").value = state.model.base_url;
+      $("model").value = state.model.model;
+      $("apiKey").value = "";
+      window.LearnNoteSettings?.modelSaved();
+      notice("已选择 OpenRouter 连接，可继续选择模型或开始整理。");
     } catch (error) {
-      notice(error.message);
-      return;
-    }
-    state.key = "";
-    state.modelConnectionReady = true;
-    localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model));
-    if (![...$("provider").options].some((item) => item.value === "openrouter"))
-      $("provider").add(new Option("OpenRouter", "openrouter"));
-    $("provider").value = "openrouter";
-    $("baseUrl").value = state.model.base_url;
-    $("model").value = state.model.model;
-    $("apiKey").value = "";
-    window.LearnNoteSettings?.modelSaved();
-    window.dispatchEvent(new CustomEvent("learnnote:settings"));
-    notice("已选择 OpenRouter 连接，可继续选择模型或开始整理。");
+      if (epoch === state.modelSaveEpoch) notice(error.message);
+    } finally { button.disabled = false; }
   };
   $("disconnectOpenRouter").onclick = async () => {
     try {

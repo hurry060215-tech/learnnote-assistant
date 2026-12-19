@@ -251,6 +251,7 @@ class ModelConnectionSaveRequest(BaseModel):
     model: str = Field(min_length=1, max_length=256)
     api_key: str = Field(default="", max_length=8192)
     use_saved_connection: bool = False
+    use_connected_account: bool = False
 
 
 @system_router.get("/api/model/connection")

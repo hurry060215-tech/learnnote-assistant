@@ -231,6 +231,35 @@ class SelectedModelPersistenceTests(unittest.TestCase):
             response = self.client.put("/api/model/connection", json={**self.selection, "base_url": endpoint}, headers=self.origin)
             self.assertEqual(response.status_code, 422)
 
+    def test_explicit_linked_account_overrides_same_endpoint_manual_key_and_survives_restart(self):
+        endpoint = saved_models.OPENROUTER_BASE
+        args = {"provider": "openrouter", "base_url": endpoint, "model": "openrouter/auto"}
+        self.save(**args, api_key="test-secret-manual")
+        with patch.object(saved_models, "read_connection", return_value="test-secret-account"):
+            self.save(**args, api_key="", use_saved_connection=True)
+            self.assertEqual(connected_api_key(saved_models.resolve_model_options(TaskOptions())), "test-secret-manual")
+            self.save(**args, api_key="", use_saved_connection=True, use_connected_account=True)
+            self.assertIn("test-secret-manual", self.vault.values(), "Selecting an account must not delete a stored key")
+            saved_models._selected_sessions.clear()
+            self.assertEqual(connected_api_key(saved_models.resolve_model_options(TaskOptions())), "test-secret-account")
+        with patch.object(saved_models, "read_connection", return_value=""):
+            self.assertFalse(saved_models.selected_connection_status()["configured"])
+            self.assertEqual(connected_api_key(saved_models.resolve_model_options(TaskOptions())), "")
+        self.assertNotIn("test-secret", (self.root / "model-connection.json").read_text(encoding="utf-8"))
+
+    def test_unavailable_or_ambiguous_account_cannot_replace_existing_selection(self):
+        self.save()
+        preferred = {"provider": "openrouter", "base_url": saved_models.OPENROUTER_BASE,
+                     "model": "openrouter/auto", "use_saved_connection": True, "use_connected_account": True}
+        with patch.object(saved_models, "read_connection", return_value="") as read:
+            for change in ({"provider": "custom"}, {"base_url": saved_models.OPENROUTER_BASE + "/other"},
+                           {"api_key": "test-secret-other"}, {"use_saved_connection": False}, {}):
+                result = self.client.put("/api/model/connection", headers=self.origin, json={**preferred, **change})
+                self.assertEqual(result.status_code, 422)
+                self.assertNotIn("test-secret", result.text)
+            read.assert_called_once()
+        self.assertEqual(connected_api_key(saved_models.resolve_model_options(TaskOptions())), self.selection["api_key"])
+
     def test_local_no_key_and_existing_openrouter_authorization_are_supported(self):
         self.save(provider="local", base_url="http://127.0.0.1:1234/v1", model="local-model", api_key="")
         result = self.client.get("/api/model/connection").json()

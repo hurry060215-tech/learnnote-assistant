@@ -165,7 +165,10 @@ def selected_connection_status() -> dict:
                 "configured": configured, "storage": storage, "message": message}
 
 
-def save_selected_connection(provider: str, base_url: str, model: str, api_key: str = "", *, use_saved_connection: bool = False) -> dict:
+def save_selected_connection(
+    provider: str, base_url: str, model: str, api_key: str = "", *,
+    use_saved_connection: bool = False, use_connected_account: bool = False,
+) -> dict:
     if PUBLIC_DEPLOYMENT:
         raise ValueError("模型连接仅在本机工作台保存。")
     base = validate_connection_base(base_url)
@@ -175,6 +178,8 @@ def save_selected_connection(provider: str, base_url: str, model: str, api_key: 
     key = api_key.strip()
     if len(key) > 8192:
         raise ValueError("API Key 长度超出限制。")
+    if use_connected_account and (provider != "openrouter" or base != OPENROUTER_BASE or key or not use_saved_connection):
+        raise ValueError("使用已连接账号时，请选择 OpenRouter 官方地址并留空 API Key。")
     with _lock:
         storage, source = "none", "none"
         previous = _read_selected()
@@ -190,7 +195,13 @@ def save_selected_connection(provider: str, base_url: str, model: str, api_key: 
                 # its metadata and let the caller retry after unlocking the vault.
                 old_stored = read_secret(name)
         if not key and use_saved_connection:
-            if previous and previous["base_url"] == base:
+            if use_connected_account:
+                # Explicitly choosing OAuth must not reuse a previous manual key
+                # at the same endpoint or delete that separately stored key.
+                if not read_connection():
+                    raise ValueError("OpenRouter 授权已不可用，请重新登录。")
+                source, storage = "openrouter", connection_storage()
+            elif previous and previous["base_url"] == base:
                 source, storage = previous["credential_source"], previous["storage"]
             elif base == OPENROUTER_BASE and read_connection():
                 source, storage = "openrouter", connection_storage()
