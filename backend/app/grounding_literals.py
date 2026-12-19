@@ -47,7 +47,8 @@ def _chinese_integer(number: int) -> str:
     return result[1:] if result.startswith("一十") else result
 
 
-def _literal_number(value: str) -> Decimal | None:
+def literal_number(value: str) -> Decimal | None:
+    """Parse canonical Arabic or Chinese numerals without inferring units."""
     value = value.replace("负", "-", 1) if value.startswith("负") else value.replace("正", "+", 1) if value.startswith("正") else value
     if re.fullmatch(r"[+-]?\d+(?:\.\d+)?", value):
         return Decimal(value)
@@ -82,7 +83,7 @@ def literal_quantities(text: str) -> set[tuple[str, str, str, str, str]]:
     for match in _AMOUNT.finditer(text):
         before = _QUALIFIER_BEFORE.search(text[max(0, match.start() - 16):match.start()])
         after = _QUALIFIER_AFTER.match(text[match.end():match.end() + 6])
-        number = _literal_number(match["number"])
+        number = literal_number(match["number"])
         if number is None:
             value = "literal:" + match["number"]
         else:

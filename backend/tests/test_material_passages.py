@@ -32,11 +32,28 @@ class MaterialPassageTests(unittest.TestCase):
                 citation, = result["citations"]
                 piece = citation["excerpt"]
                 self.assertIn("Topology", piece)
+                self.assertEqual(citation["matched_text"], "Topology")
                 self.assertIn(piece, result["answer"])
                 self.assertLessEqual(len(piece), 1200)
                 start = citation["excerpt_start"] * 2
                 utf16 = text.encode("utf-16-le")
                 self.assertEqual(utf16[start:start + len(piece.encode("utf-16-le"))], piece.encode("utf-16-le"))
+
+    def test_nested_highlights_use_utf16_for_the_original_and_excerpt(self):
+        term = "🌿光合作用"
+        original = "🌳草地的观察。" * 265 + term + "需要阳光。" * 240
+        answer = self.ask([original], term)
+        citation, = answer["citations"]
+        full = original.encode("utf-16-le")
+        piece = citation["excerpt"].encode("utf-16-le")
+        offset = 2 * citation["excerpt_start"]
+        self.assertEqual(full[offset:offset + len(piece)], piece)
+        start = 2 * citation["match_start"]
+        self.assertEqual(term, citation["matched_text"])
+        self.assertEqual(piece[start:start + len(term.encode("utf-16-le"))], term.encode("utf-16-le"))
+        summary = self.ask([original], skill_card("note.summary")["example"], "note.summary")
+        self.assertNotIn("matched_text", summary["citations"][0])
+        self.assertNotIn("match_start", summary["citations"][0])
 
     def test_selection_prioritizes_the_full_original_over_partial_matches(self):
         target = "梯度下降用于寻找函数的局部低点。"
@@ -117,6 +134,62 @@ class MaterialPassageTests(unittest.TestCase):
                 self.assertIn("测量值为 ____°C，重复测量仍为 ____°C，编号为 142 和 420。", prompt)
                 self.assertIn(text, solution)
                 self.assertEqual(answer["citations"], [{"label": "第 1 段", "evidence_id": "e1"}])
+
+    def test_earlier_prompt_does_not_reveal_later_measurement_and_vice_versa(self):
+        rows = [
+            "路面读数是四十二摄氏度，树荫下是三十四摄氏度。",
+            "The lab temperature was 34.0 °C before the ice dropped it to 8 degrees Celsius.",
+            "第二处观测到 42.0℃，风速未测量，不能推断变化。",
+        ]
+        answer = self.ask(rows, "出题", "study.quiz")
+        prompts, solutions = answer["answer"].split("## 参考答案")
+        self.assertIn("路面读数是____摄氏度，树荫下是三十四摄氏度。", prompts)
+        self.assertIn("34.0 °C before the ice dropped it to ____ degrees Celsius", prompts)
+        self.assertNotIn("42", prompts)
+        self.assertEqual(answer["evidence_ids"], ["e1", "e2"])
+        self.assertIn(rows[0], solutions)
+        self.assertIn(rows[1], solutions)
+        self.assertNotIn(rows[2], solutions)
+
+    def test_concepts_are_not_given_away_by_other_prompts(self):
+        rows = [
+            "惯性是物体保持静止或匀速直线运动状态的性质。",
+            "质量是衡量物体惯性大小的物理量。",
+            "速度是描述物体运动快慢与方向的物理量。",
+        ]
+        answer = self.ask(rows, "出题", "study.quiz")
+        prompts, _ = answer["answer"].split("## 参考答案")
+        self.assertNotIn("惯性", prompts)
+        self.assertNotIn("速度", prompts)
+        self.assertEqual(answer["evidence_ids"], ["e1", "e3"])
+
+    def test_numbers_are_compared_literally_without_converting_units(self):
+        for text, expected in [
+            ("第一个箱子的净重为三十千克，复测为 30 kg。", "第一个箱子的净重为____千克，复测为 ____ kg。"),
+            ("观测时气温为三十摄氏度，第二处温度也是 30.0°C。", "观测时气温为____摄氏度，第二处温度也是 ____°C。"),
+            ("The track measures 1,240 metres, confirmed as 1240 m.", "The track measures ____ metres, confirmed as ____ m."),
+            ("同一路段长 ２．５ 公里，重新测量后为 2.50 km。", "同一路段长 ____ 公里，重新测量后为 ____ km。"),
+        ]:
+            with self.subTest(text=text):
+                result = self.ask([text], "出题", "study.quiz")
+                prompts, answers = result["answer"].split("## 参考答案")
+                self.assertIn(expected, prompts)
+                self.assertIn(text, answers)
+
+    def test_ambiguous_values_tables_code_and_unparsed_words_preserve_extracts(self):
+        for text in [
+            "室内温度为 30°C，桌子的净重为 30 千克。",
+            "| 地点 | 温度 | 湿度 |\n|---|---|---|\n| 测量点 A | 42°C | 31% |",
+            "测量点 A\t实验区域西侧\t42°C\t相对湿度 31%",
+            "```text\nThe air temperature was 38°C on Tuesday.\n```",
+            "The sample remained in place for one hundred twenty seconds.",
+            "该项的人工记录有疑问，样品的重量共一百一千克。",
+        ]:
+            with self.subTest(text=text):
+                answer = self.ask([text], "出题", "study.quiz")
+                self.assertEqual(answer["mode"], "local_source_extract")
+                self.assertIn(text, answer["answer"])
+                self.assertNotIn("## 参考答案", answer["answer"])
 
     def test_practice_falls_back_to_another_eligible_anchor(self):
         texts = [f"地点 {i} 测定的全天最高温度为 {i + 10}°C，记录在表中。" for i in range(9)]

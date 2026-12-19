@@ -71,12 +71,19 @@ def _rank(items: list[dict], question: str, broad: bool) -> list[tuple[dict, str
     return [(item, term) for _, item, term in ranked]
 
 
+def _utf16_length(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
 def _excerpt(text: str, term: str, citation: dict) -> str:
     if len(text) <= EXCERPT_LIMIT:
         return text
     start, piece = matched_excerpt(text, term, EXCERPT_LIMIT)
     # Browser offsets count UTF-16 units. Markers are presentation only.
-    citation.update(excerpt=piece, excerpt_start=len(text[:start].encode("utf-16-le")) // 2)
+    citation.update(excerpt=piece, excerpt_start=_utf16_length(text[:start]))
+    hit = re.search(re.escape(term), piece, re.I) if term else None
+    if hit:
+        citation.update(matched_text=hit.group(), match_start=_utf16_length(piece[:hit.start()]))
     return ("…" if start else "") + piece + ("…" if start + len(piece) < len(text) else "")
 
 
