@@ -17,6 +17,39 @@ smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
 
 
+class PanelDeliveryTests(unittest.TestCase):
+    def test_progress_bar_state_confirms_the_clip_without_waiting_for_timeout(self):
+        panel = Mock()
+        clip = {"start": 1.25, "end": 5.75}
+        final = {"taskId": "clip", "progress": 100, "state": "success"}
+        with patch.object(smoke, "eval_page", side_effect=[{"clicked": True}, final]) as evaluate, \
+             patch.object(smoke, "request_json", return_value={"task": {"id": "clip", "learning_range": clip}}), \
+             patch.object(smoke.time, "sleep") as wait:
+            self.assertEqual(smoke.submit_sidepanel_task(panel, "http://127.0.0.1", previous_id="whole", expected_range=clip), final)
+            self.assertIn("progress?.dataset?.state", evaluate.call_args.args[1])
+            wait.assert_not_called()
+
+    def test_disabled_duplicate_and_incorrect_range_do_not_pass(self):
+        for clicked, task, status, reason in [
+            (False, "", "", "unavailable"),
+            (True, "old", "success", "reused"),
+            (True, "new", "success", "range"),
+            (True, "new", "error", "send failed"),
+        ]:
+            result = {"taskId": task, "progress": 100, "state": status}
+            with self.subTest(reason=reason), patch.object(smoke, "eval_page", side_effect=[{"clicked": clicked}, result]), \
+                 patch.object(smoke, "request_json", return_value={"task": {"id": "new", "learning_range": {}}}):
+                with self.assertRaisesRegex(AssertionError, reason):
+                    smoke.submit_sidepanel_task(Mock(), "http://127.0.0.1", previous_id="old", expected_range={"start": 1.25, "end": 5.75})
+
+    def test_progress_alone_is_not_a_terminal_state(self):
+        states = [{"clicked": True}, {"taskId": "new", "progress": 100, "state": ""}]
+        with patch.object(smoke, "eval_page", side_effect=states), patch.object(smoke.time, "sleep"), \
+             patch.object(smoke.time, "monotonic", side_effect=[0, 0.1, 30.1]):
+            with self.assertRaisesRegex(AssertionError, "30 seconds"):
+                smoke.submit_sidepanel_task(Mock(), "http://127.0.0.1")
+
+
 class ExtensionSmokeIsolationTests(unittest.TestCase):
     def test_browser_profile_and_logs_follow_the_isolated_data_directory(self) -> None:
         source = (ROOT / "scripts" / "e2e-extension-smoke.py").read_text(encoding="utf-8")
