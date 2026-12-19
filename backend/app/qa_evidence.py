@@ -160,12 +160,26 @@ def qa_evidence_prompt(citations: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def matched_excerpt(text: str, term: str, limit: int) -> tuple[int, str]:
+    """Keep the requested words in view without changing the source text."""
+    match = re.search(re.escape(term), text, re.I) if term and len(text) > limit else None
+    if not match:
+        return 0, text[:limit]
+    start = min(len(text) - limit, max(0, match.start() - max(0, limit - len(term)) // 2))
+    return start, text[start:start + limit]
+
+
 def local_task_answer(question: str, citations: list[dict]) -> tuple[str, list[dict]]:
     if not citations:
         return "现有笔记、字幕和画面索引中没有找到与这个问题相关的内容。", []
     excerpts = []
+    terms = sorted(question_terms(question), key=lambda term: (-len(term), term))
     for citation in citations[:3]:
-        text = clip_text(str(citation.get("text") or ""), 360)
+        body = " ".join(str(citation.get("text") or "").split())
+        lowered = body.lower()
+        term = next((word for word in terms if word in lowered), "")
+        start, piece = matched_excerpt(body, term, 360)
+        text = ("…" if start else "") + piece + ("…" if start + len(piece) < len(body) else "")
         if text:
             excerpts.append(f"- {text}")
     if not excerpts:

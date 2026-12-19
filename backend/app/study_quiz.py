@@ -42,20 +42,33 @@ def _cloze_subject(quote: str):
     return expected, prompt
 
 
-def document_practice(items: list[dict], eligible) -> tuple[str, list[dict]]:
+# A measurement is a whole token. Do not leave a minus sign or a leading
+# thousands group in the prompt, or mask "42" inside "142" or "42.5".
+_NUMBER_START = r"(?<![a-zA-Z0-9_.+−^/-])(?<!\d,)"
+_MEASUREMENT = re.compile(
+    _NUMBER_START + r"[+−-]?(?:\d{1,3}(?:,\d{3}){1,3}|\d{1,8})(?:\.\d+)?"
+    r"(?=\s*(?:°C|℃|摄氏度|%|％|公里|千米|米|千克|分钟|秒))"
+)
+
+
+def document_practice(items: list[dict], eligible, *, focus: dict[str, str] | None = None) -> tuple[str, list[dict]]:
     """A local, unscored recall prompt. Keep the source-exact sentence for review."""
     prompts, answers, sources = [], [], []
     for item in items:
         if not eligible(item) or (item.get("metadata") or {}).get("ocr_performed"):
             continue
+        term = (focus or {}).get(item["evidence_id"], "").lower()
         for line in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n", str(item.get("text") or "")):
             text = line.strip()
+            if term not in text.lower():
+                continue
             if not 16 <= len(text) <= 280 or text.startswith(("#", ">", "`")) or "____" in text:
                 continue
             # Prefer a measured value over masking a whole introductory clause.
-            value = re.search(r"(?<![A-Za-z0-9_.+\-])\d{1,8}(?:\.\d+)?(?=\s*(?:°C|℃|%|公里|米|千克|分钟|秒))", text)
+            value = _MEASUREMENT.search(text)
             if value:
-                prompt = text[:value.start()] + "____" + text[value.end():]
+                repeated = _NUMBER_START + re.escape(value.group()) + r"(?!\d|[.,]\d)"
+                prompt = re.sub(repeated, "____", text)
             else:
                 cloze = _cloze_subject(text)
                 if not cloze:
