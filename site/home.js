@@ -42,7 +42,9 @@ measureControls.forEach(button => {
   button.addEventListener("click", () => {
     selectObservation(button.dataset.measure || button.dataset.clip);
     if (button.dataset.clip || location.hash.startsWith("#cue-")) {
-      rememberPanel("demo-source", false);
+      // An explicit jump to another clip should be reversible. Repeated
+      // measurement changes on the overview still share one history entry.
+      rememberPanel("demo-source", Boolean(button.dataset.clip));
     }
   });
 });

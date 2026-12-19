@@ -343,7 +343,8 @@ from the bundled microclimate lesson. Visitors can compare road and air readings
 follow 00:44 or 01:05 into the matching original video and caption, and try a
 personal reflection held only in the page. Shared cue links and browser history
 keep the measurement choice, quotation, captions and clip in sync. Enter and
-Space both activate the selected tab. Keep the example readable without
+Space both activate the selected tab. Explicit clip selections add one history
+entry, so Back and Forward move between the two excerpts without losing the note. Keep the example readable without
 JavaScript and stop the clip when readers leave its tab. Capture the actual
 sample note and its source dialog in both themes, label the pictured version,
 and retain the last verified public download tag during release preparation.
