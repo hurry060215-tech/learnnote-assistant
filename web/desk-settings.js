@@ -1,5 +1,5 @@
 import { createReadingSettingsAdapter, normalizeReading, applyReadingAppearance } from "/web/reading-settings.js";
-import { installModelCatalog } from "/web/desk-model-catalog.js?v=step-20261214";
+import { installModelCatalog } from "/web/desk-model-catalog.js?v=endpoint-20261219";
 import { api, escapeHtml as esc } from "/web/desk-api.js";
 import { usageCoverage } from "/web/usage-coverage.js";
 import { installDataMigration } from "/web/data-migration.js";
@@ -61,21 +61,76 @@ export function installSettings(ctx) {
             ? "保存阅读与外观"
             : "保存处理设置";
       $("savePreferences").hidden = key === "storage" || key === "usage" || key === "updates";
+      footer.hidden = key === "updates";
       if (key === "usage") loadUsage();
       if (key === "updates") window.LearnNoteUpdates?.refresh?.(false);
     };
   }
-  panes.updates.innerHTML =
-    "<p class='muted'>正式频道只从 LearnNote 官方发布源读取版本信息。下载在后台进行，只有你点击“重启并更新”时才会安装；普通服务器部署只显示版本说明，不具备本机安装能力。</p>" +
-    "<div class='update-center-grid'>" +
-    "<section class='update-card' aria-labelledby='updateClientHeading'><h4 id='updateClientHeading'>桌面客户端</h4><p id='updateClientVersion' class='settings-status'>当前版本：读取中…</p><p id='updateClientAvailability' class='muted' role='status'></p></section>" +
-    "<section class='update-card' aria-labelledby='updateExtensionHeading'><h4 id='updateExtensionHeading'>浏览器扩展</h4><p id='updateExtensionVersion' class='settings-status'>当前版本：读取中…</p><p id='updateExtensionAvailability' class='muted' role='status'></p><div class='settings-inline-actions'><button type='button' id='downloadExtensionUpdate' hidden>下载解压版更新</button><button type='button' id='cancelExtensionUpdate' hidden>取消下载</button><button type='button' id='applyExtensionUpdate' hidden>更新并打开扩展页</button></div></section>" +
-    "</div>" +
-    "<label class='check'><input type='checkbox' id='updateAutoCheck' checked>启动后每 24 小时检查一次正式版</label>" +
-    "<label class='check'><input type='checkbox' id='updateAutoDownload' checked>发现正式版后在后台下载完整安装包</label>" +
-    "<div class='settings-inline-actions'><button type='button' id='checkUpdates'>立即检查</button><button type='button' id='downloadUpdate' hidden>后台下载</button><button type='button' id='cancelUpdate' hidden>取消下载</button><button type='button' class='primary' id='applyUpdate' hidden>重启并更新</button><a class='tool-link' id='updateReleaseLink' hidden target='_blank' rel='noreferrer'>查看版本说明 ↗</a></div>" +
-    "<p id='updateDownloadStatus' class='settings-status' role='status' aria-live='polite'></p>";
+  panes.updates.innerHTML = `
+    <h3>更新中心</h3>
+    <div class="settings-inline-actions">
+      <button type="button" id="checkUpdates">立即检查</button>
+      <a class="tool-link" id="updateReleaseLink" hidden target="_blank" rel="noreferrer">查看版本说明 ↗</a>
+    </div>
+    <div class="update-center-grid">
+      <section class="update-card" aria-labelledby="updateClientHeading">
+        <h4 id="updateClientHeading">桌面客户端</h4>
+        <p id="updateClientVersion">当前版本：读取中…</p>
+        <p id="updateClientAvailability" role="status"></p>
+        <p id="updateDownloadStatus" role="status" aria-live="polite"></p>
+        <div class="settings-inline-actions">
+          <button type="button" id="downloadUpdate" hidden>下载安装包</button>
+          <button type="button" id="cancelUpdate" hidden>取消下载</button>
+          <button type="button" class="primary" id="applyUpdate" hidden>重启并更新</button>
+        </div>
+      </section>
+      <section class="update-card" aria-labelledby="updateExtensionHeading">
+        <h4 id="updateExtensionHeading">浏览器扩展</h4>
+        <p id="updateExtensionVersion">随附版本：读取中…</p>
+        <p id="updateExtensionAvailability" role="status"></p>
+        <div class="settings-inline-actions">
+          <button type="button" id="downloadExtensionUpdate" hidden>下载解压版更新</button>
+          <button type="button" id="cancelExtensionUpdate" hidden>取消下载</button>
+          <button type="button" id="applyExtensionUpdate" hidden>更新并打开扩展页</button>
+        </div>
+      </section>
+    </div>
+    <label class="check"><input type="checkbox" id="updateAutoCheck" checked>每 24 小时检查一次正式版</label>
+    <label class="check"><input type="checkbox" id="updateAutoDownload" checked>自动下载安装包，确认后再安装</label>
+    <p id="updatePreferenceStatus" role="status"></p>`;
   let updateStatus = null, updateDownload = null, extensionDownload = null, updatePolling = 0, updateRead = null, applyingUpdate = false;
+  let preferenceRevision = 0, preferenceSaving = false, applyingExtension = false;
+  const activeTransfer = transfer => ["downloading", "cancelling"].includes(transfer?.phase);
+  const matchingReceipt = (transfer, version, asset) => Boolean(
+    transfer?.phase === "ready" && transfer.path && version && transfer.version === version &&
+    (!transfer.sha256 || transfer.sha256 === asset?.sha256)
+  );
+  function synchronizeUpdatePolling() {
+    if (activeTransfer(updateDownload) || activeTransfer(extensionDownload)) {
+      if (!updatePolling) updatePolling = setInterval(() => refreshUpdates(false), 500);
+    } else {
+      clearInterval(updatePolling);
+      updatePolling = 0;
+    }
+  }
+  function transferMessage(transfer, ready) {
+    if (!transfer || transfer.phase === "idle") return "";
+    const version = transfer.version ? " v" + transfer.version : "";
+    if (transfer.phase === "downloading") {
+      const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB"
+        : bytes >= 1024 ? Math.round(bytes / 1024) + " KB" : bytes + " 字节";
+      const done = size(transfer.downloaded_bytes || 0);
+      const progress = transfer.total_bytes ? done + " / " + size(transfer.total_bytes) + "（" + Math.round(transfer.progress || 0) + "%）" : done;
+      return "正在下载" + version + "，" + progress;
+    }
+    if (transfer.phase === "cancelling") return "正在取消下载…";
+    if (transfer.phase === "cancelled") return "已取消下载，保留原版本。";
+    if (transfer.phase === "failed") return "下载失败。请检查网络和磁盘空间后重试。";
+    if (transfer.phase === "ready") return ready
+      ? version.trim() + " 已下载并校验。"
+      : "已下载的文件与当前版本信息不匹配，请检查版本后重新下载。";
+    return "";
+  }
   async function updateAction(component, action, version) {
     const body = JSON.stringify({component, action, version});
     const intent = await api("/api/update/intent", {method:"POST", body});
@@ -115,47 +170,55 @@ export function installSettings(ctx) {
     updateStatus = result;
     const current = result?.current || {};
     const latest = result?.latest;
-    $("updateClientVersion").textContent = "当前版本：v" + (current.client_version || "未知");
-    $("updateExtensionVersion").textContent = "当前版本：" + (current.extension_version ? "v" + current.extension_version : "未连接");
+    $("updateClientVersion").textContent = "当前版本：" + (current.client_version ? "v" + current.client_version : "读取中…");
+    $("updateExtensionVersion").textContent = "随附版本：" + (current.extension_version ? "v" + current.extension_version : "未检测到");
     const clientAvailable = Boolean(result?.client_update_available && latest?.version);
-    $("updateClientAvailability").textContent = clientAvailable
-      ? "发现正式版 v" + latest.version + (latest.client?.installable ? "，安装包已通过来源与校验信息检查。" : "，当前资产暂不可自动安装。")
-      : result?.ok ? "当前已是最新正式版，或当前开发版本不低于正式版。" : "暂时无法检查正式版" + (result?.error ? "：" + result.error : "");
     const manualUpdate = result?.capabilities?.manual_update_message || "";
-    if (manualUpdate) $("updateClientAvailability").textContent += " " + manualUpdate;
-    $("updateAutoDownload").disabled = !result?.capabilities?.download;
-    const ext = result?.extension || {};
-    const extLatest = latest?.extension;
-    const extAvailable = Boolean(result?.extension_update_available && extLatest?.available);
-    $("updateExtensionAvailability").textContent = extAvailable
-      ? "发现扩展 v" + (extLatest.version || latest.version) + "。商店版由 Chrome / Edge 自己更新；受管理解压版可下载到固定目录。"
-      : ext.compatibility === "compatible"
-        ? "协议兼容。商店版由 Chrome / Edge 自己更新；受管理解压版由客户端维护固定目录。"
-        : ext.current_version ? "版本信息待扩展下一次心跳确认；客户端不会仅因补丁号不同阻断使用。" : "尚未连接扩展；安装方式和商店审核状态不会影响客户端更新。";
+    const clientStatus = !result?.ok
+      ? (result?.error || "暂时无法检查正式版，请稍后重试。") + (latest?.version ? " 上次记录为 v" + latest.version + "。" : "")
+      : !latest?.version ? "尚未检查正式版本，可点击“立即检查”。"
+        : clientAvailable ? "发现正式版 v" + latest.version + "。"
+          : current.client_version === latest.version ? "已是最新正式版。" : "当前正式版为 v" + latest.version + "。";
     const bridge = updateBridge();
-    const canDownload = Boolean(clientAvailable && latest?.client?.installable && result?.capabilities?.download && bridge);
-    $("downloadUpdate").hidden = !canDownload || ["downloading", "cancelling", "ready"].includes(updateDownload?.phase);
-    $("cancelUpdate").hidden = !["downloading", "cancelling"].includes(updateDownload?.phase);
-    $("applyUpdate").hidden = !(result?.capabilities?.apply && updateDownload?.phase === "ready" && updateDownload?.path);
+    const canDownload = Boolean(clientAvailable && latest.client?.installable && result.capabilities?.download && bridge);
+    const alreadyInstalled = Boolean(current.client_version && updateDownload?.phase === "ready" &&
+      current.client_version === updateDownload.version);
+    const clientReady = Boolean(!alreadyInstalled && result?.capabilities?.apply && bridge &&
+      matchingReceipt(updateDownload, latest?.version, latest?.client));
+    const showingProgress = activeTransfer(updateDownload) && updateDownload.version === latest?.version;
+    $("updateClientAvailability").textContent = result?.ok && (clientReady || showingProgress) && !manualUpdate
+      ? "" : clientStatus + (manualUpdate ? " " + manualUpdate
+        : clientAvailable && !canDownload && !clientReady ? " 请从发布页查看安装说明。" : "");
+    $("updateAutoCheck").disabled = preferenceSaving;
+    $("updateAutoDownload").disabled = preferenceSaving || !result?.capabilities?.download;
+    $("downloadUpdate").hidden = !canDownload || activeTransfer(updateDownload) || clientReady;
+    $("cancelUpdate").hidden = !activeTransfer(updateDownload);
+    $("cancelUpdate").disabled = updateDownload?.phase === "cancelling";
+    $("applyUpdate").hidden = !clientReady;
     const releaseUrl = latest?.page_url || latest?.release_url;
     $("updateReleaseLink").hidden = !releaseUrl;
     if (releaseUrl) $("updateReleaseLink").href = releaseUrl;
-    if (manualUpdate) $("updateDownloadStatus").textContent = "";
-    else if (updateDownload?.phase && updateDownload.phase !== "idle") {
-      const done = updateDownload.downloaded_bytes || 0, total = updateDownload.total_bytes || 0;
-      $("updateDownloadStatus").textContent = updateDownload.phase === "downloading"
-        ? "正在后台下载 v" + updateDownload.version + "：" + (total ? done.toLocaleString() + " / " + total.toLocaleString() + " 字节（" + (updateDownload.progress || 0) + "%）" : done.toLocaleString() + " 字节")
-        : updateDownload.phase === "ready" ? "下载完成并已校验。确认没有进行中的任务后，可点击“重启并更新”。"
-          : updateDownload.phase === "failed" ? "下载失败：" + (updateDownload.error || "请重试")
-            : updateDownload.phase === "cancelled" ? "下载已取消，原程序未改变。" : "正在取消下载…";
-    }
-    const canExtensionDownload = Boolean(extAvailable && extLatest?.url && extLatest?.sha256 && bridge?.start_extension_update_download);
-    $("downloadExtensionUpdate").hidden = !canExtensionDownload || ["downloading", "cancelling", "ready"].includes(extensionDownload?.phase);
-    $("cancelExtensionUpdate").hidden = !["downloading", "cancelling"].includes(extensionDownload?.phase);
-    $("applyExtensionUpdate").hidden = !(extensionDownload?.phase === "ready" && extensionDownload?.path);
+    $("updateDownloadStatus").textContent = manualUpdate || alreadyInstalled ? "" : transferMessage(updateDownload, clientReady);
+    const extLatest = latest?.extension;
+    const extVersion = extLatest?.version || latest?.version;
+    const extensionInstalled = Boolean(extVersion && extVersion === current.extension_version);
+    const extAvailable = Boolean(!extensionInstalled && result?.extension_update_available && extLatest?.available);
+    const canDownloadExtension = Boolean(extAvailable && extLatest?.url && extLatest?.sha256 && bridge?.start_extension_update_download);
+    const extensionReady = Boolean(extAvailable && extLatest?.sha256 && bridge?.apply_extension_update &&
+      matchingReceipt(extensionDownload, extVersion, extLatest));
+    const extensionStatus = extAvailable
+      ? (result.ok ? "发现扩展 v" : "上次记录的扩展为 v") + extVersion + "。商店版由浏览器更新。"
+      : "商店版由浏览器更新，解压版更新后需重新加载。";
+    $("updateExtensionAvailability").textContent = !extensionInstalled && transferMessage(extensionDownload, extensionReady) || extensionStatus;
+    $("downloadExtensionUpdate").hidden = !canDownloadExtension || activeTransfer(extensionDownload) || extensionReady;
+    $("cancelExtensionUpdate").hidden = !activeTransfer(extensionDownload);
+    $("cancelExtensionUpdate").disabled = extensionDownload?.phase === "cancelling";
+    $("applyExtensionUpdate").hidden = !extensionReady;
+    synchronizeUpdatePolling();
   }
   async function readUpdateStatus(force = false) {
     if (updateRead && !force) return updateRead;
+    const revision = preferenceRevision;
     const pending = (async () => {
       const bridge = updateBridge();
       let result;
@@ -165,8 +228,9 @@ export function installSettings(ctx) {
       if (updateRead !== pending) return result;
       updateDownload = result.download || updateDownload || { phase: "idle" };
       extensionDownload = result.extension_download || extensionDownload || { phase: "idle" };
-      if (![updateDownload.phase, extensionDownload.phase].some(phase => ["downloading", "cancelling"].includes(phase))) clearInterval(updatePolling);
-      if (result.preferences) {
+      if (revision !== preferenceRevision || preferenceSaving) {
+        result = { ...result, preferences: updateStatus?.preferences };
+      } else if (result.preferences) {
         $("updateAutoCheck").checked = result.preferences.auto_check !== false;
         $("updateAutoDownload").checked = result.preferences.auto_download !== false;
         saved(["updates"]);
@@ -176,11 +240,15 @@ export function installSettings(ctx) {
     })();
     updateRead = pending;
     try { return await pending; }
-    finally { if (updateRead === pending) updateRead = null; }
+    catch (error) {
+      if (updateRead !== pending) return null;
+      throw error;
+    } finally { if (updateRead === pending) updateRead = null; }
   }
   async function startUpdateDownload() {
     const latest = updateStatus?.latest, bridge = updateBridge();
-    if (!updateStatus?.capabilities?.download || !latest?.client?.installable || !bridge) return;
+    if (!updateStatus?.capabilities?.download || !latest?.client?.installable || !bridge ||
+        activeTransfer(updateDownload) || matchingReceipt(updateDownload, latest.version, latest.client)) return;
     try {
       updateDownload = bridge.start_update_download
         ? await bridge.start_update_download(latest.version, latest.client.url, latest.client.sha256)
@@ -191,15 +259,15 @@ export function installSettings(ctx) {
         updateDownload = { phase: "ready", version: latest.version, path: result.path, progress: 100 };
         renderUpdateCenter(updateStatus);
       }
-      clearInterval(updatePolling);
-      updatePolling = setInterval(() => readUpdateStatus(false).catch(() => {}), 500);
     } catch (error) {
       updateDownload = { phase: "failed", error: error.message };
       renderUpdateCenter(updateStatus);
     }
   }
   async function applyPreparedUpdate() {
-    if (!updateStatus?.capabilities?.apply || applyingUpdate || !updateDownload?.path || !updateStatus?.latest || !updateBridge()) return;
+    if (!updateStatus?.capabilities?.apply || applyingUpdate || !updateBridge() ||
+        updateStatus.current?.client_version === updateDownload?.version ||
+        !matchingReceipt(updateDownload, updateStatus.latest?.version, updateStatus.latest?.client)) return;
     if (updateDirty().length || !ctx.guard()) { $("updateDownloadStatus").textContent = "请先保存未完成的编辑与设置，再进行更新。"; return; }
     const active = state.items.filter((item) => ["queued", "running", "cancelling"].includes(item.status));
     if (active.length) {
@@ -221,12 +289,11 @@ export function installSettings(ctx) {
   }
   async function startExtensionUpdateDownload() {
     const latest = updateStatus?.latest, bridge = updateBridge(), asset = latest?.extension;
-    if (!asset?.available || !asset.url || !asset.sha256 || !bridge?.start_extension_update_download) return;
+    if (!asset?.available || !asset.url || !asset.sha256 || !bridge?.start_extension_update_download ||
+        activeTransfer(extensionDownload) || matchingReceipt(extensionDownload, asset.version || latest.version, asset)) return;
     try {
       extensionDownload = await bridge.start_extension_update_download(asset.version || latest.version, asset.url, asset.sha256);
       renderUpdateCenter(updateStatus);
-      clearInterval(updatePolling);
-      updatePolling = setInterval(() => readUpdateStatus(false).catch(() => {}), 500);
     } catch (error) {
       extensionDownload = { phase: "failed", error: error.message };
       renderUpdateCenter(updateStatus);
@@ -234,20 +301,37 @@ export function installSettings(ctx) {
   }
   async function applyPreparedExtensionUpdate() {
     const latest = updateStatus?.latest, bridge = updateBridge(), asset = latest?.extension;
-    if (!extensionDownload?.path || !asset?.sha256 || !bridge?.apply_extension_update) return;
+    if (applyingExtension || !asset?.sha256 || !bridge?.apply_extension_update ||
+        updateStatus.current?.extension_version === (asset.version || latest.version) ||
+        !matchingReceipt(extensionDownload, asset.version || latest.version, asset)) return;
     if (updateDirty().length || !ctx.guard()) { $("updateExtensionAvailability").textContent = "请先保存未完成的编辑与设置，再进行更新。"; return; }
     const active = state.items.filter((item) => ["queued", "running", "cancelling"].includes(item.status));
     if (active.length) {
       $("updateExtensionAvailability").textContent = "还有 " + active.length + " 个任务正在处理，完成或停止后再更新扩展。";
       return;
     }
+    applyingExtension = true;
+    $("applyExtensionUpdate").disabled = true;
     try {
-      const result = await bridge.apply_extension_update(asset.version || latest.version, extensionDownload.path, asset.sha256);
+      const version = asset.version || latest.version;
+      const result = await bridge.apply_extension_update(version, extensionDownload.path, asset.sha256);
       if (!result?.ok) throw new Error(result?.message || "扩展更新未启动");
-      $("updateExtensionAvailability").textContent = result.message || "解压扩展已更新，请在扩展管理页重新加载。";
-      if (bridge.setup_browser_extension) await bridge.setup_browser_extension(state.health?.extension_version || "");
+      extensionDownload = { phase: "idle" };
+      renderUpdateCenter({ ...updateStatus, current: { ...updateStatus.current, extension_version: version } });
+      $("updateExtensionAvailability").textContent = "扩展已更新，请在浏览器中重新加载并刷新视频页面。";
+      if (bridge.setup_browser_extension) {
+        try {
+          const opened = await bridge.setup_browser_extension(state.health?.extension_version || "");
+          if (opened?.ok === false) throw new Error();
+        } catch {
+          $("updateExtensionAvailability").textContent = "扩展已更新。请手动打开 Chrome 或 Edge 扩展管理页，重新加载 LearnNote。";
+        }
+      }
     } catch (error) {
       $("updateExtensionAvailability").textContent = error.message || "扩展更新失败，原扩展未改变。";
+    } finally {
+      applyingExtension = false;
+      $("applyExtensionUpdate").disabled = false;
     }
   }
   async function refreshUpdates(force = false) {
@@ -257,39 +341,77 @@ export function installSettings(ctx) {
       return null;
     }
   }
-  $("checkUpdates").onclick = () => refreshUpdates(true).then((result) => result?.client_update_available && result?.preferences?.auto_download !== false ? startUpdateDownload() : null);
+  async function maybeAutoDownload(result) {
+    if (updateDownload?.phase === "cancelled" && updateDownload.version === result?.latest?.version) return;
+    if (!preferenceSaving && result === updateStatus && result?.ok === true &&
+        result.client_update_available && result.preferences?.auto_download === true) {
+      await startUpdateDownload();
+    }
+  }
+  $("checkUpdates").onclick = async () => {
+    const button = $("checkUpdates");
+    button.disabled = true;
+    button.textContent = "检查中…";
+    try { await maybeAutoDownload(await refreshUpdates(true)); }
+    finally { button.disabled = false; button.textContent = "立即检查"; }
+  };
   $("downloadUpdate").onclick = startUpdateDownload;
   $("downloadExtensionUpdate").onclick = startExtensionUpdateDownload;
-  $("cancelUpdate").onclick = async () => {
-    const bridge = updateBridge();
-    if (bridge?.cancel_update_download) updateDownload = await bridge.cancel_update_download();
-    renderUpdateCenter(updateStatus);
-  };
   $("applyUpdate").onclick = applyPreparedUpdate;
   $("applyExtensionUpdate").onclick = applyPreparedExtensionUpdate;
-  $("cancelExtensionUpdate").onclick = async () => {
+  async function cancelTransfer(extension) {
     const bridge = updateBridge();
-    if (bridge?.cancel_extension_update_download) extensionDownload = await bridge.cancel_extension_update_download();
-    renderUpdateCenter(updateStatus);
-  };
+    try {
+      if (extension && bridge?.cancel_extension_update_download) extensionDownload = await bridge.cancel_extension_update_download();
+      else if (!extension && bridge?.cancel_update_download) updateDownload = await bridge.cancel_update_download();
+      renderUpdateCenter(updateStatus);
+    } catch {
+      $(extension ? "updateExtensionAvailability" : "updateDownloadStatus").textContent = "未能确认取消下载，请重新检查进度。";
+    }
+  }
+  $("cancelUpdate").onclick = () => cancelTransfer(false);
+  $("cancelExtensionUpdate").onclick = () => cancelTransfer(true);
   for (const id of ["updateAutoCheck", "updateAutoDownload"]) $(id).onchange = async () => {
+    if (preferenceSaving) return;
     const bridge = updateBridge();
     const payload = { auto_check: $("updateAutoCheck").checked, auto_download: $("updateAutoDownload").checked };
+    preferenceSaving = true;
+    preferenceRevision++;
+    $("updateAutoCheck").disabled = $("updateAutoDownload").disabled = true;
     try {
-      if (bridge?.set_update_preferences) await bridge.set_update_preferences(payload.auto_check, payload.auto_download);
-      else await api("/api/update/preferences", { method: "PUT", body: JSON.stringify(payload) });
+      const response = bridge?.set_update_preferences
+        ? await bridge.set_update_preferences(payload.auto_check, payload.auto_download)
+        : await api("/api/update/preferences", { method: "PUT", body: JSON.stringify(payload) });
+      if (response?.ok === false) throw new Error("更新设置未保存，请重试。");
+      $("updatePreferenceStatus").textContent = "";
+      updateStatus = { ...updateStatus, preferences: { ...updateStatus?.preferences, ...payload, ...response?.preferences } };
+    } catch {
+      $("updateAutoCheck").checked = updateStatus?.preferences?.auto_check === true;
+      $("updateAutoDownload").checked = updateStatus?.preferences?.auto_download === true;
+      $("updatePreferenceStatus").textContent = "未能保存更新设置，已恢复之前的选择。";
+    } finally {
+      preferenceSaving = false;
+      preferenceRevision++;
+      $("updateAutoCheck").disabled = false;
+      $("updateAutoDownload").disabled = !updateStatus?.capabilities?.download;
       saved(["updates"]);
-    } catch (error) { notice(error.message); }
+    }
   };
   window.LearnNoteUpdates = {
     refresh: refreshUpdates,
     startupCheck: async () => {
-      const result = await refreshUpdates(false);
+      const result = updateRead || !updateStatus ? await refreshUpdates(false) : updateStatus;
       const preferences = result?.preferences;
-      if (result !== updateStatus || result?.ok !== true || preferences?.auto_check !== true) return result;
+      if (result !== updateStatus || result?.ok !== true || preferences?.auto_check !== true || preferenceSaving) return result;
+      // The backend may already have checked the release during the ordinary
+      // startup read. Honor opt-in without making a second network request.
+      if (result.check_due === true && result.latest?.cached === false) {
+        await maybeAutoDownload(result);
+        return result;
+      }
       if (preferences.last_checked_at && Date.now() / 1000 - preferences.last_checked_at < 24 * 60 * 60) return result;
       const checked = await refreshUpdates(true);
-      if (checked === updateStatus && checked?.ok === true && checked.client_update_available && checked.preferences?.auto_download === true) await startUpdateDownload();
+      await maybeAutoDownload(checked);
       return checked;
     },
   };
@@ -462,7 +584,7 @@ export function installSettings(ctx) {
     JSON.stringify(
       [
         ...panes[key].querySelectorAll(
-          "input:not([type=file]),select,textarea",
+          "input:not([type=file]),select:not(#modelChoice),textarea",
         ),
       ].map((input) => [
         input.id,
@@ -678,6 +800,7 @@ export function installSettings(ctx) {
   );
   dialog.addEventListener("close", () => {
     if (dialog.open) return; // Ignore an older queued close after reopening.
+    $("apiKey").value = "";
     appearance();
     saved(Object.keys(panes));
   });
@@ -733,7 +856,7 @@ export function installSettings(ctx) {
   $("provider").onchange = () => {
     oldProviderChange();
     $("apiKey").placeholder =
-      $("baseUrl").value === state.model.base_url && state.modelConnectionReady
+      $("baseUrl").value === state.model.base_url && state.modelConnectionReady && state.model.use_saved_connection
         ? "已保存；留空继续使用，填写可替换"
         : "填写 API Key";
     $("settingsStatus").textContent =
@@ -744,7 +867,8 @@ export function installSettings(ctx) {
     appearance();
     fill(state.processing || pref);
     oldOpen();
-    $("apiKey").placeholder = state.modelConnectionReady
+    if (!panes.updates.hidden) refreshUpdates(false);
+    $("apiKey").placeholder = state.modelConnectionReady && state.model.use_saved_connection
       ? "已保存；留空继续使用，填写可替换"
       : "API Key";
     $("settingsStatus").textContent = state.modelConnectionMessage || "";
@@ -851,7 +975,7 @@ export function installSettings(ctx) {
       notice("请在当前模型服务提供商的控制台管理 Key；本机服务可能无需 Key。");
   };
   $("forgetModelKey").onclick = async () => {
-    if ($("baseUrl").value.trim().replace(/\/$/, "") !== state.model.base_url) {
+    if ($("baseUrl").value.trim().replace(/\/+$/, "") !== state.model.base_url) {
       notice("请先选择当前已保存的模型连接，再清除它。");
       return;
     }
@@ -863,7 +987,8 @@ export function installSettings(ctx) {
       state.model = { ...state.model, use_saved_connection: false };
       state.modelConnectionReady = false;
       state.modelConnectionMessage = "当前模型连接已清除。";
-      localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model));
+      try { localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model)); }
+      catch { /* The local service already removed the credential. */ }
       $("apiKey").value = "";
       $("apiKey").placeholder = "填写 API Key";
       $("settingsStatus").textContent = "当前连接已清除，其他服务未更改。";

@@ -7,18 +7,18 @@ const actual = source.slice(source.indexOf("  let updateStatus ="), source.index
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 function status(preferences, extra = {}) { return { ok: true, preferences, capabilities: {}, ...extra }; }
 function harness({ bridge = false } = {}) {
-  const elements = new Map(), requests = [], downloads = [], extensionDownloads = [], extensionApplies = [];
+  const elements = new Map(), requests = [], downloads = [], extensionDownloads = [], extensionApplies = [], polling = new Map();
   const $ = id => { if (!elements.has(id)) elements.set(id, { textContent: "", hidden: false, checked: true, disabled: false }); return elements.get(id); };
   const request = target => { const pending = deferred(); requests.push({ target, ...pending }); return pending.promise; };
   const context = vm.createContext({ $, window: bridge ? { pywebview: { api: { update_status: force => request(force), start_update_download: async (...args) => { downloads.push(args); return { phase: "downloading" }; },
     start_extension_update_download: async (...args) => { extensionDownloads.push(args); return { phase: "downloading" }; },
     apply_extension_update: async (...args) => { extensionApplies.push(args); return { ok: true }; } } } } : {},
     state: { items: [], health: { app_version: "0.2.9" } }, ctx: { guard: () => true }, saved: () => {}, updateDirty: () => [], notice: () => {},
-    api: target => request(target), setTimeout: () => 0, setInterval: () => 0, clearInterval: () => {}, Date });
+    api: target => request(target), setTimeout: () => 0, setInterval: (fn, ms) => { const token = {}; polling.set(token, fn); return token; }, clearInterval: token => polling.delete(token), Date });
   // Run the shipped functions and handler wiring. Only HTTP/bridge, timers and
   // DOM nodes are supplied by the fixture; no duplicated startup algorithm.
   vm.runInContext(actual + ";globalThis.methods={readUpdateStatus,refreshUpdates,pending:()=>updateRead,status:()=>updateStatus};", context);
-  return { $, requests, downloads, extensionDownloads, extensionApplies, methods: context.methods, startup: context.window.LearnNoteUpdates.startupCheck };
+  return { $, requests, downloads, extensionDownloads, extensionApplies, polling, methods: context.methods, startup: context.window.LearnNoteUpdates.startupCheck };
 }
 
 test("extension display, download and apply retain the component version instead of the client tag", async () => {
@@ -34,8 +34,11 @@ test("extension display, download and apply retain the component version instead
   assert.deepEqual(app.extensionDownloads, [["9.8.6", asset.url, asset.sha256]]);
   const ready = app.methods.readUpdateStatus(false);
   app.requests[1].resolve({ ...result, extension_download: { phase: "ready", version: "9.8.6", path: "owned-extension.zip" } }); await ready;
-  await app.$("applyExtensionUpdate").onclick();
+  await Promise.all([app.$("applyExtensionUpdate").onclick(), app.$("applyExtensionUpdate").onclick()]);
   assert.deepEqual(app.extensionApplies, [["9.8.6", "owned-extension.zip", asset.sha256]]);
+  assert.equal(app.$("applyExtensionUpdate").hidden, true);
+  assert.match(app.$("updateExtensionVersion").textContent, /9\.8\.6/);
+  assert.match(app.$("updateExtensionAvailability").textContent, /重新加载/);
 });
 
 test("overlapping initial read and startup await disabled real preferences on HTTP and desktop bridge", async () => {
@@ -152,4 +155,118 @@ test("obsolete startup responses cannot force or download after a newer manual r
     assert.equal(app.requests.length, duringForced ? 3 : 2); assert.equal(app.downloads.length, 0);
     assert.equal(app.methods.status().preferences.auto_check, false);
   }
+});
+
+test("no cached result is unknown and a failed refresh cannot start a background download", async () => {
+  const app = harness({ bridge: true });
+  const initial = app.methods.refreshUpdates(false);
+  app.requests[0].resolve(status({auto_check:false,auto_download:true})); await initial;
+  assert.match(app.$("updateClientAvailability").textContent, /尚未检查/);
+  const manual = app.$("checkUpdates").onclick();
+  app.requests[1].resolve(offered({auto_check:false,auto_download:true}, {ok:false,error:"网络中断"}));
+  await manual;
+  assert.equal(app.downloads.length,0);
+  assert.match(app.$("updateClientAvailability").textContent, /上次/);
+  assert.match(app.$("updateClientAvailability").textContent, /网络中断/);
+  const fresh = app.methods.refreshUpdates(false);
+  app.requests[2].resolve(offered({auto_download:false})); await fresh;
+  assert.doesNotMatch(app.$("updateClientAvailability").textContent, /网络中断/);
+});
+
+test("resuming a running download starts just one poll until both components finish", async () => {
+  const app = harness({ bridge: true });
+  const check = async (download, extension_download) => {
+    const pending = app.methods.readUpdateStatus();
+    app.requests.at(-1).resolve(offered({}, { download, extension_download }));
+    await pending;
+  };
+  await check({phase:"downloading",version:"9.8.7",progress:44,total_bytes:100,downloaded_bytes:44},
+    {phase:"downloading",version:"9.8.6",progress:57,total_bytes:100,downloaded_bytes:57});
+  assert.equal(app.polling.size,1);
+  assert.match(app.$("updateDownloadStatus").textContent,/44%/);
+  assert.match(app.$("updateExtensionAvailability").textContent,/57%/);
+  await check({phase:"cancelled"}, {phase:"cancelling"});
+  assert.equal(app.polling.size,1);
+  await check({phase:"idle"}, {phase:"failed", error:"fixture"});
+  assert.equal(app.polling.size,0);
+  assert.match(app.$("updateExtensionAvailability").textContent,/失败/);
+  assert.equal(app.$("updateDownloadStatus").textContent,"");
+});
+
+test("superseded receipts cannot install or hide the replacement download", async () => {
+  const app = harness({ bridge: true });
+  const pending = app.methods.readUpdateStatus();
+  app.requests[0].resolve(offered({},{
+    capabilities:{download:true, apply:true}, extension_update_available:true,
+    latest:{version:"9.8.7", client:{installable:true,sha256:"fixture-a"},
+      extension:{available:true,version:"9.8.7",url:"fixture",sha256:"fixture-b"}},
+    download:{phase:"ready",path:"old.exe",version:"9.8.6"},
+    extension_download:{phase:"ready",path:"old.zip",version:"9.8.7",sha256:"superseded"}
+  }));
+  await pending;
+  for (const component of ["", "Extension"]) {
+    assert.equal(app.$("apply" + component + "Update").hidden,true);
+    assert.equal(app.$("download" + component + "Update").hidden,false);
+  }
+  await app.$("applyExtensionUpdate").onclick();
+  assert.equal(app.extensionApplies.length,0);
+});
+
+test("a fresh automatic service check starts the opted-in installer once with no duplicate lookup", async () => {
+  const app = harness({ bridge: true });
+  const initial = app.methods.refreshUpdates();
+  const fresh = offered({auto_check:true,auto_download:true,last_checked_at:Date.now()/1000}, {check_due:true});
+  fresh.latest.cached=false;
+  app.requests[0].resolve(fresh);await initial;
+  const startup = app.startup();
+  assert.equal(app.requests.length,1);
+  await startup;
+  assert.equal(app.downloads.length,1);
+});
+
+test("a manual check finishing after an opt-out cannot turn automatic downloads back on", async () => {
+  const app=harness({bridge:true});
+  const first=app.methods.refreshUpdates();
+  app.requests[0].resolve(status({auto_check:true,auto_download:true}, {capabilities:{download:true}}));await first;
+  const manual=app.$("checkUpdates").onclick();
+  app.$("updateAutoDownload").checked=false;
+  const save=app.$("updateAutoDownload").onchange();
+  app.requests[2].resolve({ok:true,preferences:{auto_check:true,auto_download:false}});
+  await save;
+  app.requests[1].resolve(offered({auto_check:true,auto_download:true}));await manual;
+  assert.equal(app.$("updateAutoDownload").checked,false);
+  assert.equal(app.downloads.length,0);
+});
+
+test("a failed preference save restores the checked values and keeps the existing package usable", async () => {
+  const app = harness({bridge:true});
+  const initial = app.methods.refreshUpdates();
+  app.requests[0].resolve(offered({auto_check:true,auto_download:false}, {
+    capabilities: {download:true,apply:true},
+    download: {phase:"ready",version:"9.8.7",path:"prepared.exe"}
+  }));
+  await initial;
+  app.$("updateAutoDownload").checked=true;
+  const writing=app.$("updateAutoDownload").onchange();
+  assert.equal(app.$("updateAutoCheck").disabled,true);
+  app.requests[1].reject(new Error("offline"));
+  await writing;
+  assert.equal(app.$("updateAutoCheck").checked,true);
+  assert.equal(app.$("updateAutoDownload").checked,false);
+  assert.equal(app.$("updateAutoDownload").disabled,false);
+  assert.equal(app.$("applyUpdate").hidden,false);
+  assert.match(app.$("updatePreferenceStatus").textContent,/未能保存/);
+});
+
+test("rechecking after cancellation does not implicitly restart that package", async () => {
+  const app=harness({bridge:true});
+  const pending=app.$("checkUpdates").onclick();
+  app.requests[0].resolve(offered({auto_check:true,auto_download:true}, {
+    download:{phase:"cancelled",version:"9.8.7"}
+  }));
+  await pending;
+  assert.equal(app.downloads.length,0);
+  assert.equal(app.$("downloadUpdate").hidden,false);
+  await app.$("downloadUpdate").onclick();
+  assert.equal(app.downloads.length,1);
 });
