@@ -9,6 +9,7 @@ has been checked again locally.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import time
@@ -87,6 +88,8 @@ def _asset(asset: dict, *, version: str, name: str) -> dict:
 
 
 def _release_payload(payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid official release metadata")
     version = str(payload.get("tag_name") or "").removeprefix("v")
     page = str(payload.get("html_url") or "")
     if not _version_tuple(version) or not page.startswith(f"https://github.com/{OFFICIAL_REPOSITORY}/releases/"):
@@ -181,8 +184,11 @@ def _saved_release() -> dict | None:
     try:
         saved = json.loads((DATA_DIR / "config" / "release-cache.json").read_text(encoding="utf-8"))
         result = _release_payload(saved["release"])
-        return {**result, "checked_at": float(saved["checked_at"]), "cached": True}
-    except (OSError, ValueError, KeyError, TypeError):
+        checked_at = float(saved["checked_at"])
+        if not math.isfinite(checked_at) or checked_at < 0:
+            return None
+        return {**result, "checked_at": checked_at, "cached": True}
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None
 
 
@@ -194,6 +200,8 @@ def _extension_version() -> str:
     for path in candidates:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                continue
             value = str(payload.get("version") or "")
             if _version_tuple(value):
                 return value
@@ -205,29 +213,37 @@ def _extension_version() -> str:
 def get_preferences() -> dict:
     path = DATA_DIR / "config" / "update-preferences.json"
     try:
-        payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    except (OSError, ValueError):
-        payload = {}
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid update preferences")
+        timestamp = float(payload.get("last_checked_at") or 0)
+        if not math.isfinite(timestamp) or timestamp < 0:
+            raise ValueError("Invalid update check time")
+    except FileNotFoundError:
+        return {"auto_check": True, "auto_download": True, "last_checked_at": 0}
+    except (OSError, ValueError, TypeError, OverflowError):
+        # Damaged settings are not consent to resume network activity.
+        return {"auto_check": False, "auto_download": False, "last_checked_at": 0}
     return {
-        "auto_check": bool(payload.get("auto_check", True)),
-        "auto_download": bool(payload.get("auto_download", True)),
-        "last_checked_at": float(payload.get("last_checked_at") or 0),
+        "auto_check": payload.get("auto_check", True) is True,
+        "auto_download": payload.get("auto_download", True) is True,
+        "last_checked_at": timestamp,
     }
 
 
 def save_preferences(payload: dict) -> dict:
-    current = get_preferences()
-    result = {
-        "auto_check": bool(payload.get("auto_check", current["auto_check"])),
-        "auto_download": bool(payload.get("auto_download", current["auto_download"])),
-        "last_checked_at": float(payload.get("last_checked_at", current["last_checked_at"]) or 0),
-    }
-    path = DATA_DIR / "config" / "update-preferences.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    temporary.replace(path)
-    return result
+    # A release response may arrive after the user toggled a preference.
+    # Merge only changed fields and serialize local writes, never the HTTP call.
+    with _cache_lock:
+        current = get_preferences()
+        result = {
+            "auto_check": payload.get("auto_check", current["auto_check"]) is True,
+            "auto_download": payload.get("auto_download", current["auto_download"]) is True,
+            "last_checked_at": float(payload.get("last_checked_at", current["last_checked_at"]) or 0),
+        }
+        path = DATA_DIR / "config" / "update-preferences.json"
+        atomic_write_text(path, json.dumps(result, ensure_ascii=False, indent=2))
+        return result
 
 
 def status(*, force: bool = False) -> dict:
@@ -238,9 +254,11 @@ def status(*, force: bool = False) -> dict:
     if due:
         try:
             latest = fetch_latest_release(force=True)
-            preferences = save_preferences({**preferences, "last_checked_at": latest["checked_at"]})
-        except (requests.RequestException, ValueError) as exc:
-            error = "暂时无法连接官方更新服务，请稍后重试。已下载并校验的更新仍然保留。"
+            preferences = save_preferences({"last_checked_at": latest["checked_at"]})
+        except (requests.RequestException, ValueError, TypeError, OverflowError):
+            error = "无法获取官方版本信息，请检查网络后重试。"
+        except OSError:
+            error = "无法保存更新信息，请检查资料目录的剩余空间和写入权限。"
     client_supported = DEPLOYMENT_MODE == "desktop" and client_updater_supported()
     if latest is not None and not client_supported:
         latest = {

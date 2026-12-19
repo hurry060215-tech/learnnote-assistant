@@ -135,7 +135,7 @@ def api_get_update_preferences() -> dict:
 
 @system_router.put("/api/update/preferences")
 def api_put_update_preferences(payload: UpdatePreferences) -> dict:
-    return {"ok": True, "preferences": save_update_preferences(payload.model_dump())}
+    return {"ok": True, "preferences": save_update_preferences(payload.model_dump(exclude_unset=True))}
 
 
 @system_router.get("/api/model/route")

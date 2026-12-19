@@ -10,6 +10,40 @@ from desktop import main as desktop
 
 
 class UpdatePlatformTests(unittest.TestCase):
+    def test_invalid_update_receipt_does_not_block_startup_or_touch_the_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            receipt = root / "config/client-update-state.json"
+            for content in ("[]", "null", "false", '"not-a-receipt"', '{"phase":"ready","version":"2.0.0","path":null}'):
+                with self.subTest(content=content):
+                    receipt.write_text(content, encoding="utf8")
+                    api = desktop.DesktopApi(root)
+                    self.assertEqual(api._update_state["phase"], "idle")
+                    self.assertEqual(receipt.read_text(encoding="utf8"), content)
+
+    def test_backend_unavailable_does_not_start_an_unsolicited_release_lookup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = desktop.DesktopApi(Path(directory))
+            with patch.object(desktop.requests, "get", side_effect=desktop.requests.ConnectionError("unavailable")), \
+                    patch.object(api, "check_update", return_value={"ok": False}) as check:
+                result = api.update_status(False)
+                check.assert_not_called()
+                self.assertFalse(result["ok"])
+                api.update_status(True)
+                check.assert_called_once_with()
+
+    def test_late_cancel_does_not_revive_a_completed_or_failed_worker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api = desktop.DesktopApi(Path(directory))
+            api._update_thread = api._extension_update_thread = SimpleNamespace(is_alive=lambda: True)
+            for phase in ("ready", "failed", "cancelled"):
+                api._update_state["phase"] = api._extension_update_state["phase"] = phase
+                self.assertEqual(api.cancel_update_download()["phase"], phase)
+                self.assertEqual(api.cancel_extension_update_download()["phase"], phase)
+            self.assertFalse(api._update_cancel.is_set())
+            self.assertFalse(api._extension_update_cancel.is_set())
+
     def test_unsupported_actions_fail_before_network_files_threads_or_processes(self):
         for platform in ("darwin", "linux"):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:

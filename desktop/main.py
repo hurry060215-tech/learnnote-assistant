@@ -113,6 +113,8 @@ class DesktopApi:
         self._extension_update_state = {"phase": "idle", "version": "", "downloaded_bytes": 0, "total_bytes": 0, "progress": 0, "error": ""}
         try:
             saved = json.loads((self.data_dir / "config" / "client-update-state.json").read_text(encoding="utf-8"))
+            if not isinstance(saved, dict):
+                return
             version = str(saved.get("version", ""))
             expected = (self.data_dir / "installers" / f"v{version}" / WINDOWS_INSTALLER_NAME).resolve()
             if re.fullmatch(r"\d+\.\d+\.\d+", version) and saved.get("phase") == "ready" and Path(saved.get("path", "")).resolve() == expected and expected.is_file() and re.fullmatch(r"[a-f0-9]{64}", str(saved.get("sha256", ""))):
@@ -565,7 +567,8 @@ class DesktopApi:
         manifest_path = self.app_root / "extension" / "manifest.json"
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            extension_version = str(manifest.get("version") or "").strip()
+            if isinstance(manifest, dict):
+                extension_version = str(manifest.get("version") or "").strip()
         except (OSError, ValueError):
             pass
         client_version = ""
@@ -574,7 +577,8 @@ class DesktopApi:
             notes_path = self.app_root / "web" / "release-notes.json"
         try:
             notes = json.loads(notes_path.read_text(encoding="utf-8"))
-            client_version = str(notes.get("current") or client_version).strip()
+            if isinstance(notes, dict):
+                client_version = str(notes.get("current") or client_version).strip()
         except (OSError, ValueError):
             pass
         return client_version, extension_version
@@ -633,7 +637,11 @@ class DesktopApi:
         with self._update_lock:
             if re.fullmatch(r"\d+\.\d+\.\d+", client_version) and self._update_state.get("phase") == "ready" and not self._version_is_newer(self._update_state.get("version", ""), client_version):
                 self._update_state = {"phase":"idle", "version":"", "progress":0}
-                (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                try:
+                    (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                except OSError:
+                    # A locked obsolete receipt must not block the update center.
+                    pass
         try:
             response = requests.get(
                 f"{self.backend_url}/api/update/status",
@@ -652,7 +660,7 @@ class DesktopApi:
                 self._update_result = {
                     "ok": bool(result.get("ok")),
                     "latest_version": str((result.get("latest") or {}).get("version") or ""),
-                    "release_url": str((result.get("latest") or {}).get("release_url") or ""),
+                    "release_url": str((result.get("latest") or {}).get("page_url") or (result.get("latest") or {}).get("release_url") or ""),
                     "installer_url": str(((result.get("latest") or {}).get("client") or {}).get("url") or ""),
                     "installer_sha256": str(((result.get("latest") or {}).get("client") or {}).get("sha256") or ""),
                     "installable": bool(((result.get("latest") or {}).get("client") or {}).get("installable")),
@@ -660,16 +668,21 @@ class DesktopApi:
             return result
         except (requests.RequestException, ValueError, TypeError):
             pass
+        # Without the local service we cannot confirm the user's preferences.
+        # A direct release lookup is reserved for an explicit check. Do not
+        # hold the download lock while waiting for that network request.
+        checked = self.check_update() if force else None
         with self._update_lock:
-            if force or self._update_result is None:
-                self._update_result = self.check_update()
-            result = dict(self._update_result)
+            if checked and checked.get("ok"):
+                self._update_result = checked
+            result = dict(self._update_result or {})
             state = dict(self._update_state)
             extension_state = dict(self._extension_update_state)
         client_version, extension_version = self._current_update_versions()
         latest = str(result.get("latest_version") or "")
         return self._platform_update_status({
-            "ok": bool(result.get("ok")),
+            "ok": bool(checked and checked.get("ok")),
+            "error": "" if checked and checked.get("ok") else "暂时无法读取更新信息，请稍后重试。",
             "current": {"client_version": client_version, "extension_version": extension_version},
             "latest": {
                 "version": latest,
@@ -733,7 +746,7 @@ class DesktopApi:
 
     def cancel_update_download(self) -> dict:
         with self._update_lock:
-            if self._update_thread and self._update_thread.is_alive():
+            if self._update_state["phase"] == "downloading" and self._update_thread and self._update_thread.is_alive():
                 self._update_cancel.set()
                 self._update_state["phase"] = "cancelling"
             return {"ok": True, **self._update_state}
@@ -825,7 +838,7 @@ class DesktopApi:
 
     def cancel_extension_update_download(self) -> dict:
         with self._update_lock:
-            if self._extension_update_thread and self._extension_update_thread.is_alive():
+            if self._extension_update_state["phase"] == "downloading" and self._extension_update_thread and self._extension_update_thread.is_alive():
                 self._extension_update_cancel.set()
                 self._extension_update_state["phase"] = "cancelling"
             return {"ok": True, **self._extension_update_state}
