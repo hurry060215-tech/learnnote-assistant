@@ -106,6 +106,10 @@ def public_contract():
     schema["components"]["schemas"]["TaskQuestionRequest"]["properties"].pop("selected_opinions")
     # Optional same-task topic IDs scope followups; older requests and archives retain their shape.
     schema["components"]["schemas"]["TaskQuestionRequest"]["properties"].pop("conversation_id")
+    # Choosing an already linked account adds one optional model-save flag.
+    # Its type and opt-in default are checked separately below. Keep the
+    # complete legacy request, operation and all other schemas frozen.
+    schema["components"]["schemas"]["ModelConnectionSaveRequest"]["properties"].pop("use_connected_account")
     # #135/#146 add only per-request captured-page scopes and reviewed-start
     # parameters. Their strict defaults and stale-source enforcement have their
     # own contracts; every pre-existing field and /start operation stays frozen.
@@ -195,6 +199,22 @@ class TaskArchiveContracts(unittest.TestCase):
         from app import APP_VERSION
         self.assertEqual(main.app.openapi()["info"]["version"], APP_VERSION)
         self.assertEqual(public_contract(), json.loads(FIXTURE.read_text(encoding="utf-8"))["api"])
+
+    def test_model_account_choice_is_optional_and_off_for_legacy_requests(self):
+        from app.routers.system import ModelConnectionSaveRequest
+
+        schema = main.app.openapi()["components"]["schemas"]["ModelConnectionSaveRequest"]
+        self.assertNotIn("use_connected_account", schema.get("required", []))
+        self.assertEqual(schema["properties"]["use_connected_account"], {
+            "title": "Use Connected Account", "type": "boolean", "default": False,
+        })
+        legacy = {"provider": "openrouter", "base_url": "https://openrouter.ai/api/v1",
+                  "model": "openrouter/auto", "use_saved_connection": True}
+        request = ModelConnectionSaveRequest.model_validate(legacy)
+        self.assertIs(request.use_connected_account, False)
+        self.assertEqual(request.model_dump(exclude_unset=True), legacy)
+        explicit = ModelConnectionSaveRequest.model_validate({**legacy, "use_connected_account": True})
+        self.assertIs(explicit.use_connected_account, True)
 
     def test_actual_member_bytes_order_headers_and_unchanged_source_backups(self):
         expected = json.loads(FIXTURE.read_text(encoding="utf-8"))["archives"]
