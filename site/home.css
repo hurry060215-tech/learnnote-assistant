@@ -93,6 +93,8 @@ nav a:hover, nav a[aria-current="page"] { color: var(--accent); text-decoration:
 @media (forced-colors: active) { .field-reading i::before { background: CanvasText; } }
 .measurement-switch { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 .measure-options { display: inline-flex; gap: 2px; border: 1px solid var(--line); padding: 2px; border-radius: 5px; }
+#cue-choices { margin-top: 14px; max-width: 100%; flex-wrap: wrap; }
+#cue-choices button { flex: 1 0 auto; font-variant-numeric: tabular-nums; }
 .measure-options button { background: transparent; border: 0; border-radius: 3px; padding: 7px 13px; min-height: 44px; color: var(--ink); }
 .measure-options button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 output, time { font-variant-numeric: tabular-nums; }
