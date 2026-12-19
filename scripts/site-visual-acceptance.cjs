@@ -12,7 +12,7 @@ const { execFileSync } = require("node:child_process");
   const out = path.resolve(process.argv[3] || "build/redesign-site");
   fs.mkdirSync(out, { recursive: true });
   const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-  const published = "v0.2.24";
+  const published = "v0.2.25";
   const checksums = `${repo}/releases/download/${published}/SHA256SUMS.txt`;
   const installer = `${repo}/releases/download/${published}/LearnNote-Setup-x64.exe`;
   const extension = `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`;
