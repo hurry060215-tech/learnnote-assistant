@@ -49,6 +49,16 @@ class MaterialRebuildTests(unittest.TestCase):
             self.sql("DELETE FROM source_evidence WHERE evidence_id=?", (key,))
             self.sql("DELETE FROM source_evidence_fts WHERE evidence_id=?", (key,))
 
+    def test_prior_id_assignments_and_hard_ceiling_are_preserved(self):
+        text = "# 测量条件\n\n" + "\n\n".join(f"测点 {i}" for i in range(999))
+        _, anchors, _ = library._material_sections("lesson.md", text.encode(), "text/markdown", preserve_original=False)
+        self.assertEqual(len(anchors), 1000)
+        self.assertEqual(anchors[-1], ("section 1000 · 测量条件", "测点 998"))
+        with patch.object(library, "MATERIAL_MAX_ANCHORS", 2):
+            large = "\n\n".join("字" * 3010 for _ in range(3))
+            with self.assertRaisesRegex(ValueError, "material_anchor_limit_exceeded"):
+                library._material_sections("lesson.txt", large.encode(), "text/plain", preserve_original=False)
+
     def test_document_formats_restore_exact_anchors_search_and_card_backlinks(self):
         inputs = [("lesson.txt", b"gradient first\n\ngradient second", "text/plain"),
                   ("lesson.md", b"# gradient first\n\ngradient second", "text/markdown"),

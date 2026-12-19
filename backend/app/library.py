@@ -895,6 +895,57 @@ def _split_long_section(text: str, max_chars: int = 6000) -> list[str]:
     return chunks
 
 
+def _compact_document_sections(text: str, paragraphs: list[str]) -> list[tuple[str, str]]:
+    """Retry a rejected document with adjoining paragraphs in one source span.
+
+    Existing documents keep their original anchor numbering and labels. Never
+    coalesce PDF pages, discard paragraphs or increase the catalog's ID limit.
+    """
+    for budget in (1200, 6000):
+        packed: list[tuple[str, str]] = []
+        cursor = 0
+        i = 0
+        while i < len(paragraphs):
+            first = i
+            start = text.index(paragraphs[i], cursor)
+            cursor = start + len(paragraphs[i])
+            i += 1
+            while i < len(paragraphs):
+                end = text.index(paragraphs[i], cursor) + len(paragraphs[i])
+                if end - start > budget:
+                    break
+                cursor = end
+                i += 1
+            label = f"第 {i} 段" if i == first + 1 else f"第 {first + 1}–{i} 段"
+            body = text[start:cursor]
+            chunks = [body] if len(body) <= 6000 else _split_long_section(body)
+            for chunk in chunks:
+                packed.append((f"section {len(packed) + 1} · {label}", chunk))
+            if len(packed) > MATERIAL_MAX_ANCHORS:
+                break
+        else:
+            return packed
+    raise ValueError("material_anchor_limit_exceeded")
+
+
+def _document_sections(text: str, suffix: str) -> list[tuple[str, str]]:
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n+", text) if part.strip()]
+    sections = []
+    heading = ""
+    for paragraph in paragraphs:
+        first_line = paragraph.splitlines()[0].strip()
+        if suffix in {".md", ".markdown"} and first_line.startswith("#"):
+            heading = first_line.lstrip("#").strip()[:180]
+        for chunk in _split_long_section(paragraph):
+            locator = f"section {len(sections) + 1}"
+            if heading:
+                locator += f" · {heading}"
+            sections.append((locator, chunk))
+            if len(sections) > MATERIAL_MAX_ANCHORS:
+                return _compact_document_sections(text, paragraphs)
+    return sections
+
+
 def _material_sections(filename: str, content: bytes, content_type: str, encoding: str = "", *, preserve_original: bool = True) -> tuple[str, list[tuple[str, str]], dict[str, object]]:
     text, evidence_source_type, decoding = extract_import_text_with_metadata(filename, content, content_type, encoding=encoding)
     suffix = Path(filename).suffix.lower()
@@ -926,21 +977,7 @@ def _material_sections(filename: str, content: bytes, content_type: str, encodin
         metadata["anchor_type"] = "pdf_page"
         metadata["ocr_required"] = not bool(sections)
     else:
-        paragraphs = [part.strip() for part in re.split(r"\n\s*\n+", text) if part.strip()]
-        heading = ""
-        ordinal = 0
-        for paragraph in paragraphs:
-            first_line = paragraph.splitlines()[0].strip()
-            if suffix in {".md", ".markdown"} and first_line.startswith("#"):
-                heading = first_line.lstrip("#").strip()[:180]
-            for chunk in _split_long_section(paragraph):
-                ordinal += 1
-                locator = f"section {ordinal}"
-                if heading:
-                    locator += f" · {heading}"
-                sections.append((locator, chunk))
-                if len(sections) > MATERIAL_MAX_ANCHORS:
-                    raise ValueError("material_anchor_limit_exceeded")
+        sections = _document_sections(text, suffix)
         metadata["anchor_type"] = "document_section"
     if not sections and evidence_source_type != "pdf":
         raise ValueError("material_no_extractable_text")

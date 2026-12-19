@@ -403,6 +403,45 @@ class CatalogRecoveryTests(unittest.TestCase):
                     self.assertEqual(catalog_status(self.root)["state"], "healthy")
                 self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(), self.material["sha256"])
 
+    def test_long_material_preserves_all_paragraphs_and_rebuilds_the_same_sources(self):
+        from app.routers.library import api_material_ask
+        from app.knowledge import search_evidence
+
+        paragraphs = ["# 实验记录"] + [f"第 {i} 轮的观测结果记录在对应的原始表格中。" for i in range(1, 1123)]
+        paragraphs.append("最后一个来源包含特有词 terminalpassage，可在恢复后查找。")
+        body = "\n\n".join(paragraphs)
+        raw = body.encode()
+        material = library.import_document_material("实验记录.md", raw, "text/markdown")
+        key = material["material_id"]
+        ids = material["evidence_ids"]
+        self.assertLessEqual(len(ids), 1000)
+        self.assertGreater(len(ids), 1)
+        anchors = library.material_anchors(key, 1000)
+        self.assertEqual("\n\n".join(row["text"] for row in anchors), body)
+        self.assertIn(str(len(paragraphs)), anchors[-1]["locator"])
+        self.sql("DELETE FROM source_evidence WHERE source_uri=?", (material["source_uri"],))
+        self.sql("DELETE FROM source_evidence_fts WHERE source_uri=?", (material["source_uri"],))
+        self.assertEqual(library.rebuild_document_material(key)["evidence_ids"], ids)
+        rebuilt = library.material_anchors(key, 1000)
+        self.assertEqual(len(rebuilt), len(anchors))
+        for before, after in zip(anchors, rebuilt):
+            self.assertEqual(after, {**before, "metadata": {
+                **before["metadata"], "reindexed_at": after["metadata"]["reindexed_at"],
+            }})
+        backup = library.backup_library()
+        self.erase()
+        preview = preview_recovery(backup)
+        self.assertTrue(preview["can_apply"], preview)
+        self.assertEqual(apply_recovery(backup, preview["preview_token"])["status"], "pass")
+        self.assertEqual(library.material_source_path(key).read_bytes(), raw)
+        self.assertEqual(library.material_content(key), body)
+        self.assertEqual(library.material_anchors(key, 1000), rebuilt)
+        self.assertEqual(library.material_anchors(self.material["material_id"]), self.anchors)
+        self.assertEqual(search_evidence("terminalpassage")[0]["evidence_id"], ids[-1])
+        result = api_material_ask(key, {"question": "terminalpassage"})
+        self.assertEqual(result["evidence_ids"], [ids[-1]])
+        self.assertIn("terminalpassage", result["answer"])
+
     def test_healthy_merge_preserves_unrelated_rows_group_history_and_default_task_restore(self):
         self.erase()
         other = library.import_document_material("other.md", b"# Another source", "text/markdown")
