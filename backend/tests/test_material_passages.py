@@ -3,12 +3,21 @@
 import unittest
 from unittest.mock import patch
 
+from app.material_qa import _terms
 from app.qa_evidence import local_task_answer
 from app.routers.library import api_material_ask
 from app.skill_cards import skill_card
 
 
 class MaterialPassageTests(unittest.TestCase):
+    def test_question_counts_leave_topic_numbers_and_place_names_intact(self):
+        for count in ("三道", "10道", "两道", "１２道"):
+            with self.subTest(count=count):
+                self.assertEqual(_terms(f"根据原文给出{count}自测问题", True), [])
+        self.assertIn("2026", _terms("总结 2026 年的记录", True))
+        self.assertIn("五道口", _terms("总结五道口", True))
+        self.assertIn("0102030405060708", _terms("关于 0102030405060708 出题", True))
+
     def ask(self, texts, question, skill="note.qa", exclude=()):
         anchors = [
             {"text": text, "evidence_id": f"e{number}", "locator": f"第 {number} 段",

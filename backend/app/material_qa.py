@@ -20,16 +20,30 @@ _QUESTION = re.compile(
 )
 _INSTRUCTION = re.compile(
     r"总结|概括|整理|原文|自测(?:问题|题|练习)?|出题|附上|参考答案|答案|出处|要求|"
-    r"根据|内容|核心观点|关键(?:的)?|给出|对应|保留|例子|条件|[一二三四五六七八九十\d]+道|"
+    r"根据|内容|核心观点|关键(?:的)?|给出|对应|保留|例子|条件|"
     r"\b(?:summari[sz]e|summary|quiz|questions?|answers?|excerpts?|sources?|and)\b",
     re.I,
 )
 
 
+# Consume each numeral run once, including a possible question counter. A
+# number without a counter is part of the topic and must remain searchable.
+_NUMBER_RUN = re.compile(r"[一二三四五六七八九十百零两\d]+道?")
+
+
+def _question_count(match: re.Match) -> str:
+    value = match.group()
+    if not value.endswith("道"):
+        return value
+    tail = match.string[match.end():match.end() + 3].lstrip()
+    # Do not strip an embedded proper name such as 五道口.
+    return " " if not tail or tail.startswith(("题", "自测", "练习", "问", "选择", "填空", "判断", "测验")) else value
+
+
 def _terms(question: str, broad: bool) -> list[str]:
     query = _QUESTION.sub(" ", question.lower())
     if broad:
-        query = _INSTRUCTION.sub(" ", query)
+        query = _INSTRUCTION.sub(" ", _NUMBER_RUN.sub(_question_count, query))
     words = re.findall(r"[a-z0-9_][a-z0-9_.+#-]*|[\u4e00-\u9fff]+", query)
     phrases = [word for word in words if len(word) > 1]
     # Prioritize the complete expression over partial Chinese matches. Cap the
