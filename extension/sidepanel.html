@@ -52,7 +52,7 @@
       </section>
 
       <details id="sourcePreviewCard" class="quick-result-card source-preview" hidden>
-        <summary><span data-i18n="ui_transcript_preview">原文预览</span> <span id="sourcePreviewCount"></span></summary>
+        <summary><span data-i18n="ui_transcript_preview">原文预览</span> <span id="sourcePreviewCount" role="status"></span></summary>
         <label class="subtitle-search" for="subtitleSearch"><span data-i18n="ui_search_subtitles">搜索字幕</span></label>
         <input id="subtitleSearch" type="search" placeholder="输入关键词，点击原文回到视频" maxlength="200" data-i18n-placeholder="ui_search_keywords_click_the_transcript_to_revisit_the_video">
         <p class="preview-caption"><span data-i18n="ui_grouped_by_pauses_and_paragraph_length_keeping_each_original_t">按停顿与段落长度分组，保留每句原始时间；分组不代表 AI 章节。</span></p>
@@ -77,12 +77,12 @@
           <span></span>
         </div>
         <div class="handoff-row">
-          <p id="handoffStatus" class="handoff-status" role="status" aria-live="polite"><span data-i18n="ui_ready_to_send_after_identification">识别完成后即可发送</span></p>
+          <p id="handoffStatus" class="handoff-status" role="status" aria-live="polite"></p>
           <span id="handoffPercent" hidden>0%</span>
         </div>
         <button id="openTaskButton" class="secondary-button" type="button" hidden><span data-i18n="openTask">在客户端查看任务</span></button>
-        <details id="learningRangeOptions" class="extension-options"><summary><span data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
-          <label for="learningRangeMode" data-i18n="range_mode_label">学习范围</label><select id="learningRangeMode"><option value="whole" data-i18n="range_whole">完整视频</option><option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option><option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option><option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option><option value="chapter" data-i18n="range_current_chapter">当前章节（需要原始章节线索）</option><option value="custom" data-i18n="range_custom">自定义起止时间</option></select><p id="learningChapterHint" class="muted" role="status"></p><div class="generation-fields"><label for="learningRangeStart"><span data-i18n="ui_start_seconds">开始（秒）</span><input id="learningRangeStart" type="number" min="0" step="0.1" placeholder="0"></label><label for="learningRangeEnd"><span data-i18n="ui_end_seconds">结束（秒）</span><input id="learningRangeEnd" type="number" min="0.1" step="0.1" placeholder="当前视频末尾" data-i18n-placeholder="ui_end_of_the_current_video"></label></div>
+        <details id="learningRangeOptions" class="extension-options"><summary><span id="learningRangeSummary" data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
+          <label for="learningRangeMode" data-i18n="range_mode_label">学习范围</label><select id="learningRangeMode"><option value="whole" data-i18n="range_whole">完整视频</option><option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option><option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option><option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option><option value="chapter" data-i18n="range_current_chapter">当前章节（需要原始章节线索）</option><option value="custom" data-i18n="range_custom">自定义起止时间</option></select><p id="learningChapterHint" class="muted" role="status"></p><div class="generation-fields"><label for="learningRangeStart"><span data-i18n="ui_start_seconds">开始（秒）</span><input id="learningRangeStart" type="number" min="0" step="any" placeholder="0"></label><label for="learningRangeEnd"><span data-i18n="ui_end_seconds">结束（秒）</span><input id="learningRangeEnd" type="number" min="0.1" step="any" placeholder="当前视频末尾" data-i18n-placeholder="ui_end_of_the_current_video"></label></div>
           <button id="useCurrentPositionAsRangeEnd" class="secondary-button" type="button"><span data-i18n="ui_use_current_playback_position_as_the_end">用当前播放位置填结束</span></button>
           <p class="muted"><span data-i18n="ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_">点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。</span></p>
           <p id="learningRangeStatus" role="status"></p>

@@ -15,44 +15,16 @@ const productMessage = value => globalThis.LearnNoteI18n.productMessage(value);
 
 const HAS_EXTENSION_API = typeof chrome !== "undefined" && Boolean(chrome.runtime?.sendMessage && chrome.storage?.local);
 
-const els = {
-  connectionCard: document.querySelector("#connectionCard"),
-  connectionTitle: document.querySelector("#connectionTitle"),
-  connectionDetail: document.querySelector("#connectionDetail"),
-  openClientButton: document.querySelector("#openClientButton"),
-  clientInstallHelp: document.querySelector("#clientInstallHelp"),
-  openClientBrand: document.querySelector("#openClientBrand"),
-  refreshButton: document.querySelector("#refreshButton"),
-  platformLabel: document.querySelector("#platformLabel"),
-  playingBadge: document.querySelector("#playingBadge"),
-  videoTitle: document.querySelector("#videoTitle"),
-  videoMeta: document.querySelector("#videoMeta"),
-  integrityGrid: document.querySelector("#integrityGrid"),
-  candidateCount: document.querySelector("#candidateCount"),
-  durationValue: document.querySelector("#durationValue"),
-  estimateValue: document.querySelector("#estimateValue"),
-  preflightMessage: document.querySelector("#preflightMessage"),
-  modeDescription: document.querySelector("#modeDescription"),
-  extensionOptions: document.querySelector("#extensionOptions"),
-  sendButton: document.querySelector("#sendButton"),
-  sendButtonLabel: document.querySelector("#sendButtonLabel"),
-  handoffProgress: document.querySelector("#handoffProgress"),
-  handoffStatus: document.querySelector("#handoffStatus"),
-  handoffPercent: document.querySelector("#handoffPercent"),
-  openTaskButton: document.querySelector("#openTaskButton"),
-  quickResultCard: document.querySelector("#quickResultCard"),
-  quickResultStatus: document.querySelector("#quickResultStatus"),
-  quickDeepButton: document.querySelector("#quickDeepButton"),
-  quickSummaryPanel: document.querySelector("#quickSummaryPanel"),
-  quickTranscriptPanel: document.querySelector("#quickTranscriptPanel"),
-  quickAskPanel: document.querySelector("#quickAskPanel"),
-  quickAskConversation: document.querySelector("#quickAskConversation"),
-  quickAskForm: document.querySelector("#quickAskForm"),
-  quickAskQuestion: document.querySelector("#quickAskQuestion"),
-  permissionDetails: document.querySelector("#permissionDetails"),
-  permissionList: document.querySelector("#permissionList"),
-  permissionStatus: document.querySelector("#permissionStatus")
-};
+const els = Object.fromEntries([
+  "connectionCard", "connectionTitle", "connectionDetail", "openClientButton", "clientInstallHelp", "openClientBrand", "refreshButton",
+  "platformLabel", "playingBadge", "videoTitle", "videoMeta", "integrityGrid",
+  "candidateCount", "durationValue", "estimateValue", "preflightMessage", "modeDescription",
+  "extensionOptions", "sendButton", "sendButtonLabel", "handoffProgress", "handoffStatus", "handoffPercent", "openTaskButton",
+  "quickResultCard", "quickResultStatus", "quickDeepButton", "quickSummaryPanel", "quickTranscriptPanel", "quickAskPanel",
+  "quickAskConversation", "quickAskForm", "quickAskQuestion", "permissionDetails", "permissionList", "permissionStatus",
+  "subtitleSearch", "sourcePreviewCard", "sourcePreviewContent", "sourcePreviewCount", "sourceSeekStatus",
+  "learningRangeOptions", "learningRangeSummary", "learningRangeStatus", "learningChapterHint", "useCurrentPositionAsRangeEnd",
+].map(id => [id, document.querySelector("#" + id)]));
 
 let backendUrl = DEFAULT_BACKEND_URL;
 let clientConnected = false;
@@ -109,7 +81,7 @@ function subtitleSrt(cues) {
 function setProcessingMode(mode = "study", persist = true) {
   if (sending) return;
   const nextMode = ["quick", "study", "deep"].includes(mode) ? mode : "study";
-  if (nextMode !== selectedProcessingMode && currentTaskId) resetSourceState(true);
+  if (nextMode !== selectedProcessingMode && (currentTaskId || activeHandoff)) resetSourceState(true);
   selectedProcessingMode = nextMode;
   document.querySelectorAll?.("[data-processing-mode]").forEach(button => {
     const active = button.dataset.processingMode === selectedProcessingMode;
@@ -160,9 +132,11 @@ function bindQuickSeek(container) {
     await seekSourceVideo(Number(button.dataset.seekTime));
   }));
 }
+let seekRevision = 0;
 async function seekSourceVideo(seconds) {
-  const status = document.querySelector("#sourceSeekStatus");
   if (!HAS_EXTENSION_API || !Number.isSafeInteger(displayedIdentity?.tab_id)) return;
+  const revision = ++seekRevision;
+  const status = els.sourceSeekStatus;
   const active = currentContext?.page?.active_video || {};
   const sourceIdentity = {
     tab_id: displayedIdentity.tab_id,
@@ -179,9 +153,10 @@ async function seekSourceVideo(seconds) {
   try {
     const result = await chrome.runtime.sendMessage({ type: "seek-current-video", targetTabId: displayedIdentity.tab_id,
       sourceIdentity, seconds });
+    if (revision !== seekRevision) return;
     if (!result?.ok) throw new Error(productMessage(result?.error) || t("ui_return_to_the_original_video_page_and_try_again"));
     if (status) status.textContent = t("seek_position", { time: formatCueTime(seconds) });
-  } catch (error) { if (status) status.textContent = productMessage(error.message) || t("ui_unable_to_seek_open_the_original_video"); }
+  } catch (error) { if (status && revision === seekRevision) status.textContent = productMessage(error.message) || t("ui_unable_to_seek_open_the_original_video"); }
 }
 
 function groupSubtitleParagraphs(cues) {
@@ -198,18 +173,30 @@ function groupSubtitleParagraphs(cues) {
   return groups;
 }
 let previewSignature = "";
+function cueRow(cue) {
+  return `<button class="quick-transcript-cue" type="button" data-seek-time="${Number(cue.start)}"><time>${formatCueTime(cue.start)}</time><span>${escapeQuickHtml(cue.text)}</span></button>`;
+}
 function renderSourcePreview() {
-  const card = document.querySelector("#sourcePreviewCard"), content = document.querySelector("#sourcePreviewContent");
+  const card = els.sourcePreviewCard, content = els.sourcePreviewContent;
   if (!card || !content) return;
   const cues = quickTranscript.length && currentTaskId ? quickTranscript : subtitleCues();
   card.hidden = !cues.length;
-  const query = (document.querySelector("#subtitleSearch")?.value || "").trim().toLocaleLowerCase();
+  const query = (els.subtitleSearch?.value || "").trim().toLocaleLowerCase();
   const signature = JSON.stringify([displayedIdentity ? sourceContinuityKey(displayedIdentity) : "", cues, query]);
   if (previewSignature === signature) return;
   previewSignature = signature;
-  const groups = groupSubtitleParagraphs(cues).filter(group => !query || group.some(cue => cue.text.toLocaleLowerCase().includes(query)));
-  document.querySelector("#sourcePreviewCount").textContent = t("preview_counts", { cues: cues.length, groups: groups.length });
-  content.innerHTML = groups.map((group, index) => `<details class="subtitle-paragraph" ${query || index === 0 ? "open" : ""}><summary><time>${formatCueTime(group[0].start)}</time><span>${escapeQuickHtml(group.map(c=>c.text).join(" ").slice(0,42))}</span></summary>${group.filter(cue=>!query || cue.text.toLocaleLowerCase().includes(query)).map(cue=>`<button class="quick-transcript-cue" type="button" data-seek-time="${cue.start}"><time>${formatCueTime(cue.start)}</time><span>${escapeQuickHtml(cue.text)}</span></button>`).join("")}</details>`).join("") || `<p>${escapeQuickHtml(t("ui_no_matching_subtitles"))}</p>`;
+  if (query) {
+    const matches = cues.filter(cue => cue.text.toLocaleLowerCase().includes(query));
+    els.sourcePreviewCount.textContent = t("preview_matches", { matches: matches.length, total: cues.length });
+    content.innerHTML = matches.map(cueRow).join("") || `<p>${escapeQuickHtml(t("ui_no_matching_subtitles"))}</p>`;
+  } else {
+    const groups = groupSubtitleParagraphs(cues);
+    els.sourcePreviewCount.textContent = t("preview_counts", { cues: cues.length, groups: groups.length });
+    content.innerHTML = groups.map((group, index) => group.length === 1
+      ? `<div class="subtitle-paragraph">${cueRow(group[0])}</div>`
+      : `<details class="subtitle-paragraph" ${index === 0 ? "open" : ""}><summary><time>${formatCueTime(group[0].start)}</time><span>${escapeQuickHtml(group.map(c=>c.text).join(" ").slice(0,42))}</span></summary>${group.map(cueRow).join("")}</details>`).join("");
+  }
+  content.scrollTop = 0;
   bindQuickSeek(content);
 }
 function renderQuickMarkdown(markdown = "") {
@@ -251,14 +238,9 @@ function renderQuickTranscript(cues = quickTranscript) {
   const save = document.querySelector("#saveQuickSubtitles");
   if (save) save.disabled = !cues.length;
   els.quickTranscriptPanel.innerHTML = cues.length
-    ? cues.map(cue => `<button type="button" class="quick-transcript-cue" data-seek-time="${Number(cue.start).toFixed(3)}"><time>${formatCueTime(cue.start)}</time><span>${escapeQuickHtml(cue.text)}</span></button>`).join("")
+    ? cues.map(cueRow).join("")
     : `<p>${escapeQuickHtml(t("ui_subtitles_have_not_been_loaded_yet"))}</p>`;
-  els.quickTranscriptPanel.querySelectorAll?.("[data-seek-time]").forEach(button => {
-    button.addEventListener("click", async () => {
-      if (!HAS_EXTENSION_API || !displayedIdentity?.tab_id) return;
-      await seekSourceVideo(Number(button.dataset.seekTime));
-    });
-  });
+  bindQuickSeek(els.quickTranscriptPanel);
 }
 
 function setQuickTab(tabName = "summary") {
@@ -487,8 +469,10 @@ function sameSourceIdentity(left, right) {
 function resetSourceState(keepRange = false) {
   globalThis.LearnNoteCommunityPanel?.invalidate?.();
   if (!keepRange) {
-    for (const id of ["learningRangeStart","learningRangeEnd"]) { const field=document.querySelector("#"+id); if(field)field.value=""; }
-    const mode=document.querySelector("#learningRangeMode"); if(mode)mode.value="whole";
+    seekRevision++;
+    if (els.sourceSeekStatus) els.sourceSeekStatus.textContent = "";
+    if (els.subtitleSearch) els.subtitleSearch.value = "";
+    clearRange();
   }
   progressiveReader.reset();
   preflightReport = null;
@@ -502,8 +486,9 @@ function resetSourceState(keepRange = false) {
   currentTaskContentMode = "";
   quickTranscript = [];
   quickNoteText = "";
+  for (const panel of [els.quickSummaryPanel, els.quickTranscriptPanel]) if (panel) panel.innerHTML = "";
   if (els.quickAskConversation) els.quickAskConversation.innerHTML = `<p>${escapeQuickHtml(t("ui_answers_cite_only_subtitle_evidence_from_this_video"))}</p>`;
-  if (els.quickAskQuestion) els.quickAskQuestion.value = "";
+  if (!keepRange && els.quickAskQuestion) els.quickAskQuestion.value = "";
   if (els.quickResultCard) els.quickResultCard.hidden = true;
   els.openTaskButton.hidden = true;
   els.handoffProgress.hidden = true;
@@ -511,7 +496,7 @@ function resetSourceState(keepRange = false) {
   els.handoffProgress.setAttribute("aria-valuenow", "0");
   const progressBar = els.handoffProgress.querySelector("span");
   if (progressBar) progressBar.style.width = "0%";
-  els.handoffStatus.textContent = t("ui_choose_a_processing_mode_to_get_started");
+  els.handoffStatus.textContent = "";
   els.sendButtonLabel.textContent = t("sendToClient");
 }
 
@@ -529,9 +514,9 @@ function hasFreshPreflight(identity = displayedIdentity) {
   );
 }
 
-function handoffId(identity = displayedIdentity, range = {}) {
+function handoffId(identity = displayedIdentity, range = {}, mode = selectedProcessingMode) {
   const sourceKey = sourceContinuityKey(identity);
-  const rangeKey = JSON.stringify({start:range.start ?? null,end:range.end ?? null});
+  const rangeKey = JSON.stringify({mode, start:range.start ?? null, end:range.end ?? null});
   if (activeHandoff?.sourceKey === sourceKey && activeHandoff.rangeKey === rangeKey) return activeHandoff.id;
   const id = `ln-${fnv1a(sourceKey + rangeKey)}-${Date.now().toString(36)}`;
   activeHandoff = { sourceKey, rangeKey, id };
@@ -651,7 +636,8 @@ function renderContext(message = "") {
     ? (currentTaskMode === "subtitle_only" ? t("ui_processing_started") : t("ui_sent_to_workspace"))
     : selectedProcessingMode === "quick" ? t("ui_extract_transcript")
       : selectedProcessingMode === "study" ? t("ui_generate_text_note") : t("ui_generate_visual_note");
-  if (modelMissing && !currentTaskId) els.sendButtonLabel.textContent = t("ui_set_up_a_model_in_the_workspace_first");
+  if (sending) els.sendButtonLabel.textContent = t("ui_sending");
+  else if (modelMissing && !currentTaskId) els.sendButtonLabel.textContent = t("ui_set_up_a_model_in_the_workspace_first");
   else if (visionUnavailable && !currentTaskId) els.sendButtonLabel.textContent = t("ui_choose_a_vision_model_first");
   if (els.modeDescription) els.modeDescription.textContent = selectedProcessingMode === "quick"
     ? t("ui_reads_existing_subtitles_only_no_video_download_speech_recogni")
@@ -827,15 +813,14 @@ async function collectContext(force = true, targetTabId = null) {
       resources: Array.isArray(response?.resources) ? response.resources : []
     };
     const nextIdentity = buildSourceIdentity(next);
-    const changed = displayedIdentity && !sameSourceIdentity(displayedIdentity, nextIdentity);
+    const changed = displayedIdentity ? !sameSourceIdentity(displayedIdentity, nextIdentity) : Boolean(currentTaskId);
     currentContext = next;
     displayedIdentity = nextIdentity;
-    if (changed) {
-      resetSourceState();
-    }
+    if (changed) resetSourceState();
     renderContext(changed ? t("ui_the_page_or_video_changed_old_preflight_data_was_cleared_revie") : "");
     return next;
   } catch (error) {
+    if (generation !== contextGeneration) return null;
     els.preflightMessage.dataset.state = "error";
     renderContext(t("identification_failed", { detail: productMessage(error?.message) || t("ui_refresh_the_page_and_try_again") }));
     return null;
@@ -914,43 +899,93 @@ function pageSwitchMessage() {
   return t("ui_the_page_or_video_changed_old_preflight_results_were_discarded");
 }
 
+let rangeRevision = 0;
+const rangeField = name => document.querySelector("#learningRange" + name);
+function clearRange() {
+  rangeRevision++;
+  const mode = rangeField("Mode");
+  if (mode) mode.value = "whole";
+  for (const field of [rangeField("Start"), rangeField("End")]) if (field) field.value = "";
+  for (const el of [els.learningRangeStatus, els.learningChapterHint]) if (el) el.textContent = "";
+  if (els.learningRangeSummary) els.learningRangeSummary.textContent = t("ui_study_a_section_optional");
+}
+
 function learningRange(context = currentContext) {
-  const mode = document.querySelector("#learningRangeMode")?.value;
+  const mode = rangeField("Mode")?.value;
   if (mode === "whole") return {};
-  const duration = Number(context?.page?.active_video?.duration || 0), current = Number(context?.page?.active_video?.current_time);
+  const video = context?.page?.active_video;
+  const duration = Number(video?.duration || 0), current = Number(video?.current_time ?? NaN);
   if (/^current(5|15|30)$/.test(mode)) {
     if (!Number.isFinite(current) || current < 0 || (duration > 0 && current >= duration)) throw new Error(t("range_position_unavailable"));
-    return { start:current, end:Math.min(duration || Infinity,current+Number(mode.slice(7))*60) };
+    return { start: current, end: Math.min(duration || Infinity, current + Number(mode.slice(7)) * 60) };
   }
   if (mode === "chapter") {
-    const chapter = (context?.page?.chapters || []).filter(item => Number.isFinite(Number(item.start)) && Number.isFinite(Number(item.end)) && Number(item.start) >= 0 && Number(item.end) > Number(item.start) && Number(item.start) <= current && current < Number(item.end) && (!duration || Number(item.end) <= duration+0.1)).sort((a,b)=>Number(b.start)-Number(a.start))[0];
+    const chapter = (context?.page?.chapters || []).filter(item => Number.isFinite(Number(item.start)) && Number.isFinite(Number(item.end))
+      && Number(item.start) >= 0 && Number(item.start) <= current && current < Number(item.end)
+      && (!duration || Number(item.end) <= duration + 0.1)).sort((a,b) => Number(b.start) - Number(a.start))[0];
     if (!chapter) throw new Error(t("range_chapter_unavailable"));
-    return {start:Number(chapter.start),end:Number(chapter.end)};
+    return {start:Number(chapter.start), end:Number(chapter.end)};
   }
-  const startValue=document.querySelector("#learningRangeStart")?.value || "", endValue=document.querySelector("#learningRangeEnd")?.value || "";
-  if (!startValue && !endValue && mode === "custom") throw new Error(t("range_enter_bounds"));
-  if (!startValue && !endValue) return {};
-  const start=Number(startValue || 0), end=Number(endValue || duration);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || (duration > 0 && end > duration)) throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
+  const from = rangeField("Start"), to = rangeField("End");
+  if (from?.validity?.badInput || to?.validity?.badInput) throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
+  if (!from?.value && !to?.value && mode === "custom") throw new Error(t("range_enter_bounds"));
+  if (!from?.value && !to?.value) return {};
+  const start = Number(from?.value || 0), end = Number(to?.value || duration);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || (duration > 0 && end > duration)) {
+    throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
+  }
   return {start,end};
 }
 
-async function updateLearningRangeMode() {
-  resetSourceState(true);
-  const mode=document.querySelector("#learningRangeMode")?.value || "whole";
-  const hint=document.querySelector("#learningChapterHint"), status=document.querySelector("#learningRangeStatus"), start=document.querySelector("#learningRangeStart"), end=document.querySelector("#learningRangeEnd");
-  if (status) status.textContent="";
-  if(mode === "whole") { if(start)start.value="";if(end)end.value="";if(hint)hint.textContent="";return; }
-  if(mode === "custom")return;
-  const expected=displayedIdentity;
+function showRange(range, automatic = false) {
+  if (range.start == null || !els.learningRangeSummary) return;
+  const times = { start: +range.start.toFixed(3), end: +range.end.toFixed(3) };
+  if (automatic) {
+    rangeField("Start").value = String(times.start);
+    rangeField("End").value = String(times.end);
+  }
+  els.learningRangeSummary.textContent = t("range_clip", times);
+}
+
+async function updateLearningRangeMode(usePosition = false) {
+  if (sending) return;
+  const mode = rangeField("Mode");
+  const edit = ++rangeRevision, expected = displayedIdentity;
+  const status = els.learningRangeStatus;
+  status.textContent = els.learningChapterHint.textContent = "";
+  if (usePosition || (mode.value !== "whole" && mode.value !== "custom")) {
+    if (!usePosition) {
+      rangeField("Start").value = rangeField("End").value = "";
+      els.learningRangeSummary.textContent = t("range_mode_label");
+    }
+    const fresh = await collectContext(true);
+    if (edit !== rangeRevision || sending || !fresh || !sameSourceIdentity(expected, buildSourceIdentity(fresh))) return;
+    if (usePosition) {
+      const seconds = +Number(fresh.page?.active_video?.current_time).toFixed(3);
+      if (!Number.isFinite(seconds) || seconds <= Number(rangeField("Start").value || 0)) {
+        status.textContent = t("range_end_after_start");
+        return;
+      }
+      mode.value = "custom";
+      rangeField("End").value = String(seconds);
+      status.textContent = t("range_end_filled", {seconds});
+    }
+  }
+  if (currentTaskId || activeHandoff || !els.handoffProgress.hidden) {
+    resetSourceState(true);
+    renderContext();
+  }
+  if (mode.value === "whole") return clearRange();
+  const automatic = mode.value !== "custom";
   try {
-    const fresh=await collectContext(true);
-    if (document.querySelector("#learningRangeMode")?.value !== mode) return;
-    if(!fresh || !sameSourceIdentity(expected,buildSourceIdentity(fresh)))throw new Error(pageSwitchMessage());
-    const range=learningRange(fresh);
-    if(start)start.value=String(range.start);if(end)end.value=String(range.end);
-    if(hint)hint.textContent=t("range_selected_bounds",{start:range.start,end:range.end});if(status)status.textContent="";
-  } catch(error) {if(status && document.querySelector("#learningRangeMode")?.value === mode)status.textContent=productMessage(error.message);}
+    const range = learningRange();
+    showRange(range, automatic);
+    if (automatic) els.learningChapterHint.textContent = t("range_recheck");
+  } catch (error) {
+    if (automatic) rangeField("Start").value = rangeField("End").value = "";
+    els.learningRangeSummary.textContent = t("range_mode_label");
+    if (automatic) status.textContent = productMessage(error.message);
+  }
 }
 
 function sitePermissionPattern(pageUrl = "") {
@@ -992,28 +1027,24 @@ async function sitePermissionGranted(pageUrl = "") {
   }
 }
 
-function clearPageContextAfterPermissionRevocation(origin = "") {
-  const pageUrl = displayedIdentity?.canonical_page_url || currentContext?.page?.page_url || currentContext?.tab?.url || "";
-  if (!permissionPatternMatchesPage(origin, pageUrl)) return false;
-  sitePermissionEpoch += 1;
+function clearDisplayedSource() {
+  clearTimeout(refreshTimer);
   contextGeneration += 1;
   collectRequest = null;
   els.refreshButton.disabled = false;
   currentContext = null;
   displayedIdentity = null;
-  preflightReport = null;
-  preflightIdentity = null;
-  preflightAt = 0;
-  preflightFingerprint = "";
-  preflightRequest = null;
-  progressiveReader.reset();
-  quickTranscript = [];
-  quickNoteText = "";
-  if (els.quickAskConversation) els.quickAskConversation.innerHTML = `<p>${escapeQuickHtml(t("ui_answers_cite_only_subtitle_evidence_from_this_video"))}</p>`;
-  if (els.quickAskQuestion) els.quickAskQuestion.value = "";
-  if (els.quickResultCard) els.quickResultCard.hidden = true;
-  if (!currentTaskId) resetSourceState();
-  else {
+  resetSourceState();
+}
+
+function clearPageContextAfterPermissionRevocation(origin = "") {
+  const pageUrl = displayedIdentity?.canonical_page_url || currentContext?.page?.page_url || currentContext?.tab?.url || "";
+  if (!permissionPatternMatchesPage(origin, pageUrl)) return false;
+  sitePermissionEpoch += 1;
+  const acceptedTask = currentTaskId;
+  clearDisplayedSource();
+  currentTaskId = acceptedTask;
+  if (currentTaskId) {
     els.openTaskButton.hidden = false;
     els.handoffStatus.textContent = t("ui_permission_revoked_tasks_already_sent_to_this_computer_can_sti");
   }
@@ -1110,15 +1141,15 @@ async function sendToClient(modeOverride = "") {
   try {
     selectedRange = learningRange();
   } catch (error) {
-    const status = document.querySelector("#learningRangeStatus"), details = document.querySelector("#learningRangeOptions");
-    if (status) status.textContent = productMessage(error.message);
-    if (details) details.open = true;
-    document.querySelector("#learningRangeMode")?.focus?.();
+    if (els.learningRangeStatus) els.learningRangeStatus.textContent = productMessage(error.message);
+    if (els.learningRangeOptions) els.learningRangeOptions.open = true;
+    rangeField("Mode")?.focus?.();
     return false;
   }
   const permissionEpoch = sitePermissionEpoch;
   sending = true;
-  document.querySelectorAll?.("[data-processing-mode]").forEach(button => { button.disabled = true; });
+  const controls = document.querySelectorAll("[data-processing-mode], #learningRangeOptions :is(input, select, button)");
+  controls.forEach(control => { control.disabled = true; });
   els.sendButton.disabled = true;
   els.sendButton.setAttribute("aria-busy", "true");
   els.sendButtonLabel.textContent = t("ui_sending");
@@ -1130,11 +1161,12 @@ async function sendToClient(modeOverride = "") {
     }
     setProgress(8, t("ui_connecting_to_learnnote_2"));
     if (!(await checkClient())) throw new Error(t("ui_the_client_is_not_running_open_learnnote_first"));
+    if (!sameSourceIdentity(expectedIdentity, displayedIdentity)) return false;
     if (requestedMode !== "quick" && modelReadiness.configured === false) throw new Error(t("ui_no_usable_model_is_configured_set_one_up_or_choose_transcript_"));
     if (requestedMode === "deep" && modelReadiness.supportsVision === false) throw new Error(t("ui_the_model_does_not_support_images_choose_a_vision_model_or_a_t"));
     if (!(await ensureSitePermission(expectedIdentity.canonical_page_url))) throw new Error(t("ui_this_site_was_not_authorized_no_task_was_created_click_send_ag"));
     if (permissionEpoch !== sitePermissionEpoch) throw new Error(t("ui_site_permission_was_revoked_sending_stopped_confirm_again_befo"));
-
+    if (!sameSourceIdentity(expectedIdentity, displayedIdentity)) return false;
     setProgress(24, t("ui_reading_the_current_page_again"));
     const fresh = await collectContext(true);
     if (!fresh) throw new Error(t("ui_unable_to_read_the_current_page"));
@@ -1143,14 +1175,13 @@ async function sendToClient(modeOverride = "") {
     }
     const freshIdentity = buildSourceIdentity(fresh);
     if (!sameSourceIdentity(expectedIdentity, freshIdentity)) {
-      displayedIdentity = freshIdentity;
-      resetSourceState();
       renderContext(pageSwitchMessage());
       setProgress(0, pageSwitchMessage(), "error");
       return false;
     }
 
     selectedRange = learningRange(fresh);
+    showRange(selectedRange, rangeField("Mode")?.value !== "custom");
     const taskBackendUrl = backendUrl;
     const canReadCreatedTask = () => permissionEpoch === sitePermissionEpoch && taskBackendUrl === backendUrl && sameSourceIdentity(freshIdentity, displayedIdentity);
     const quick = requestedMode !== "deep" && hasReliableBrowserSubtitles(fresh);
@@ -1161,6 +1192,7 @@ async function sendToClient(modeOverride = "") {
       if (permissionEpoch !== sitePermissionEpoch || !(await sitePermissionGranted(expectedIdentity.canonical_page_url))) {
         throw new Error(t("ui_site_permission_was_revoked_the_transcript_task_was_not_sent_a"));
       }
+      if (!canReadCreatedTask()) return false;
       const response = await withTimeout(chrome.runtime.sendMessage({
         type: "start-current-task",
         backendUrl: taskBackendUrl,
@@ -1168,7 +1200,7 @@ async function sendToClient(modeOverride = "") {
         page: fresh.page,
         resources: [],
         sourceIdentity: freshIdentity,
-        handoffId: handoffId(freshIdentity, selectedRange),
+        handoffId: handoffId(freshIdentity, selectedRange, requestedMode),
         defer: false,
         mode: "subtitle_only",
         learning_range: selectedRange,
@@ -1197,10 +1229,8 @@ async function sendToClient(modeOverride = "") {
       throw new Error(t("ui_site_permission_was_revoked_the_task_was_not_sent_authorize_an"));
     }
 
+    if (!canReadCreatedTask()) return false;
     currentTaskMode = "video";
-    const videoHandoffId = requestedMode === "deep" && activeHandoff?.sourceKey === sourceContinuityKey(freshIdentity)
-      ? (activeHandoff = null, handoffId(freshIdentity, selectedRange))
-      : handoffId(freshIdentity, selectedRange);
     setProgress(76, t("ui_sending_the_video_source_to_the_client"));
     const response = await withTimeout(chrome.runtime.sendMessage({
       type: "start-current-task",
@@ -1210,7 +1240,7 @@ async function sendToClient(modeOverride = "") {
       resources: requestedMode === "quick" ? [] : mediaCandidates(fresh),
       pagePreflightReport: sameSourceIdentity(preflightIdentity, freshIdentity) ? preflightReport : null,
       sourceIdentity: freshIdentity,
-      handoffId: videoHandoffId,
+      handoffId: handoffId(freshIdentity, selectedRange, requestedMode),
       defer: true,
       mode: "video",
       learning_range: selectedRange,
@@ -1224,6 +1254,7 @@ async function sendToClient(modeOverride = "") {
     els.openTaskButton.hidden = !currentTaskId;
     startProgressiveReading();
     const opened = await openClient("task", currentTaskId, "note");
+    if (!canReadCreatedTask()) return false;
     setProgress(100, opened ? t("ui_sent_to_the_workspace_review_and_confirm_to_start_processing") : t("ui_task_created_use_the_button_below_to_open_it_and_confirm_proce"), "success");
     return true;
   } catch (error) {
@@ -1231,13 +1262,10 @@ async function sendToClient(modeOverride = "") {
     return false;
   } finally {
     sending = false;
-    document.querySelectorAll?.("[data-processing-mode]").forEach(button => { button.disabled = false; });
+    controls.forEach(control => { control.disabled = false; });
+    if (currentTaskId && els.learningChapterHint) els.learningChapterHint.textContent = "";
     els.sendButton.setAttribute("aria-busy", "false");
-    els.sendButtonLabel.textContent = currentTaskMode === "subtitle_only"
-      ? (currentTaskId ? t("ui_transcript_processing_started") : t("ui_retry_transcript_processing"))
-      : (currentTaskId ? t("ui_sent_to_client") : t("ui_retry_sending"));
-    const preservedMessage = els.preflightMessage.textContent;
-    renderContext(preservedMessage);
+    renderContext(els.preflightMessage.textContent);
   }
 }
 
@@ -1338,16 +1366,12 @@ async function openClientNow(view, taskId, tab) {
 }
 
 function scheduleRefresh(reason = "media", targetTabId = null) {
-  if (sending) return;
+  if (reason === "tab-activated" && targetTabId !== displayedIdentity?.tab_id) {
+    clearDisplayedSource();
+    renderContext(t("ui_reading_available_subtitles"));
+  } else if (sending) return;
   if (refreshTimer) clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(async () => {
-    refreshTimer = 0;
-    const previous = displayedIdentity;
-    const context = await collectContext(reason === "tab-activated", targetTabId);
-    if (context && previous && !sameSourceIdentity(previous, displayedIdentity)) {
-      els.handoffStatus.textContent = t("ui_new_playback_content_identified");
-    }
-  }, PASSIVE_REFRESH_DELAY_MS);
+  refreshTimer = setTimeout(() => collectContext(reason === "tab-activated", targetTabId), PASSIVE_REFRESH_DELAY_MS);
 }
 
 function bindEvents() {
@@ -1454,26 +1478,18 @@ function bindEvents() {
 }
 
 function bindProductActions(){
-  document.querySelector("#learningRangeMode")?.addEventListener?.("change",updateLearningRangeMode);
-  for(const id of ["learningRangeStart","learningRangeEnd"])document.querySelector("#"+id)?.addEventListener?.("input",()=>{const mode=document.querySelector("#learningRangeMode");if(mode)mode.value="custom";resetSourceState(true);});
-  const rangeEndButton = document.querySelector("#useCurrentPositionAsRangeEnd");
-  rangeEndButton?.addEventListener?.("click", async () => {
-    const expected=displayedIdentity,fresh=await collectContext(true);
-    if(!fresh || !sameSourceIdentity(expected,buildSourceIdentity(fresh)))return;
-    const mode=document.querySelector("#learningRangeMode");if(mode)mode.value="custom";
-    const current = Number(currentContext?.page?.active_video?.current_time || 0);
-    const status = document.querySelector("#learningRangeStatus");
-    if (!Number.isFinite(current) || current <= 0) {
-      if (status) status.textContent = t("ui_the_current_playback_position_is_unavailable_play_the_video_fo");
-      return;
-    }
-    const end = Math.floor(current);
-    const input = document.querySelector("#learningRangeEnd");
-    if (input) input.value = String(end);
-    if (status) status.textContent = t("range_end_filled", { seconds: end });
+  rangeField("Mode")?.addEventListener("change", () => updateLearningRangeMode());
+  for (const field of [rangeField("Start"), rangeField("End")]) field?.addEventListener("input", () => {
+    rangeField("Mode").value = "custom";
+    updateLearningRangeMode();
   });
+  els.useCurrentPositionAsRangeEnd?.addEventListener("click", () => updateLearningRangeMode(true));
   const find=id=>document.querySelector?.("#"+id);
-  find("subtitleSearch")?.addEventListener?.("input",renderSourcePreview);
+  els.subtitleSearch?.addEventListener("input", () => {
+    seekRevision++;
+    if (els.sourceSeekStatus) els.sourceSeekStatus.textContent = "";
+    renderSourcePreview();
+  });
   find("copyQuickSummary")?.addEventListener?.("click",async()=>{try{if(!quickNoteText)throw new Error(t("ui_the_summary_is_not_ready_yet"));await navigator.clipboard.writeText(quickNoteText);els.quickResultStatus.textContent=t("ui_summary_copied");}catch(e){els.quickResultStatus.textContent=productMessage(e.message);}});
   find("saveQuickSummary")?.addEventListener?.("click",()=>{if(quickNoteText)downloadResult(quickNoteText,"LearnNote-summary.md","text/markdown;charset=utf-8");});
   find("saveQuickSubtitles")?.addEventListener?.("click",()=>{if(quickTranscript.length)downloadResult(subtitleSrt(quickTranscript),"LearnNote-subtitles.srt","text/plain;charset=utf-8");});
@@ -1493,31 +1509,10 @@ async function initialize() {
 initialize();
 
 globalThis.__learnnoteSidepanel = {
-  canonicalPageUrl,
-  platformIdentity,
-  resourceFingerprint,
-  buildSourceIdentity,
-  hasReliableBrowserSubtitles,
-  processingOptions,
-  setProcessingMode,
-  subtitleSrt,
-  renderQuickMarkdown,
-  renderQuickTranscript,
-  groupSubtitleParagraphs,
-  sitePermissionPattern,
-  permissionPatternMatchesPage,
-  sourceIdentityKey,
-  sourceContinuityKey,
-  sameSourceIdentity,
-  hasFreshPreflight,
-  handoffId,
-  integrityEvidence,
-  learningRange,
-  updateLearningRangeMode,
-  collectContext,
-  runPreflight,
-  sendToClient,
-  openClient,
-  checkClient,
+  canonicalPageUrl, platformIdentity, resourceFingerprint, buildSourceIdentity, hasReliableBrowserSubtitles,
+  processingOptions, setProcessingMode, subtitleSrt, renderQuickMarkdown, renderQuickTranscript, groupSubtitleParagraphs,
+  sitePermissionPattern, permissionPatternMatchesPage, sourceIdentityKey, sourceContinuityKey, sameSourceIdentity,
+  hasFreshPreflight, handoffId, integrityEvidence, learningRange, updateLearningRangeMode, collectContext,
+  runPreflight, sendToClient, openClient, checkClient,
   getState: () => ({ backendUrl, clientConnected, currentContext, displayedIdentity, preflightReport, currentTaskId, currentTaskMode, currentTaskContentMode, selectedProcessingMode, sending, sitePermissionEpoch })
 };

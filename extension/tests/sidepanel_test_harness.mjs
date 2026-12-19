@@ -52,10 +52,13 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
     "#quickAskForm", "#quickAskQuestion", "#quickAskConversation", "#quickSummaryPanel", "#quickTranscriptPanel", "#quickResultCard",
     "#progressiveCard", "#progressiveStatus", "#progressiveSections", "#progressiveRetry",
     "#modelReadiness", "#modelReadinessText", "#configureModelButton",
-    "#sourcePreviewCard", "#sourcePreviewContent", "#sourcePreviewCount", "#subtitleSearch",
+    "#sourcePreviewCard", "#sourcePreviewContent", "#sourcePreviewCount", "#subtitleSearch", "#sourceSeekStatus",
+    "#learningRangeSummary", "#learningRangeMode", "#learningRangeOptions", "#learningRangeStart", "#learningRangeEnd",
+    "#learningRangeStatus", "#learningChapterHint", "#useCurrentPositionAsRangeEnd",
     "#permissionDetails", "#permissionList", "#permissionStatus"
   ];
   const elements = new Map(selectors.map(selector => [selector, element()]));
+  elements.get("#learningRangeMode").value = "whole";
   elements.get("#sourcePreviewCard").hidden = true;
   const integrityItems = new Map(["video", "audio", "subtitle"].map(kind => {
     const item = element();
