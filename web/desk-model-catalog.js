@@ -4,7 +4,10 @@ export function installModelCatalog(state) {
   const $ = id => document.getElementById(id);
   let details = [], epoch = 0;
   const cacheKey = "learnnote.model.catalog";
-  const scope = () => $("provider").value + "|" + $("baseUrl").value.trim().replace(/\/$/, "");
+  const endpoint = () => $("baseUrl").value.trim().replace(/\/+$/, "");
+  const scope = () => $("provider").value + "|" + endpoint();
+  const savedHere = () => Boolean(state.model.use_saved_connection && endpoint() === state.model.base_url);
+  let previousEndpoint = endpoint(), clearedOnEdit = false;
   function readCache() {
     try {
       const cache = JSON.parse(localStorage.getItem(cacheKey) || "{}");
@@ -12,7 +15,7 @@ export function installModelCatalog(state) {
     } catch { return {}; }
   }
   const stepPreset = () => state.health?.model_provider_presets?.find(preset =>
-    preset.key === "step-plan" && preset.base_url === $("baseUrl").value.trim().replace(/\/+$/, ""));
+    preset.key === "step-plan" && preset.base_url === endpoint());
   const incomplete = () => ["", "step"].includes($("model").value.trim().toLowerCase());
   function describe() {
     const item = details.find(row => row.id === $("model").value);
@@ -54,27 +57,47 @@ export function installModelCatalog(state) {
     describe();
     if (cached && rows.length) $("modelCapabilityInfo").textContent += " · 上次读取的列表，可同步刷新";
   }
-  function reset() { epoch++; const cached = readCache()[scope()]; render(Array.isArray(cached?.models) && Date.now() - cached.at < 86400000 ? cached.models : [], true); }
+  function reset() {
+    epoch++;
+    previousEndpoint = endpoint();
+    const cached = readCache()[scope()];
+    render(Array.isArray(cached?.models) && Date.now() - cached.at < 86400000 ? cached.models : [], true);
+  }
   function remember(key, rows) {
     const cache = readCache(); cache[key] = {at:Date.now(),models:rows};
     try { localStorage.setItem(cacheKey,JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([,v])=>Number.isFinite(v?.at)).sort((a,b)=>b[1].at-a[1].at).slice(0,12)))); } catch {}
   }
   function payload(mode) {
-    const base = $("baseUrl").value.trim().replace(/\/+$/, "");
-    return {provider:$("provider").value,base_url:base,model:$("model").value.trim() || "auto",api_key:$("apiKey").value.trim(),use_saved_connection:Boolean(state.model.use_saved_connection) && base === state.model.base_url && !$("apiKey").value.trim(),mode};
+    const key = $("apiKey").value.trim();
+    return {provider:$("provider").value, base_url:endpoint(), model:$("model").value.trim() || "auto",
+      api_key:key, use_saved_connection:savedHere() && !key, mode};
   }
   function edited() {
     epoch++;
     $("settingsStatus").textContent = "";
   }
-  $("provider").addEventListener("change",reset);
-  $("baseUrl").addEventListener("input", () => {
-    edited();
+  function resetSelection() {
+    clearedOnEdit = false;
     reset();
-    $("apiKey").placeholder = state.modelConnectionReady && $("baseUrl").value.trim().replace(/\/+$/, "") === state.model.base_url
-      ? "已保存，留空继续使用" : "填写该服务的 API Key";
+  }
+  $("provider").addEventListener("change", resetSelection);
+  $("baseUrl").addEventListener("input", () => {
+    // A manually typed secret belongs to the exact endpoint, including the
+    // API path. Clearing the field does not alter a saved system credential.
+    if (endpoint() === previousEndpoint) return;
+    if ($("apiKey").value) {
+      $("apiKey").value = "";
+      clearedOnEdit = true;
+    }
+    reset();
+    const reuse = state.modelConnectionReady && savedHere();
+    $("apiKey").placeholder = reuse ? "已保存，留空继续使用" : "填写该服务的 API Key";
+    $("settingsStatus").textContent = clearedOnEdit
+      ? "服务地址已变更，已清空刚才输入的 Key。" + (reuse ? "留空可使用此地址已保存的连接。" : "请核对地址后重新填写。")
+      : "";
   });
   $("apiKey").addEventListener("input", () => {
+    clearedOnEdit = false;
     edited();
     // A capability test with another key does not establish this account's access.
     if (details.some(row => row.capability_label)) render(details.map(row => ({id: row.id})));
@@ -122,6 +145,10 @@ export function installModelCatalog(state) {
     } catch(error) { if(id === epoch) $("settingsStatus").textContent = error.message; }
     finally { button.disabled = false; }
   };
-  $("settings").addEventListener("click",reset);
+  $("settings").addEventListener("click", resetSelection);
+  $("settingsDialog").addEventListener("close", () => {
+    if ($("settingsDialog").open) return;
+    epoch++;
+  });
   reset();
 }

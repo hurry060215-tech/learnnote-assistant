@@ -449,6 +449,42 @@ async () => {{
     return wait_for_task_media(backend, payload["task_id"])
 
 
+def submit_sidepanel_task(panel_cdp: CdpWebSocket, backend: str, *, previous_id: str = "", expected_range: dict | None = None) -> dict:
+    clicked = eval_page(panel_cdp, """(() => {
+  const button = document.querySelector("#sendButton");
+  if (!button || button.disabled) return {clicked: false};
+  button.click();
+  return {clicked: true};
+})()""")
+    if not clicked.get("clicked"):
+        raise AssertionError("Side Panel send action is unavailable after selecting the source")
+    deadline = time.monotonic() + 30
+    state: dict = {}
+    while time.monotonic() < deadline:
+        state = eval_page(panel_cdp, """(() => {
+  const progress = document.querySelector("#handoffProgress");
+  const status = document.querySelector("#handoffStatus");
+  return {
+    taskId: typeof currentTaskId === "string" ? currentTaskId : "",
+    progress: Number(progress?.getAttribute("aria-valuenow") || 0),
+    message: status?.textContent || "",
+    state: progress?.dataset?.state || status?.dataset?.state || "",
+    buttonDisabled: Boolean(document.querySelector("#sendButton")?.disabled),
+  };
+})()""")
+        if state.get("state") == "error":
+            raise AssertionError(f"Side Panel send failed: {state}")
+        if state.get("taskId") and state.get("state") == "success" and state.get("progress") == 100:
+            if state["taskId"] == previous_id:
+                raise AssertionError("The new clip reused the previous task")
+            task = request_json("GET", f"{backend}/api/tasks/{state['taskId']}").get("task", {})
+            if task.get("id") != state["taskId"] or (task.get("learning_range") or {}) != (expected_range or {}):
+                raise AssertionError("Side Panel task or selected range was not persisted by the client")
+            return state
+        time.sleep(0.25)
+    raise AssertionError(f"Side Panel did not confirm a successful handoff within 30 seconds: {state}")
+
+
 def click_sidepanel_summary(
     cdp: CdpWebSocket,
     debug_port: int,
@@ -487,35 +523,22 @@ async () => {{
         if not ready.get("ready") or ready.get("connection") != "connected":
             raise AssertionError(f"Side Panel did not become ready: {ready}")
 
-        eval_page(panel_cdp, """(() => {
-  document.querySelector("#sendButton").click();
-  return { clicked: true };
+        whole = submit_sidepanel_task(panel_cdp, backend)
+        # Reuse the same panel, video and local service. Only the clip changes.
+        selected = eval_page(panel_cdp, """(() => {
+  document.querySelector("#learningRangeOptions").open = true;
+  for (const [field, value] of [["Start", "1.25"], ["End", "5.75"]]) {
+    const input = document.querySelector("#learningRange" + field);
+    input.value = value;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  return {mode: document.querySelector("#learningRangeMode").value};
 })()""")
-        deadline = time.time() + 30
-        state: dict = {}
-        while time.time() < deadline:
-            state = eval_page(panel_cdp, """(() => {
-  const progress = document.querySelector("#handoffProgress");
-  const status = document.querySelector("#handoffStatus");
-  return {
-    taskId: typeof currentTaskId === "string" ? currentTaskId : "",
-    progress: Number(progress?.getAttribute("aria-valuenow") || 0),
-    message: status?.textContent || "",
-    state: status?.dataset?.state || "",
-    buttonDisabled: Boolean(document.querySelector("#sendButton")?.disabled),
-  };
-})()""")
-            if state.get("taskId") and state.get("progress") == 100 and state.get("state") == "success":
-                break
-            if state.get("state") == "error":
-                raise AssertionError(f"Side Panel send failed: {state}")
-            time.sleep(0.25)
-        if not state.get("taskId") or state.get("progress") != 100:
-            raise AssertionError(f"Side Panel did not create a client task: {state}")
-        task = request_json("GET", f"{backend}/api/tasks/{state['taskId']}").get("task", {})
-        if task.get("id") != state["taskId"]:
-            raise AssertionError(f"Side Panel task was not persisted by client: {task}")
-        return state
+        if selected.get("mode") != "custom":
+            raise AssertionError(f"Editing the clip did not select a custom range: {selected}")
+        clip = submit_sidepanel_task(panel_cdp, backend, previous_id=whole["taskId"], expected_range={"start": 1.25, "end": 5.75})
+        print("PASS Side Panel second send: independent clip, persisted range 1.25-5.75s")
+        return clip
     finally:
         panel_cdp.close()
 

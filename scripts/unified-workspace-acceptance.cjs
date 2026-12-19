@@ -39,12 +39,33 @@ const fs = require("node:fs");
     await p.waitForSelector("#editor", { state: "hidden" });
     await p.locator("#readerOptions > summary").click(); await p.locator("#moreTools").click();
     await p.locator('[data-action="exports"]').click();
+    assert.equal(await p.locator("#exportEdition").inputValue(), "saved");
     await p.locator("#previewUnifiedExport").click();
     await p.waitForFunction(() => document.querySelector("#unifiedExportStatus").textContent.includes("预览已更新"));
-    for (const format of ["html", "docx", "pdf"]) {
+    assert.match(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"), /EXPORT_EDIT_MARKER/);
+    await p.locator("#exportEdition").selectOption("original");
+    await p.waitForFunction(() => document.querySelector("#unifiedExportPreview").srcdoc.includes("学习率控制参数更新步长"));
+    assert.doesNotMatch(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"), /EXPORT_EDIT_MARKER/);
+    await p.locator("#exportEdition").selectOption("saved");
+    await p.waitForFunction(() => document.querySelector("#unifiedExportPreview").srcdoc.includes("EXPORT_EDIT_MARKER"));
+    for (const format of ["html", "docx", "pdf", "markdown"]) {
       await p.locator("#unifiedExportFormat").selectOption(format);
-      await p.locator("#downloadUnifiedExport").click();
+      const [file] = await Promise.all([
+        p.waitForEvent("download"), p.locator("#downloadUnifiedExport").click(),
+      ]);
       await p.waitForFunction(() => document.querySelector("#unifiedExportStatus").textContent.includes("文件已生成"));
+      const suffix = format === "markdown" ? "md" : format;
+      assert(file.suggestedFilename().endsWith("." + suffix));
+      const artifactPath = await file.path();
+      if (format === "html" || format === "markdown") {
+        assert.match(fs.readFileSync(artifactPath, "utf8"), /EXPORT_EDIT_MARKER/);
+      } else {
+        const script = format === "docx"
+          ? "import sys,zipfile,xml.etree.ElementTree as ET; body=''.join(ET.fromstring(zipfile.ZipFile(sys.argv[1]).read('word/document.xml')).itertext())"
+          : "import sys; from pypdf import PdfReader; body=''.join(p.extract_text() for p in PdfReader(sys.argv[1]).pages)";
+        require("node:child_process").execFileSync(process.env.LEARNNOTE_ACCEPTANCE_PYTHON || "python",
+          ["-c", script + "; sys.exit(0 if 'EXPORT_EDIT_MARKER' in ''.join(body.split()) else 1)",artifactPath], {windowsHide:true});
+      }
     }
     assert(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"));
     await p.locator("[data-close-tool]").click();

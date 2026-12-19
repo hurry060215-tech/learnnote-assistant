@@ -124,6 +124,30 @@ function createHarness({ presets = [], holdPreviews = false, holdPresets = false
   };
 }
 
+test("the displayed saved revision is scoped to one export and never written into a preset", async () => {
+  for (const kind of ["task", "material"]) {
+    const h = createHarness({kind});
+    await flush();
+    assert.equal(h.lastPreview().body.options.edition_revision, undefined);
+    h.state.edition = { edited:true };
+    h.state.revision = "a".repeat(64);
+    h.context.reopen(); await flush();
+    assert.equal(h.$("exportEdition").value, "saved");
+    assert.equal(h.lastPreview().body.options.edition_revision, h.state.revision);
+    h.$("unifiedExportPresetName").value = "My format";
+    await h.$("saveUnifiedExportPreset").fire("click");
+    assert.equal(h.calls.filter(call => call.method === "PUT").at(-1).body.options.edition_revision, undefined);
+    h.$("exportEdition").value = "original";
+    await h.$("exportPanel").fire("change"); await flush();
+    assert.equal(h.lastPreview().body.options.edition_revision, undefined);
+    h.$("exportEdition").value = "saved";
+    h.$("exportIncludeNote").checked = false;
+    await h.$("exportPanel").fire("change"); await flush();
+    assert(h.$("exportEdition").disabled);
+    assert.equal(h.lastPreview().body.options.edition_revision, undefined);
+  }
+});
+
 test("built-in templates are read-only, apply real layout, and carry template/diagnostics options", async () => {
   const h = createHarness({ presets: [{ name: "academic", options: { ...defaults, font_size: 18 } }] });
   await flush();

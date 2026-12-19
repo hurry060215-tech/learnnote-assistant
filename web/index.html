@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>LearnNote · 我的笔记</title>
     <link rel="icon" href="/web/learnnote-mark-32.png" />
-    <link rel="stylesheet" href="/web/desk.css?v=study-20261214" />
+    <link rel="stylesheet" href="/web/desk.css?v=reading-20261219" />
     <link rel="stylesheet" href="/web/task-diagnostic-export.css" />
   </head>
   <body>
@@ -15,7 +15,7 @@
       ><button class="primary" id="newNote">＋ 新建笔记</button
       ><label class="search"
         ><span class="sr-only">搜索笔记</span
-        ><input id="search" type="search" placeholder="搜索笔记…"
+        ><input id="search" type="search" placeholder="按标题搜索…" maxlength="200"
       /></label>
       <div class="list-heading">
         <span>我的笔记</span
@@ -28,6 +28,13 @@
       </footer>
     </aside>
     <main class="workspace">
+      <div id="readerFind" role="search" hidden aria-label="查找笔记正文">
+        <input type="search" id="findText" aria-label="在笔记中查找" autocomplete="off" maxlength="1000" spellcheck="false" />
+        <output id="findCount" aria-live="polite" aria-atomic="true"></output>
+        <button type="button" id="findPrevious" aria-label="上一处" title="上一处 (Shift + Enter)">↑</button>
+        <button type="button" id="findNext" aria-label="下一处" title="下一处 (Enter)">↓</button>
+        <button type="button" id="closeFind" aria-label="关闭查找" title="关闭查找 (Esc)">×</button>
+      </div>
       <header class="toolbar">
         <button id="menu" aria-label="打开笔记列表" aria-expanded="false">
           ☰</button
@@ -54,6 +61,7 @@
           </form>
           <div class="home-source-actions">
             <button id="homeLocal" type="button">本地文件</button>
+            <button id="homePaste" type="button" aria-haspopup="dialog">粘贴文字</button>
             <button id="homeBrowser" type="button">浏览器当前视频</button>
             <button id="homePreferences" type="button" aria-label="生成设置" title="生成设置">生成设置</button>
           </div>
@@ -69,8 +77,12 @@
             <h2 id="recentTitle">最近学习</h2>
             <span id="homeLibraryCount"></span>
             <button type="button" id="revisitLesson" hidden>试读示例</button>
-            <button type="button" id="homeResume" hidden>继续上次阅读</button>
           </header>
+          <button type="button" id="homeResume" hidden>
+            <span class="resume-icon" aria-hidden="true"></span>
+            <span class="resume-description"><span>上次阅读</span><strong id="resumeTitle"></strong></span>
+            <span class="resume-action">继续阅读</span>
+          </button>
           <div id="homeRecentList"></div>
           <button type="button" id="openLesson" hidden>
             <span class="sample-cover" aria-hidden="true"></span>
@@ -113,11 +125,14 @@
             <span id="saveStatus" role="status"
               >修改独立保存，原始生成稿会保留。</span
             ><button id="discard">取消</button
-            ><button id="save" class="primary">保存修改</button>
+            ><button id="save" class="primary" aria-keyshortcuts="Control+S Meta+S" title="保存修改 (Ctrl / ⌘ + S)">保存修改</button>
           </footer>
         </section>
         <section class="annotations" id="annotations">
-          <h2>我的补充</h2>
+          <div class="annotation-heading">
+            <h2 tabindex="-1">我的补充</h2>
+            <button id="backToReading" type="button">返回正文</button>
+          </div>
           <div id="annotationList"></div>
           <form id="annotationForm">
             <label class="sr-only" for="annotationText">写下自己的理解</label
@@ -127,7 +142,7 @@
               required
               maxlength="8000"
             ></textarea
-            ><div class="annotation-actions"><button type="button" id="captureAnnotationQuote">引用选中的正文</button><button type="button" id="cancelAnnotationEdit" hidden>取消编辑</button><button type="submit" id="saveAnnotation" class="primary">保存补充</button></div><p data-user-content id="annotationQuote" class="muted" aria-live="polite"></p>
+            ><div class="annotation-actions"><button type="button" id="captureAnnotationQuote">引用选中的正文</button><button type="button" id="cancelAnnotationEdit" hidden>取消编辑</button><button type="submit" id="saveAnnotation" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter" title="保存补充 (Ctrl / ⌘ + Enter)">保存补充</button></div><p data-user-content id="annotationQuote" class="muted" aria-live="polite"></p>
           </form>
         </section>
       </section>
@@ -135,11 +150,32 @@
     <aside id="sourcePanel" class="source-panel" hidden>
       <header>
         <strong>原始来源</strong
-        ><button id="closeSource" aria-label="关闭来源">×</button>
+        ><button type="button" id="backToAnswer" hidden>返回问答</button><button id="closeSource" aria-label="关闭来源">×</button>
       </header>
       <video id="player" controls preload="metadata" hidden></video>
       <div id="sourceContent"></div>
     </aside>
+    <dialog id="pasteMaterialDialog" aria-labelledby="pasteHeading">
+      <form id="pasteMaterialForm">
+        <header>
+          <h2 id="pasteHeading">粘贴文字</h2>
+          <button type="button" data-close aria-label="关闭粘贴文字">×</button>
+        </header>
+        <label for="pasteTitle">标题（选填）</label>
+        <input id="pasteTitle" maxlength="100" placeholder="留空时使用第一行" autocomplete="off" />
+        <label for="pasteBody">正文</label>
+        <textarea id="pasteBody" required autofocus spellcheck="false" placeholder="在这里粘贴原文或 Markdown 笔记"></textarea>
+        <div class="paste-details">
+          <span>保存到资料库，不调用模型。</span>
+          <output id="pasteLength" for="pasteBody"></output>
+        </div>
+        <p id="pasteStatus" role="status"></p>
+        <footer>
+          <button type="button" id="clearPaste">清空</button>
+          <button class="primary" id="savePaste" disabled aria-keyshortcuts="Control+Enter Meta+Enter">保存并阅读</button>
+        </footer>
+      </form>
+    </dialog>
     <dialog id="createDialog">
       <form id="createForm">
         <header>
@@ -325,6 +361,6 @@
     <script src="/web/markdown.js?v=20260906-v0156"></script>
     <script src="/web/learning-spaces.js?v=0.2.15"></script>
     <script src="/web/task-diagnostic-export.js"></script>
-    <script type="module" src="/web/desk.js?v=study-20261214"></script>
+    <script type="module" src="/web/desk.js?v=reading-20261219"></script>
   </body>
 </html>

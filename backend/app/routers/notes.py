@@ -135,6 +135,23 @@ def get_edition(kind: str, source_id: str):
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, "Source unavailable") from exc
 
+def requested_export_edition(kind: str, source_id: str, options: dict) -> str | None:
+    """Use the reader's saved revision only when explicitly requested.
+
+    Older clients and exports of the original keep their previous behavior.
+    Never silently switch editions between preview and download.
+    """
+    if "edition_revision" not in options or not options.get("include_note", True):
+        return None
+    expected = options["edition_revision"]
+    if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise HTTPException(422, {"code": "export_edition_invalid", "message": "请选择要导出的正文版本。"})
+    edition = get_edition(kind, source_id)
+    if not edition.get("edited") or edition["revision"] != expected:
+        raise HTTPException(409, {"code": "export_edition_changed", "message": "修订稿已变化，请重新打开笔记，核对后再导出。"})
+    return edition["text"]
+
+
 @notes_router.put("/editions/{kind}/{source_id}")
 def put_edition(kind: str, source_id: str, request: EditionRequest):
     try:

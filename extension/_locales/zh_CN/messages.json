@@ -273,7 +273,7 @@
     "message": "页面或播放内容已切换，已丢弃旧预检结果。请确认当前视频后重新发送。"
   },
   "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": {
-    "message": "范围无效：结束秒数必须大于开始秒数。"
+    "message": "请确认结束时间晚于开始时间，且两者都在视频时长内。"
   },
   "ui_permission_revoked_tasks_already_sent_to_this_computer_can_sti": {
     "message": "授权已撤销；已交给本机的任务仍可在工作台查看或取消。"
@@ -815,9 +815,6 @@
   "range_chapter_unavailable": {
     "message": "当前片段没有可靠的原始章节线索，请选择时间窗口或自定义范围。"
   },
-  "range_selected_bounds": {
-    "message": "已选择 {start}–{end} 秒；发送时重新核对当前位置和视频身份。"
-  },
   "progress_title": {
     "message": "逐步阅读"
   },
@@ -982,5 +979,17 @@
   },
   "range_enter_bounds": {
     "message": "请填写开始或结束时间，或选择整段视频。"
+  },
+  "preview_matches": {
+    "message": "匹配 {matches} / {total} 句"
+  },
+  "range_clip": {
+    "message": "片段 · {start}–{end} 秒"
+  },
+  "range_recheck": {
+    "message": "发送时会按最新播放位置和视频重新确认。"
+  },
+  "range_end_after_start": {
+    "message": "请将视频播放到起点之后，再设置结束时间。"
   }
 }

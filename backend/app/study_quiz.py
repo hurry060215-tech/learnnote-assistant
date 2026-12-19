@@ -5,6 +5,9 @@ import hashlib
 import json
 import re
 
+from .grounding_literals import literal_number
+from .markdown_structure import prose_text
+
 
 SCORER = "evidence-cloze-exact-v1"
 
@@ -42,32 +45,98 @@ def _cloze_subject(quote: str):
     return expected, prompt
 
 
-def document_practice(items: list[dict], eligible) -> tuple[str, list[dict]]:
+# Ignore partial numbers inside identifiers, decimal tails and comma groups.
+# Values are compared only to prevent hints leaking between questions. The
+# source and its units are never converted, and scored cards stay independent.
+_NUMBER = re.compile(
+    r"(?<![a-zA-Z0-9_.．+−＋－^/负正-])(?<!\d,)[+−＋－负正-]?"
+    r"(?:\d{1,3}(?:,\d{3}){1,3}|\d{1,8})(?:[.．]\d+)?(?!\d|[.．,]\d)"
+    # Prefer 一千 + 米, but 三十 + 千米 and 三十 + 千克.
+    r"|(?<![零〇一二两三四五六七八九十百千万亿点负正\d])[负正]?"
+    r"(?:[一二两三四五六七八九]千(?=米)|(?:[零〇一二两三四五六七八九十百]|千(?![克米]))+(?:点[零〇一二三四五六七八九]+)?)"
+)
+_UNIT = re.compile(
+    r"\s*(?:(?P<celsius>°C|℃|摄氏度|degrees?\s+Celsius\b)"
+    r"|(?P<fahrenheit>°F|华氏度|degrees?\s+Fahrenheit\b)"
+    r"|(?P<percent>%|％|percent\b)"
+    r"|(?P<km>公里|千米|(?:kilomet(?:er|re)s?|km)\b)"
+    r"|(?P<metres>米|(?:met(?:er|re)s?|m)\b)"
+    r"|(?P<kg>千克|公斤|(?:kilograms?|kg)\b)"
+    r"|(?P<minutes>分钟|minutes?\b)"
+    r"|(?P<seconds>秒|(?:seconds?|s)\b))", re.I,
+)
+_SIGNS = str.maketrans({"−": "-", "＋": "+", "－": "-", "．": ".", ",": None})
+
+
+def _numbers(text):
+    for match in _NUMBER.finditer(text):
+        unit = _UNIT.match(text, match.end())
+        if not unit and not any(ch.isdecimal() for ch in match.group()):
+            continue  # Do not turn ordinary wording like “第一节” into a value.
+        value = literal_number(match.group().translate(_SIGNS))
+        yield value, match, unit.lastgroup if unit else None
+
+
+def _options(text):
+    numbers = list(_numbers(text))
+    if any(value is None for value, _, _ in numbers):
+        # An ambiguous spoken measure must not become an incidental subject
+        # question (for example, asking for "the reading" in a malformed row).
+        return
+    values = dict.fromkeys(value for value, _, unit in numbers if unit)
+    for target in values:
+        # A shared value with two different units (or identifiers) does not
+        # define one unambiguous blank. Try another value or another sentence.
+        if len({unit for value, _, unit in numbers if value == target}) != 1:
+            continue
+        prompt = text
+        for value, match, _ in reversed(numbers):
+            if value == target:
+                prompt = prompt[:match.start()] + "____" + prompt[match.end():]
+        yield target, prompt
+    if not values and (cloze := _cloze_subject(text)):
+        yield cloze
+
+
+def _visible(answer, prompt):
+    if isinstance(answer, str):
+        return normalize_answer(answer) in normalize_answer(prompt)
+    return any(value == answer for value, _, _ in _numbers(prompt))
+
+
+def _practice_sentence(item, term, previous):
+    for line in prose_text(str(item.get("text") or "")).splitlines():
+        # A row without its column headers can attach the wrong meaning to
+        # a measurement. Leave the whole table in the original excerpt.
+        if line.lstrip().startswith(("#", ">", "`")) or "|" in line or "\t" in line:
+            continue
+        for sentence in re.split(r"(?<=[。！？!?])|(?<=\.)\s+", line):
+            text = sentence.strip()
+            if not 16 <= len(text) <= 280 or term not in text.lower() or "____" in text or "`" in text:
+                continue
+            for answer, prompt in _options(text):
+                if any(answer == key or prompt == shown or _visible(key, prompt) or _visible(answer, shown)
+                       for key, shown in previous):
+                    continue
+                return answer, prompt, text
+    return None
+
+
+def document_practice(items: list[dict], eligible, *, focus: dict[str, str] | None = None) -> tuple[str, list[dict]]:
     """A local, unscored recall prompt. Keep the source-exact sentence for review."""
-    prompts, answers, sources = [], [], []
+    previous, answers, sources = [], [], []
     for item in items:
         if not eligible(item) or (item.get("metadata") or {}).get("ocr_performed"):
             continue
-        for line in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|\n", str(item.get("text") or "")):
-            text = line.strip()
-            if not 16 <= len(text) <= 280 or text.startswith(("#", ">", "`")) or "____" in text:
-                continue
-            # Prefer a measured value over masking a whole introductory clause.
-            value = re.search(r"(?<![A-Za-z0-9_.+\-])\d{1,8}(?:\.\d+)?(?=\s*(?:°C|℃|%|公里|米|千克|分钟|秒))", text)
-            if value:
-                prompt = text[:value.start()] + "____" + text[value.end():]
-            else:
-                cloze = _cloze_subject(text)
-                if not cloze:
-                    continue
-                _, prompt = cloze
-            if prompt in prompts:
-                continue
-            prompts.append(prompt)
-            answers.append(text)
-            sources.append(item)
-            break
-        if len(prompts) == 3:
+        term = (focus or {}).get(item["evidence_id"], "").lower()
+        candidate = _practice_sentence(item, term, previous)
+        if not candidate:
+            continue
+        answer, prompt, text = candidate
+        previous.append((answer, prompt))
+        answers.append(text)
+        sources.append(item)
+        if len(previous) == 3:
             break
     if not sources:
         return "", []
@@ -75,6 +144,7 @@ def document_practice(items: list[dict], eligible) -> tuple[str, list[dict]]:
     def numbered(sentences):
         return "\n\n".join(f"{index}. {line}" for index, line in enumerate(sentences, 1))
 
+    prompts = (prompt for _, prompt in previous)
     return "原文填空\n\n" + numbered(prompts) + "\n\n## 参考答案\n\n" + numbered(answers), sources
 
 

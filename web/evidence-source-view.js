@@ -69,7 +69,7 @@ export function renderMaterialSource(container, text, anchors) {
   materialViews.set(container, { excerpt, anchors });
 }
 
-export function highlightMaterialSource(container, evidenceId) {
+export function highlightMaterialSource(container, evidenceId, citation) {
   const view = materialViews.get(container);
   if (!view) return false;
   const { excerpt, anchors } = view;
@@ -79,8 +79,27 @@ export function highlightMaterialSource(container, evidenceId) {
   const anchor = matches[0], label = document.createElement("strong"), body = document.createElement("pre");
   excerpt.dataset.evidenceId = anchor.evidence_id;
   excerpt.classList.add("source-evidence-target");
-  label.textContent = `定位出处 · ${anchor.locator || "原文"}`; body.textContent = String(anchor.text || "");
+  const text = String(anchor.text || "");
+  const { excerpt: quote, excerpt_start: start } = citation || {};
+  const exact = citation?.evidence_id === evidenceId && typeof quote === "string" && quote.length > 0 &&
+    Number.isSafeInteger(start) && start >= 0 && text.slice(start, start + quote.length) === quote;
+  label.textContent = `定位出处 · ${anchor.locator || "原文"}`;
+  let match;
+  if (exact) {
+    label.textContent += " · 引用片段";
+    const { matched_text: word, match_start: offset } = citation;
+    if (typeof word === "string" && word && Number.isSafeInteger(offset) && offset >= 0 &&
+        quote.slice(offset, offset + word.length) === word) {
+      match = document.createElement("mark");
+      match.textContent = word;
+      body.append(document.createTextNode(quote.slice(0, offset)), match, document.createTextNode(quote.slice(offset + word.length)));
+    } else body.textContent = text.slice(start, start + quote.length);
+  } else {
+    if (quote) label.textContent += " · 片段已变化，请核对整段";
+    body.textContent = text;
+  }
   body.style.whiteSpace = "pre-wrap"; body.style.overflowWrap = "anywhere";
-  excerpt.append(label, body); excerpt.scrollIntoView({ block: "center", behavior: "instant" });
+  excerpt.append(label, body);
+  (match || excerpt).scrollIntoView({ block: "center", behavior: "instant" });
   return true;
 }

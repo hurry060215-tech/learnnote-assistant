@@ -135,7 +135,7 @@ def api_get_update_preferences() -> dict:
 
 @system_router.put("/api/update/preferences")
 def api_put_update_preferences(payload: UpdatePreferences) -> dict:
-    return {"ok": True, "preferences": save_update_preferences(payload.model_dump())}
+    return {"ok": True, "preferences": save_update_preferences(payload.model_dump(exclude_unset=True))}
 
 
 @system_router.get("/api/model/route")
@@ -251,6 +251,7 @@ class ModelConnectionSaveRequest(BaseModel):
     model: str = Field(min_length=1, max_length=256)
     api_key: str = Field(default="", max_length=8192)
     use_saved_connection: bool = False
+    use_connected_account: bool = False
 
 
 @system_router.get("/api/model/connection")

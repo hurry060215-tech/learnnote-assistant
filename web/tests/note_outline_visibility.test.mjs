@@ -19,7 +19,7 @@ test("all outline-supported heading levels share the existing minimum and live s
     assert.equal(rules[0][1].trim(), ".document h2,\n.document h3,\n.document h4");
     assert.equal(rules[0][2].trim(), "scroll-margin-top: max(140px, calc(var(--source-sticky-top, 128px) + 12px));");
   }
-  assert.match(readFileSync(new URL("../index.html", import.meta.url), "utf8"), /desk\.css\?v=study-20261214/);
+  assert.match(readFileSync(new URL("../index.html", import.meta.url), "utf8"), /desk\.css\?v=reading-20261219/);
 });
 
 const visible = () => ({

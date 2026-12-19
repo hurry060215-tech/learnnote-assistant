@@ -80,6 +80,8 @@ test("material identifies the loaded original or personal edition and clears on 
   h.state.edition.edited = true;
   h.events["learnnote:document"]();
   assert.equal(h.$("readerMetadata").textContent, "我的修订");
+  h.update();
+  assert.equal(h.$("readerMetadata").textContent, "我的修订", "metadata refresh preserves the actual edition");
   assert.equal(h.$("sourceFrames").hidden, true); assert.equal(h.$("openVersions").hidden, true);
   h.state.selected = null; h.update(); assert.equal(h.readerNav.hidden, true);
 });

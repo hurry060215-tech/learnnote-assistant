@@ -462,10 +462,45 @@ export function installTools(ctx) {
   function exports() {
     const s = current();
     const exportBase = s.kind === "task" ? `/api/tasks/${s.id}/exports` : `/api/library/materials/${s.id}/exports`;
-    const token = show("统一导出", `<p class="muted">笔记和学习资料共享同一份结构化正文。预览会使用个人补充、出处、时间点、图片与练习的当前选择。</p><div class="unified-export-grid"><label>格式<select id="unifiedExportFormat"><option value="html">HTML（离线预览）</option><option value="docx">Word</option><option value="pdf">PDF</option></select></label><label>字体<select id="unifiedExportFont"><option>Microsoft YaHei</option><option>Noto Sans SC</option><option>SimSun</option><option>Arial</option></select></label><label>字号<input id="unifiedExportSize" type="number" min="8" max="36" step="0.5" value="10.5"></label><label>行距<input id="unifiedExportLeading" type="number" min="1" max="3" step="0.1" value="1.6"></label><label>方向<select id="unifiedExportOrientation"><option value="portrait">纵向</option><option value="landscape">横向</option></select></label></div><div class="unified-export-options"><label class="check"><input id="exportIncludeNote" type="checkbox" checked>笔记正文</label><label class="check"><input id="exportAnnotations" type="checkbox" checked>个人补充</label><label class="check"><input id="exportSourceLink" type="checkbox" checked>来源链接</label><label class="check"><input id="exportTimestamps" type="checkbox" checked>时间点</label><label class="check"><input id="exportImages" type="checkbox" checked>图片</label><label class="check"><input id="exportToc" type="checkbox">目录</label><label class="check"><input id="exportTranscript" type="checkbox">完整字幕</label><label class="check"><input id="exportPractice" type="checkbox">学习空间练习</label><label class="check"><input id="exportDiagnostics" type="checkbox">脱敏诊断（Sanitized diagnostics）</label></div><div class="unified-export-actions"><button id="previewUnifiedExport" class="primary">更新预览</button><button id="downloadUnifiedExport">导出文件</button></div><p id="unifiedExportStatus" class="muted" role="status"></p><iframe id="unifiedExportPreview" title="导出预览"></iframe>`);
+    const savedRevision = state.edition?.edited ? state.revision : "";
+    const editionControl = savedRevision
+      ? '<label>正文版本<select id="exportEdition"><option value="saved">我的修订</option><option value="original">原始正文</option></select></label>' : "";
+    const hint = state.editing ? '<p role="status">导出使用已保存的正文。请先保存想要保留的编辑。</p>' : "";
+    const token = show("统一导出", `
+      <div id="exportPanel">
+        ${hint}
+        <div class="unified-export-grid">
+          ${editionControl}
+          <label>格式<select id="unifiedExportFormat"><option value="html">HTML</option><option value="docx">Word</option><option value="pdf">PDF</option><option value="markdown">Markdown</option></select></label>
+        </div>
+        <div class="unified-export-options"><label class="check"><input id="exportIncludeNote" type="checkbox" checked>笔记正文</label>
+          <label class="check"><input id="exportAnnotations" type="checkbox" checked>个人补充</label>
+          <label class="check"><input id="exportSourceLink" type="checkbox" checked>来源链接</label>
+          <label class="check"><input id="exportTimestamps" type="checkbox" checked>时间点</label>
+          <label class="check"><input id="exportImages" type="checkbox" checked>图片</label>
+          <label class="check"><input id="exportToc" type="checkbox">目录</label>
+          <label class="check"><input id="exportTranscript" type="checkbox">完整字幕</label>
+          <label class="check"><input id="exportPractice" type="checkbox">学习空间练习</label>
+          <label class="check"><input id="exportDiagnostics" type="checkbox">脱敏诊断</label></div>
+        <details class="export-layout">
+          <summary>排版与预设</summary>
+          <div class="unified-export-grid">
+            <label>字体<select id="unifiedExportFont"><option>Microsoft YaHei</option><option>Noto Sans SC</option><option>SimSun</option><option>Arial</option></select></label>
+            <label>字号<input id="unifiedExportSize" type="number" min="8" max="36" step="0.5" value="10.5"></label>
+            <label>行距<input id="unifiedExportLeading" type="number" min="1" max="3" step="0.1" value="1.6"></label>
+            <label>方向<select id="unifiedExportOrientation"><option value="portrait">纵向</option><option value="landscape">横向</option></select></label>
+          </div>
+        </details>
+        <div class="unified-export-actions">
+          <button id="previewUnifiedExport">更新预览</button>
+          <button id="downloadUnifiedExport" class="primary">导出文件</button>
+        </div>
+        <p id="unifiedExportStatus" class="muted" role="status"></p>
+        <iframe id="unifiedExportPreview" title="导出预览"></iframe>
+      </div>`);
     dialog.dataset.sourceId = s.id;
     dialog.dataset.sourceKind = s.kind;
-    const formatGrid = $("unifiedExportFormat")?.closest(".unified-export-grid");
+    const formatGrid = $("unifiedExportFont")?.closest(".unified-export-grid");
     const presetBar = document.createElement("div"); presetBar.className = "unified-export-presets";
     presetBar.innerHTML = '<label>导出预设<select id="unifiedExportPreset"><option value="">不使用预设</option></select></label><label>预设名称<input id="unifiedExportPresetName" maxlength="80" placeholder="例如：打印讲义"></label><button type="button" id="saveUnifiedExportPreset">保存当前排版</button><button type="button" id="deleteUnifiedExportPreset" disabled>删除预设</button>';
     formatGrid?.before(presetBar);
@@ -620,36 +655,56 @@ export function installTools(ctx) {
         if (statusToken === statusSequence) statusText(error.message);
       } finally { if (active()) updateDelete(); }
     });
+    // Presets only contain presentation choices, never another note's revision.
+    const collectOutput = () => {
+      const settings = collect();
+      if (savedRevision && settings.options.include_note && $("exportEdition")?.value === "saved")
+        settings.options.edition_revision = savedRevision;
+      return settings;
+    };
     const preview = async () => {
       if (!active()) return;
       const sequence = ++previewSequence, statusToken = ++statusSequence;
       statusText("正在整理预览…");
       try {
-        const result = await api(`${exportBase}/preview`, { method: "POST", body: JSON.stringify(collect()) });
+        const result = await api(`${exportBase}/preview`, { method: "POST", body: JSON.stringify(collectOutput()) });
         if (!active() || sequence !== previewSequence) return;
         previewFrame.srcdoc = result.html;
-        if (statusToken === statusSequence) statusText(result.warnings?.length ? `预览已生成。${warningText(result.warnings)}` : "预览已更新；HTML 可离线打开。");
+        if (statusToken === statusSequence) statusText(result.warnings?.length ? `预览已生成。${warningText(result.warnings)}` : "预览已更新");
       } catch (error) {
         if (sequence === previewSequence && statusToken === statusSequence) statusText(error.message);
       }
     };
+    const edition = $("exportEdition");
+    $("exportPanel").addEventListener("change", event => {
+      if (!active() || event.target === $("unifiedExportPresetName")) return;
+      if (edition) edition.disabled = downloading || !$("exportIncludeNote").checked;
+      previewFrame.srcdoc = "";
+      preview();
+    });
     $("previewUnifiedExport").onclick = preview;
     downloadButton.onclick = async () => {
       if (!active() || downloading) return;
-      const settings = collect(), statusToken = ++statusSequence;
+      const settings = collectOutput(), statusToken = ++statusSequence;
       downloading = true;
+      if (edition) edition.disabled = true;
       downloadButton.disabled = true;
       statusText("正在生成文件…");
       try {
         const response = await fetch(`${exportBase}/${settings.format}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) });
         if (!active()) return;
-        if (!response.ok) throw new Error((await response.text()) || "导出失败");
+        if (!response.ok) {
+          const reason = await response.text();
+          let detail;
+          try { detail = JSON.parse(reason).detail; } catch { /* Older servers may return plain text. */ }
+          throw new Error(detail?.message || (typeof detail === "string" ? detail : reason) || "导出失败");
+        }
         const blob = await response.blob();
         if (!active()) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `${s.title || "笔记"}.${settings.format}`;
+        link.download = `${s.title || "笔记"}.${settings.format === "markdown" ? "md" : settings.format}`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         const warnings = warningText((response.headers.get("X-LearnNote-Export-Warning") || "").split(","));
@@ -658,7 +713,10 @@ export function installTools(ctx) {
         if (statusToken === statusSequence) statusText(error.message);
       } finally {
         downloading = false;
-        if (active()) downloadButton.disabled = false;
+        if (active()) {
+          downloadButton.disabled = false;
+          if (edition) edition.disabled = !$("exportIncludeNote").checked;
+        }
       }
     };
     preview();

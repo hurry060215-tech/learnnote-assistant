@@ -273,7 +273,7 @@
     "message": "The page or video changed. Old preflight results were discarded. Check the current video and send again."
   },
   "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": {
-    "message": "Invalid range: the end time must be greater than the start time."
+    "message": "Choose an end after the start and keep both within the video."
   },
   "ui_permission_revoked_tasks_already_sent_to_this_computer_can_sti": {
     "message": "Permission revoked. Tasks already sent to this computer can still be viewed or cancelled in the workspace."
@@ -815,9 +815,6 @@
   "range_chapter_unavailable": {
     "message": "No reliable source chapter covers this position. Choose a time window or custom range."
   },
-  "range_selected_bounds": {
-    "message": "Selected {start}–{end} seconds. Position and video identity are rechecked when sending."
-  },
   "progress_title": {
     "message": "Read as sections arrive"
   },
@@ -982,5 +979,17 @@
   },
   "range_enter_bounds": {
     "message": "Enter a start or end time, or select the whole video."
+  },
+  "preview_matches": {
+    "message": "{matches} of {total} cues match"
+  },
+  "range_clip": {
+    "message": "Clip · {start}–{end} s"
+  },
+  "range_recheck": {
+    "message": "The position and video will be checked again when you send."
+  },
+  "range_end_after_start": {
+    "message": "Play past the start of the clip before setting its end."
   }
 }

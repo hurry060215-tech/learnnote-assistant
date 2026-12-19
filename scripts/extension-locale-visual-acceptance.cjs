@@ -137,6 +137,7 @@ async function run() {
       phase="range-and-options";
       await page.locator("#learningRangeOptions > summary").click();await page.locator("#learningRangeMode").selectOption("chapter");
       await page.waitForFunction(()=>document.querySelector("#learningRangeStart").value==="0"&&document.querySelector("#learningRangeEnd").value==="60");
+      assert.match(await page.locator("#learningRangeSummary").innerText(), /0–60/);
       await page.locator("#learningRangeMode").selectOption("whole");
       await page.locator("#learningRangeMode").selectOption("custom");
       const sentBefore = await page.evaluate(() => __localeFixture.sent.length);
@@ -148,6 +149,16 @@ async function run() {
       await page.locator("#learningRangeMode").selectOption("whole");
       await page.locator("#sourcePreviewCard > summary").click();
       assert((await page.locator("#sourcePreviewContent").innerText()).includes(FIXTURE.subtitle));
+      if(item.width===390&&item.zoom===100){
+        await page.locator("#subtitleSearch").fill("11");
+        assert.match(await page.locator("#sourcePreviewCount").innerText(),item.locale.startsWith("en")?/1 of 12/:/1 \/ 12/);
+        const match=page.locator("#sourcePreviewContent [data-seek-time]");
+        assert.equal(await match.count(),1);
+        assert.equal(await match.locator("time").innerText(),"01:40");
+        assert.equal(await match.locator("time").evaluate(node=>node.getClientRects().length===1&&node.offsetHeight<=parseFloat(getComputedStyle(node).lineHeight)+1),true);
+        await capture("search-match");
+        await page.locator("#subtitleSearch").fill("");
+      }
       await page.locator("#extensionOptions").evaluate(el=>el.open=true);await page.locator("#extensionPrompt").fill(FIXTURE.instruction);assert.equal(await page.locator("#extensionPrompt").inputValue(),FIXTURE.instruction);
       const connected=await capture("connected");
       phase="keyboard-and-error";
@@ -160,6 +171,19 @@ async function run() {
       assert((await page.locator("#quickSummaryPanel").innerText()).includes("{model}"));
       await page.locator('[data-quick-tab="ask"]').click();await page.locator("#quickAskQuestion").fill(FIXTURE.question);assert.equal(await page.locator("#quickAskQuestion").inputValue(),FIXTURE.question);await page.locator('[data-quick-tab="summary"]').click();
       await capture("results");
+      if(item.width===390&&item.zoom===100){
+        if(!await page.locator("#learningRangeOptions").evaluate(node=>node.open))
+          await page.locator("#learningRangeOptions > summary").click();
+        await page.locator("#learningRangeStart").fill("5");
+        await page.locator("#useCurrentPositionAsRangeEnd").click();
+        await page.waitForFunction(()=>document.querySelector("#learningRangeEnd").value==="45");
+        assert.equal(await page.locator("#sendButton").isEnabled(),true);
+        assert.equal(await page.locator("#quickResultCard").isVisible(),false);
+        assert.equal(await page.locator("#quickAskQuestion").inputValue(),FIXTURE.question);
+        assert.equal(await page.locator("#learningChapterHint").innerText(),"");
+        assert.match(await page.locator("#learningRangeSummary").innerText(),/5–45/);
+        await capture("range-after-completion");
+      }
       if(item.width===390&&item.zoom===100){for(const state of ["offline","incompatible"]){phase=state;await page.evaluate(state=>{__localeFixture.health=state;},state);await page.evaluate(()=>__learnnoteSidepanel.checkClient());await capture(state);}}
       phase="final-assertions";
       const unexpected=await page.evaluate(()=>__localeFixture.unexpected);assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);

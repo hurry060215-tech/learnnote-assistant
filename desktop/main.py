@@ -113,6 +113,8 @@ class DesktopApi:
         self._extension_update_state = {"phase": "idle", "version": "", "downloaded_bytes": 0, "total_bytes": 0, "progress": 0, "error": ""}
         try:
             saved = json.loads((self.data_dir / "config" / "client-update-state.json").read_text(encoding="utf-8"))
+            if not isinstance(saved, dict):
+                return
             version = str(saved.get("version", ""))
             expected = (self.data_dir / "installers" / f"v{version}" / WINDOWS_INSTALLER_NAME).resolve()
             if re.fullmatch(r"\d+\.\d+\.\d+", version) and saved.get("phase") == "ready" and Path(saved.get("path", "")).resolve() == expected and expected.is_file() and re.fullmatch(r"[a-f0-9]{64}", str(saved.get("sha256", ""))):
@@ -128,6 +130,21 @@ class DesktopApi:
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(self._update_state), encoding="utf-8")
             temporary.replace(path)
+
+    def _forget_invalid_download(self, version: str, path: Path, *, extension: bool = False) -> None:
+        """Invalidate only the matching receipt, leaving changed files untouched."""
+        with self._update_lock:
+            state = self._extension_update_state if extension else self._update_state
+            if (state.get("phase") != "ready" or state.get("version") != version
+                    or Path(str(state.get("path") or "")).resolve() != path):
+                return
+            state.clear()
+            state.update(phase="failed", version=version, error_code="package_changed")
+            if not extension:
+                try:
+                    (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _bind_window(self, window) -> None:
         self._window = window
@@ -565,7 +582,8 @@ class DesktopApi:
         manifest_path = self.app_root / "extension" / "manifest.json"
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            extension_version = str(manifest.get("version") or "").strip()
+            if isinstance(manifest, dict):
+                extension_version = str(manifest.get("version") or "").strip()
         except (OSError, ValueError):
             pass
         client_version = ""
@@ -574,7 +592,8 @@ class DesktopApi:
             notes_path = self.app_root / "web" / "release-notes.json"
         try:
             notes = json.loads(notes_path.read_text(encoding="utf-8"))
-            client_version = str(notes.get("current") or client_version).strip()
+            if isinstance(notes, dict):
+                client_version = str(notes.get("current") or client_version).strip()
         except (OSError, ValueError):
             pass
         return client_version, extension_version
@@ -633,7 +652,11 @@ class DesktopApi:
         with self._update_lock:
             if re.fullmatch(r"\d+\.\d+\.\d+", client_version) and self._update_state.get("phase") == "ready" and not self._version_is_newer(self._update_state.get("version", ""), client_version):
                 self._update_state = {"phase":"idle", "version":"", "progress":0}
-                (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                try:
+                    (self.data_dir / "config" / "client-update-state.json").unlink(missing_ok=True)
+                except OSError:
+                    # A locked obsolete receipt must not block the update center.
+                    pass
         try:
             response = requests.get(
                 f"{self.backend_url}/api/update/status",
@@ -652,7 +675,7 @@ class DesktopApi:
                 self._update_result = {
                     "ok": bool(result.get("ok")),
                     "latest_version": str((result.get("latest") or {}).get("version") or ""),
-                    "release_url": str((result.get("latest") or {}).get("release_url") or ""),
+                    "release_url": str((result.get("latest") or {}).get("page_url") or (result.get("latest") or {}).get("release_url") or ""),
                     "installer_url": str(((result.get("latest") or {}).get("client") or {}).get("url") or ""),
                     "installer_sha256": str(((result.get("latest") or {}).get("client") or {}).get("sha256") or ""),
                     "installable": bool(((result.get("latest") or {}).get("client") or {}).get("installable")),
@@ -660,16 +683,21 @@ class DesktopApi:
             return result
         except (requests.RequestException, ValueError, TypeError):
             pass
+        # Without the local service we cannot confirm the user's preferences.
+        # A direct release lookup is reserved for an explicit check. Do not
+        # hold the download lock while waiting for that network request.
+        checked = self.check_update() if force else None
         with self._update_lock:
-            if force or self._update_result is None:
-                self._update_result = self.check_update()
-            result = dict(self._update_result)
+            if checked and checked.get("ok"):
+                self._update_result = checked
+            result = dict(self._update_result or {})
             state = dict(self._update_state)
             extension_state = dict(self._extension_update_state)
         client_version, extension_version = self._current_update_versions()
         latest = str(result.get("latest_version") or "")
         return self._platform_update_status({
-            "ok": bool(result.get("ok")),
+            "ok": bool(checked and checked.get("ok")),
+            "error": "" if checked and checked.get("ok") else "暂时无法读取更新信息，请稍后重试。",
             "current": {"client_version": client_version, "extension_version": extension_version},
             "latest": {
                 "version": latest,
@@ -733,7 +761,7 @@ class DesktopApi:
 
     def cancel_update_download(self) -> dict:
         with self._update_lock:
-            if self._update_thread and self._update_thread.is_alive():
+            if self._update_state["phase"] == "downloading" and self._update_thread and self._update_thread.is_alive():
                 self._update_cancel.set()
                 self._update_state["phase"] = "cancelling"
             return {"ok": True, **self._update_state}
@@ -825,7 +853,7 @@ class DesktopApi:
 
     def cancel_extension_update_download(self) -> dict:
         with self._update_lock:
-            if self._extension_update_thread and self._extension_update_thread.is_alive():
+            if self._extension_update_state["phase"] == "downloading" and self._extension_update_thread and self._extension_update_thread.is_alive():
                 self._extension_update_cancel.set()
                 self._extension_update_state["phase"] = "cancelling"
             return {"ok": True, **self._extension_update_state}
@@ -840,12 +868,14 @@ class DesktopApi:
         archive = Path(str(archive_path or "")).resolve()
         expected_path = update_dir / f"{EXTENSION_ASSET_PREFIX}{version}{EXTENSION_ASSET_SUFFIX}"
         if archive != expected_path or not archive.is_file():
-            raise ValueError("Extension update package is not ready")
+            self._forget_invalid_download(version, archive, extension=True)
+            raise ValueError("找不到扩展更新包，请重新下载。")
         expected = str(sha256 or "").strip().lower()
         if expected:
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             if not re.fullmatch(r"[a-f0-9]{64}", expected) or digest != expected:
-                raise RuntimeError("扩展更新包已变化或校验失败，原扩展未改变。")
+                self._forget_invalid_download(version, archive, extension=True)
+                raise RuntimeError("扩展更新包已变化，原扩展未改变。请重新下载。")
         stage = (self.data_dir / "extension-staging" / f"v{version}").resolve()
         if stage.parent != (self.data_dir / "extension-staging").resolve():
             raise ValueError("Unsafe extension staging path")
@@ -933,13 +963,15 @@ class DesktopApi:
         expected = str(sha256 or "").strip().lower()
         if expected:
             if not re.fullmatch(r"[a-f0-9]{64}", expected) or not installer.is_file():
-                raise RuntimeError("更新包校验信息无效，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise RuntimeError("安装包缺失或校验信息无效，原程序未改变。请重新下载。")
             digest = hashlib.sha256()
             with installer.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
             if digest.hexdigest() != expected:
-                raise RuntimeError("更新包已变化或校验失败，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise RuntimeError("更新包已变化，原程序未改变。请重新下载。")
         return self.install_update(version, installer_path)
 
     def set_update_preferences(self, auto_check: bool = True, auto_download: bool = True) -> dict:
@@ -971,13 +1003,15 @@ class DesktopApi:
         update_dir = (self.data_dir / "installers" / f"v{version}").resolve()
         installer = Path(str(installer_path or "")).resolve()
         if installer != update_dir / WINDOWS_INSTALLER_NAME or not installer.is_file():
-            raise ValueError("Update installer is not ready")
+            self._forget_invalid_download(version, installer)
+            raise ValueError("找不到安装包，请重新下载。")
         expected_hash = self._update_state.get("sha256", "")
         if self._update_state.get("version") != version or not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
             raise ValueError("请先通过更新中心下载并校验安装包。")
         with installer.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected_hash:
-                raise ValueError("更新包已变化，原程序未改变。")
+                self._forget_invalid_download(version, installer)
+                raise ValueError("更新包已变化，原程序未改变。请重新下载。")
         root = application_root().resolve()
         app_path = (root / "LearnNote.exe").resolve()
         if root.drive.upper() == "C:" or not app_path.is_file() or self._window is None:

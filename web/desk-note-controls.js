@@ -121,9 +121,90 @@ export function formatNoteText(text, start, end, kind) {
   return { text: text.slice(0, first) + replacement + text.slice(tail), start: first, end: first + replacement.length };
 }
 
+// Markdown offsets count Unicode characters while native textarea selections
+// count UTF-16 units and normalize line endings.
+export function editorOffset(text, point) {
+  let index = 0, units = 0, count = 0;
+  for (const character of text) {
+    if (count++ >= point) break;
+    if (character !== "\r" || text[index + 1] !== "\n") units += character.length;
+    index += character.length;
+  }
+  return units;
+}
+
+function editorPlace(article, text) {
+  const doc = article.ownerDocument, view = doc?.defaultView;
+  if (!view) return null;
+  const y = view.scrollY, width = article.clientWidth;
+  const top = doc.getElementById("readerStrip").getBoundingClientRect().bottom;
+  const active = view.CSS?.highlights?.get("learnnote-active-match")?.values().next().value;
+  let node = active?.startContainer.parentElement?.closest("[data-note-start]");
+  if (!article.contains(node)) node = null;
+  if (!node && y > 0) {
+    for (const part of article.querySelectorAll("[data-note-start]")) {
+      const bounds = part.getBoundingClientRect();
+      if (bounds.top >= view.innerHeight) break;
+      if (bounds.bottom > top) { node = part; break; }
+    }
+  }
+  return { y, width, cursor: editorOffset(text, Number(node?.dataset.noteStart || 0)) };
+}
+
+function enterAt(field, place) {
+  const doc = field.ownerDocument, view = doc.defaultView;
+  field.setSelectionRange(place.cursor, place.cursor);
+  field.focus({ preventScroll: true });
+  field.scrollTop = 0;
+  if (place.cursor) {
+    // Measure the wrapped prefix with the same font and usable width, without
+    // replacing the editor's text or disturbing its native undo stack.
+    const measure = field.cloneNode(false);
+    measure.removeAttribute("id");
+    measure.setAttribute("aria-hidden", "true");
+    const style = view.getComputedStyle(field);
+    Object.assign(measure.style, { position: "fixed", visibility: "hidden", top: "0", left: "0",
+      height: "1px", minHeight: "0", border: "0", overflow: "hidden",
+      width: field.clientWidth + "px", font: style.font, padding: style.padding, lineHeight: style.lineHeight });
+    measure.value = field.value.slice(0, place.cursor) + "X";
+    field.after(measure);
+    field.scrollTop = Math.max(0, measure.scrollHeight - field.clientHeight * 0.32);
+    measure.remove();
+  }
+  const edge = doc.getElementById("readerStrip").getBoundingClientRect().bottom;
+  const editor = doc.getElementById("editor");
+  view.scrollBy({ top: editor.getBoundingClientRect().top - edge - 8, behavior: "instant" });
+}
+
 export function installNoteEditor({ state, $, saveNote, renderNote, renderMarkdown, guard, notice, onEnterEdit = () => {} }) {
   const textarea = $("noteText"), preview = $("notePreview");
-  let saving = false;
+  let saving = false, place;
+  function leaveEdit(saved) {
+    state.editing = false;
+    renderNote();
+    previewMode(false);
+    $("editor").hidden = true;
+    const article = $("document");
+    article.hidden = false;
+    if (!place) return;
+    article.focus({ preventScroll: true });
+    const view = article.ownerDocument.defaultView;
+    if (saved) {
+      // Select the closest preceding *rendered* paragraph after inserting or
+      // deleting lines. Offset conversion matters for emoji and CJK notes.
+      const caret = Array.from(textarea.value.slice(0, textarea.selectionStart)).length;
+      let nearest;
+      for (const part of article.querySelectorAll("[data-note-start]")) {
+        if (Number(part.dataset.noteStart) > caret) break;
+        if (part.getClientRects().length) nearest = part;
+      }
+      if (nearest) {
+        nearest.scrollIntoView({ block: "center", behavior: "instant" });
+        return;
+      }
+    } else if (article.clientWidth !== place.width && state.readingPlace?.restore()) return;
+    view.scrollTo({ top: place.y, behavior: "instant" });
+  }
   const previewMode = (on) => {
     textarea.hidden = on;
     preview.hidden = !on;
@@ -133,7 +214,9 @@ export function installNoteEditor({ state, $, saveNote, renderNote, renderMarkdo
   };
   $("edit").onclick = () => {
     if (!state.selected) return;
-    if (!state.editing) {
+    const entering = !state.editing;
+    if (entering) {
+      place = editorPlace($("document"), state.text);
       onEnterEdit();
       state.editing = true;
       textarea.value = state.text;
@@ -142,15 +225,12 @@ export function installNoteEditor({ state, $, saveNote, renderNote, renderMarkdo
       $("editor").hidden = false;
     }
     previewMode(false);
-    textarea.focus();
+    if (entering && place) enterAt(textarea, place);
+    else textarea.focus();
   };
   $("discard").onclick = () => {
     if (saving || !guard()) return;
-    state.editing = false;
-    renderNote();
-    previewMode(false);
-    $("editor").hidden = true;
-    $("document").hidden = false;
+    leaveEdit(false);
   };
   $("save").onclick = async () => {
     if (saving || !state.editing || !state.selected) return;
@@ -169,14 +249,12 @@ export function installNoteEditor({ state, $, saveNote, renderNote, renderMarkdo
         $("saveStatus").textContent = "上一份修改已保存；新输入的内容仍待保存。";
         return;
       }
-      state.editing = false;
-      renderNote();
-      previewMode(false);
-      $("editor").hidden = true;
-      $("document").hidden = false;
+      leaveEdit(true);
       notice("修改已保存，原始生成稿仍保留。");
     } catch (error) {
-      if (current()) $("saveStatus").textContent = error.message;
+      if (current()) $("saveStatus").textContent = error instanceof TypeError
+        ? "未收到保存结果。修改已保留在编辑框，恢复连接后请重试。"
+        : error.message;
     } finally {
       saving = false;
       $("save").disabled = $("discard").disabled = false;

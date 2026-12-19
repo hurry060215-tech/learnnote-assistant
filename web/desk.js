@@ -1,16 +1,16 @@
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountQueueControls } from "/web/queue-controls.js";
 import { collapseSourceReviews } from "/web/source-review.js";
-import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-place-20261214";
+import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-20261219";
 import { createSectionReader } from "/web/reader-sections.js?v=source-preview-20261017";
 import {
   installConnections,
   loadModelConnection,
-} from "/web/desk-connections.js";
+} from "/web/desk-connections.js?v=reading-20261219";
 import { timelineHtml, taskExplanation } from "/web/desk-progress.js?v=source-preview-20261017";
-import { installInteractions } from "/web/desk-interactions.js";
+import { installInteractions } from "/web/desk-interactions.js?v=reading-20261219";
 import { installLayout } from "/web/desk-layout.js";
-import { installNoteEditor } from "/web/desk-note-controls.js?v=reader-standard-20261018";
+import { installNoteEditor } from "/web/desk-note-controls.js?v=reading-20261219";
 import { installProfile } from "/web/desk-profile.js?v=architecture-0217-20261026";
 import { createTaskEventHub } from "/web/desk-events.js";
 import { createMaterialListing } from "/web/material-listing.js?v=post-release-20261029";
@@ -19,10 +19,10 @@ import { createLocalPlayer, localMediaSource } from "/web/local-player.js?v=medi
 import { createTranscriptWindow } from "/web/transcript-window.js?v=timeline-focus-20261016";
 import { evidenceAnchor, claimEvidenceAnchor, citationAnchor } from "/web/evidence-anchor.js";
 import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSourceLabel, claimMapVersion } from "/web/claim-timeline.js?v=claim-follow-visible-20261018";
-import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=timeline-navigation-20261016";
-import { installSettings } from "/web/desk-settings.js?v=study-20261214";
-import { installProductWorkspace } from "/web/desk-product.js?v=study-20261214";
-import { installTools } from "/web/desk-tools.js?v=architecture-0217-20261026";
+import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=reading-20261219";
+import { installSettings } from "/web/desk-settings.js?v=reading-20261219";
+import { installProductWorkspace } from "/web/desk-product.js?v=reading-20261219";
+import { installTools } from "/web/desk-tools.js?v=export-20261219";
 import { installMaterialBatch } from "/web/desk-material-batch.js?v=study-20261214";
 import { batchVideoRoute } from "/web/material-batch.js";
 import { reviewTaskModelData } from "/web/model-data-consent.js?v=initial-focus-20261016";
@@ -64,6 +64,15 @@ const state = {
   model: {},
   health: {},
 };
+function updateReaderActions() {
+  const waiting = !state.edition;
+  $("edit").disabled = $("export").disabled = $("captureAnnotationQuote").disabled = waiting;
+  if ($("openOutline")) $("openOutline").disabled = waiting;
+  if (waiting && $("pageContents")) $("pageContents").hidden = true;
+}
+window.addEventListener("learnnote:selection", updateReaderActions);
+window.addEventListener("learnnote:document", updateReaderActions);
+
 state.materialBrowser = createMaterialListing({ api });
 const moreMaterials = document.createElement("button");
 moreMaterials.id = "moreMaterials";
@@ -111,7 +120,12 @@ const presets = {
 };
 try {
   const savedModel = localStorage.getItem("learnnote.desk.model");
-  state.model = JSON.parse(savedModel || "{}");
+  const model = JSON.parse(savedModel || "{}");
+  if (model && typeof model === "object" && !Array.isArray(model) && !("api_key" in model)) {
+    const { provider, base_url, model: id, use_saved_connection } = model;
+    if ([provider, base_url, id].every(value => value == null || typeof value === "string"))
+      state.model = { provider, base_url, model: id, use_saved_connection: use_saved_connection === true };
+  }
   if (!savedModel) {
     const legacy = JSON.parse(
       localStorage.getItem("learnnote_model_settings") || "{}",
@@ -137,6 +151,12 @@ try {
   );
 } catch {}
 let noticeTimer;
+window.addEventListener("learnnote:selection", () => {
+  // A confirmation may mention the previous document. Never carry it over.
+  clearTimeout(noticeTimer);
+  $("notice").hidden = true;
+  $("notice").textContent = "";
+});
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = false;
@@ -268,7 +288,7 @@ function drawList() {
             `<div class="library-row"><button data-id="${esc(item.id)}" data-kind="${item.kind}" aria-current="${state.selected?.id === item.id && state.selected?.kind === item.kind}"><strong>${esc(item.title || "未命名笔记")}</strong><small>${item.kind === "material" ? "资料原文" : statusLabel(item)}${item.updated_at ? ` · <time title="${esc(item.updated_at.slice(0, 10))}">${esc(item.updated_at.slice(item.updated_at.startsWith(year + "-") ? 5 : 0, 10))}</time>` : ""}</small></button><button class="pin-note" data-pin="${item.kind}:${esc(item.id)}" aria-label="${state.pinned?.has(item.kind + ":" + item.id) ? "取消置顶" : "置顶笔记"}" aria-pressed="${Boolean(state.pinned?.has(item.kind + ":" + item.id))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6l-1 6 3 3v1H7v-1l3-3zM12 13v8"/></svg></button></div>`,
         )
         .join("")
-    : `<p class="muted" style="padding:12px">${query ? "没有匹配的笔记" : "添加内容后，笔记会出现在这里。"}</p>`;
+    : `<p class="muted" style="padding:12px">${query ? (state.materialBrowser && !state.materialBrowser.value ? "正在查找…" : "没有匹配的笔记") : "添加内容后，笔记会出现在这里。"}</p>`;
   const list = $("notes");
   if (list.dataset.renderedList !== markup) {
     const focused = list.contains(document.activeElement) ? document.activeElement : null;
@@ -297,6 +317,7 @@ function showHome({ remember = true, check = true } = {}) {
   $("welcome").hidden = false;
   $("noteActions").hidden = true;
   $("breadcrumb").textContent = "我的学习空间";
+  window.scrollTo?.({ top: 0, behavior: "instant" });
   history.replaceState(null, "", location.pathname);
   drawList();
   window.dispatchEvent(
@@ -441,7 +462,7 @@ async function refreshLibrary() {
           refreshSelectedTask(selected.id, true).catch(failure);
       }
     } else if (state.selected && !state.editing) {
-      if (state.selected.kind === "task" && selectedSnapshotCurrent(snapshot)) showHome({ remember: false, check: false });
+      if (state.selected.kind === "task" && selectedSnapshotCurrent(snapshot) && !$("annotationText").value.trim()) showHome({ remember: false, check: false });
       else state.personalReview?.load();
     }
     const completed = state.items.filter(
@@ -473,7 +494,7 @@ async function publishCompletions(completed, snapshot) {
       completed.length &&
       state.reading?.autoOpen &&
       (!snapshot ? !state.selected : selectedSourceCurrent(snapshot)) &&
-      !state.editing &&
+      !state.editing && !$("annotationText").value.trim() &&
       !document.querySelector("dialog[open]")
     )
       await openItem(completed[0]);
@@ -548,7 +569,7 @@ function refreshSelectedTask(taskId = state.selected?.id, reconciliation = false
             await adoptSelectedSnapshot({ ...value.task, kind: "task" }, snapshot, true) === "projection_conflict") replayConflict();
       } catch (error) {
         if (error.status === 404) {
-          if (selectedSnapshotCurrent(snapshot) && !state.editing) showHome({ remember: false, check: false });
+          if (selectedSnapshotCurrent(snapshot) && !state.editing && !$("annotationText").value.trim()) showHome({ remember: false, check: false });
           else replayConflict();
         }
         // Keep the readable edition on transient failures; events/polling retry.
@@ -598,6 +619,14 @@ async function openItem(item, { remember = true, check = true, openMedia = true 
   $("document").hidden = false;
   $("inlineSourceView").hidden = true;
   state.selected = item;
+  // Never let an edit, export or quotation use the preceding source while
+  // this edition is loading, including after an interrupted navigation.
+  state.text = state.revision = "";
+  state.edition = null;
+  $("noteText").value = "";
+  $("notePreview").replaceChildren();
+  delete $("document").dataset.sourceRevision;
+  delete $("annotations").dataset.sourceRevision;
   api("/api/study/activity", {
     method: "POST",
     body: JSON.stringify({ kind: "reading", source_id: item.kind + ":" + item.id }),
@@ -613,6 +642,7 @@ async function openItem(item, { remember = true, check = true, openMedia = true 
   $("breadcrumb").textContent = item.title;
   $("regenerate").hidden = item.kind !== "task" || item.status !== "success";
   $("document").innerHTML = '<p class="muted">正在打开…</p>';
+  window.scrollTo?.({ top: 0, behavior: "instant" });
   delete $("document").dataset.readerSource;
   $("annotationList").replaceChildren();
   $("annotationText").value = "";
@@ -625,6 +655,7 @@ async function openItem(item, { remember = true, check = true, openMedia = true 
   personalAnchorPicker.reset();
   $("annotationQuote").textContent = "";
   $("cancelAnnotationEdit").hidden = true;
+  $("saveAnnotation").textContent = "保存补充";
   closeSource({ cancelEvidence: false });
   history.replaceState(
     null,
@@ -666,13 +697,36 @@ async function loadEdition(epoch) {
   const progressive = selected.kind === "task" && selected.options?.visual_understanding
     && ["running", "cancelling", "failed", "cancelled"].includes(selected.status)
     && (selected.artifact_status?.draft_available || selected.artifact_status?.partial_draft_available);
-  const [edition, projection] = await Promise.all([
-    api(sourcePath(selected)),
-    progressive ? api(`/api/tasks/${encodeURIComponent(selected.id)}/partial-note`).catch(() => null) : null,
-  ]);
-  if (epoch !== state.epoch || request !== editionRequest || state.editing
-      || state.selected?.id !== selected.id || state.selected?.kind !== selected.kind
-      || claimMapVersion(state.selected) !== version) return;
+  let edition, projection;
+  const current = () => epoch === state.epoch && request === editionRequest && !state.editing
+    && state.selected?.id === selected.id && state.selected?.kind === selected.kind
+    && claimMapVersion(state.selected) === version;
+  try {
+    [edition, projection] = await Promise.all([
+      api(sourcePath(selected)),
+      progressive ? api(`/api/tasks/${encodeURIComponent(selected.id)}/partial-note`).catch(() => null) : null,
+    ]);
+  } catch (error) {
+    if (!current()) return;
+    if (state.edition || state.revision) throw error;
+    const message = error.status === 404 ? "找不到这份笔记，请检查资料库。"
+      : error.status === 409 ? "暂时无法读取个人修订，原文件已保留。" : "未能读取笔记，请检查本机服务。";
+    $("document").innerHTML = `<div class="reader-recovery" role="alert"><p>${message}</p><button type="button" id="retryEdition">重新读取正文</button></div>`;
+    $("retryEdition").onclick = async event => {
+      if (!current()) return;
+      event.currentTarget.disabled = true;
+      try {
+        await loadEdition(epoch);
+        if (epoch !== state.epoch) return;
+        if (state.edition) {
+          $("document").focus({ preventScroll: true });
+          state.readingPlace?.restore();
+        } else $("retryEdition")?.focus();
+      } catch (cause) { if (epoch === state.epoch) failure(cause); }
+    };
+    return;
+  }
+  if (!current()) return;
   if (sectionReader.retainableSnapshot(projection, selected, edition)) return "projection_conflict";
   state.text = edition.text;
   state.revision = edition.revision;
@@ -688,11 +742,14 @@ async function loadEdition(epoch) {
     return;
   }
   if ($("document").querySelector("[data-progressive-reader]")) delete $("document").dataset.readerRevision;
+  const rendered = renderEditionStable($("document"), document.scrollingElement, `${selected.kind}:${selected.id}`,
+    editionStamp(selected, edition.revision), renderNote);
+  if (!rendered) { loadClaimTimeline(); state.personalReview?.load(); }
+}
+function editionStamp(selected, revision) {
   // These task metadata states render identical Markdown; keep the current body and selection.
   const bodySource = selected.kind === "task" && selected.summary_source === "transcript-draft" ? "" : selected.summary_source || "";
-  const rendered = renderEditionStable($("document"), document.scrollingElement, `${selected.kind}:${selected.id}`,
-    `${edition.revision}:${bodySource}:${selected.metadata?.ocr_performed ? selected.metadata.source_revision : ""}`, renderNote);
-  if (!rendered) { loadClaimTimeline(); state.personalReview?.load(); }
+  return `${revision}:${bodySource}:${selected.metadata?.ocr_performed ? selected.metadata.source_revision : ""}`;
 }
 function renderNote() {
   sectionReader.clear();
@@ -1002,15 +1059,33 @@ function renderTaskStatus(reload) {
 }
 async function loadAnnotations(epoch) {
   const s = state.selected;
-  const value = await api(`/api/personal/${s.kind}/${s.id}`);
-  if (epoch !== state.epoch) return;
+  if (!s || epoch !== state.epoch) return;
+  const request = state.annotationLoad = (state.annotationLoad || 0) + 1;
+  const current = () => epoch === state.epoch && request === state.annotationLoad;
+  let value;
+  try {
+    value = await api(`/api/personal/${s.kind}/${s.id}`);
+  } catch {
+    if (!current()) return;
+    $("annotationList").innerHTML = '<div class="reader-recovery" role="alert"><p>补充列表暂时无法读取，正文可以继续阅读。</p><button type="button" id="retryAnnotations">重新读取补充</button></div>';
+    $("retryAnnotations").onclick = async event => {
+      event.currentTarget.disabled = true;
+      await loadAnnotations(epoch);
+      if (epoch === state.epoch) ($("retryAnnotations") || $("annotationText")).focus();
+    };
+    return;
+  }
+  if (!current()) return;
   $("annotationList").innerHTML = value.annotations
-    .map((a) => `<div class="annotation${a.anchor_status?.stale ? " annotation-stale" : ""}">${a.quote ? `<blockquote data-user-content>${esc(a.quote)}</blockquote>` : ""}<span data-user-content style="white-space:pre-wrap">${esc(a.text)}</span>${annotationAnchorLabel(a.anchor) ? `<small>${esc(annotationAnchorLabel(a.anchor))}</small>` : ""}${annotationStatusMessage(a) ? `<small>${esc(annotationStatusMessage(a))}</small>` : ""}<button type="button" data-annotation-edit="${esc(a.id)}">${a.anchor_status?.stale ? "修复出处" : "编辑"}</button><button type="button" class="danger" data-annotation-delete="${esc(a.id)}">删除</button></div>`)
+    .map((a) => `<div class="annotation${a.anchor_status?.stale ? " annotation-stale" : ""}">${a.quote ? `<blockquote data-user-content>${esc(a.quote)}</blockquote>` : ""}<span data-user-content style="white-space:pre-wrap">${esc(a.text)}</span>${annotationAnchorLabel(a.anchor) ? `<small>${esc(annotationAnchorLabel(a.anchor))}</small>` : ""}${annotationStatusMessage(a) ? `<small>${esc(annotationStatusMessage(a))}</small>` : ""}${a.quote ? '<button type="button" data-find-quote>查找引用</button>' : ""}<button type="button" data-annotation-edit="${esc(a.id)}">${a.anchor_status?.stale ? "修复出处" : "编辑"}</button><button type="button" class="danger" data-annotation-delete="${esc(a.id)}">删除</button></div>`)
     .join("");
   for (const button of $("annotationList").querySelectorAll("[data-annotation-edit]")) button.onclick = () => {
     if (state.annotationSaving) { notice("正在保存这条批注，请稍候。"); return; }
     const item = value.annotations.find((annotation) => annotation.id === button.dataset.annotationEdit);
-    if (!item) return;
+    if (!item || !current()) return;
+    if (state.annotationEditingId === item.id) { $("annotationText").focus(); return; }
+    if (($("annotationText").value.trim() || state.annotationQuote || state.annotationEditingId || state.annotationEditingAnchor?.kind)
+        && !confirm("正在写的补充还没保存。放弃这次输入，编辑另一条？")) return;
     state.annotationEditingId = item.id;
     state.annotationRevision = item.revision || "";
     state.annotationRequestId = "";
@@ -1026,11 +1101,20 @@ async function loadAnnotations(epoch) {
     $("annotationText").focus();
   };
   for (const button of $("annotationList").querySelectorAll("[data-annotation-delete]")) button.onclick = async () => {
+    if (!current() || state.annotationSaving || button.disabled) return;
+    if (button.dataset.annotationDelete === state.annotationEditingId) {
+      notice("正在编辑这条补充，请先保存或取消编辑。");
+      $("annotationText").focus();
+      return;
+    }
     if (!confirm("删除这条个人补充？")) return;
+    button.disabled = true;
     try {
       await api(`/api/personal/${state.selected.kind}/${state.selected.id}/${encodeURIComponent(button.dataset.annotationDelete)}`, { method: "DELETE" });
       await loadAnnotations(epoch);
-    } catch (error) { failure(error); }
+    } catch (error) {
+      if (current()) { button.disabled = false; failure(error); }
+    }
   };
 }
 const localPlayer = createLocalPlayer($("player"));
@@ -1041,6 +1125,8 @@ function closeSource({ cancelEvidence = true } = {}) {
   localPlayer.cancelSeek();
   claimTimeline.clearActive();
   $("sourcePanel").hidden = true;
+  const back = $("backToAnswer");
+  if (back) { back.hidden = true; back.onclick = null; }
   document.body.classList.remove("source-open");
   $("player").pause();
   $("onlinePlayer")?.removeAttribute("src");
@@ -1149,7 +1235,7 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
     sourcePageRender?.(seconds ?? Number(player.currentTime || 0));
     if (s.kind === "task" && s.id === state.selected?.id) claimTimeline.sync(seconds ?? Number(player.currentTime || 0), { scroll: false });
     sourceWindowRender?.(seconds ?? Number(player.currentTime || 0), target.windowId || "");
-    if (s.kind === "material" && target.evidenceId && !highlightMaterialSource($("sourceContent"), target.evidenceId)) {
+    if (s.kind === "material" && target.evidenceId && !highlightMaterialSource($("sourceContent"), target.evidenceId, target.citation)) {
       notice("保存的出处索引缺失，无法精确定位；可从笔记工具重建资料索引。");
     }
     const remote = $("onlinePlayer");
@@ -1355,6 +1441,27 @@ $("search").oninput = () => {
     } catch (error) { failure(error); }
   }, 180);
 };
+$("search").onkeydown = async event => {
+  if (event.isComposing || !["Enter", "ArrowDown"].includes(event.key)) return;
+  const field = event.currentTarget, query = field.value, epoch = state.epoch;
+  if (!query.trim() && event.key === "Enter") return;
+  event.preventDefault();
+  // Flush the debounce before choosing the first result. A title in an
+  // unloaded material page may sort ahead of the tasks already on screen.
+  if (!state.materialBrowser.value) {
+    clearTimeout(searchTimer);
+    try {
+      if (state.refreshPromise) await state.refreshPromise.catch(() => {});
+      if (field.value !== query || epoch !== state.epoch) return;
+      await refresh();
+    } catch (error) { failure(error); return; }
+  }
+  if (field.value !== query || epoch !== state.epoch || document.activeElement !== field) return;
+  const first = $("notes").querySelector("button[data-id]");
+  if (!first) return;
+  first.focus();
+  if (event.key === "Enter") first.click();
+};
 $("refresh").onclick = () => {
   globalThis.LearnNoteDiagnosticExport?.invalidate();
   state.lastHealthAt = 0;
@@ -1365,11 +1472,29 @@ $("source").onclick = () =>
 $("closeSource").onclick = () => closeSource();
 installNoteEditor({
   state, $, guard, notice,
-  renderNote: () => { invalidateSelectedReads(); renderNote(); refreshSelectedTask(); },
-  onEnterEdit: () => { invalidateSelectedReads(); evidenceRequest++; claimTimeline.reset(); state.personalReview?.reset(); },
-  saveNote: (selected, body) => api(sourcePath(selected), {
-    method: "PUT", body: JSON.stringify(body),
-  }),
+  renderNote: () => {
+    invalidateSelectedReads();
+    renderNote();
+    // Saving locally does not run loadEdition. Keep the reading-place record
+    // tied to the new revision without changing the source or its provenance.
+    const body = $("document").dataset;
+    if (body.readerRevision) body.readerRevision = editionStamp(state.selected, state.revision);
+    refreshSelectedTask();
+  },
+  onEnterEdit: () => { state.readingPlace?.save(); invalidateSelectedReads(); evidenceRequest++; claimTimeline.reset(); state.personalReview?.reset(); },
+  saveNote: async (selected, body) => {
+    const path = sourcePath(selected);
+    try {
+      return await api(path, { method: "PUT", body: JSON.stringify(body) });
+    } catch (error) {
+      // A previous PUT may have reached the server before its response was
+      // lost. Reconcile an identical saved edition, never overwrite a conflict.
+      if (error.status !== 409) throw error;
+      const saved = await api(path).catch(() => null);
+      if (saved?.edited && saved.text === body.text && saved.revision) return saved;
+      throw error;
+    }
+  },
   renderMarkdown: (text) => {
     LearnNoteMarkdown.configure({ safeNoteMediaUrl: (value) => state.selected?.kind === "task" ? taskAsset(value, state.selected.id) : "" });
     return LearnNoteMarkdown.markdownToHtml(text);
@@ -1426,24 +1551,29 @@ $("annotationForm").onsubmit = async (e) => {
     state.annotationRevision = "";
     state.annotationRequestId = "";
     personalAnchorPicker.reset();
+    notice("补充已保存。");
     await loadAnnotations(epoch);
   } catch (error) {
     if (epoch !== state.epoch || state.selected?.kind !== s.kind || state.selected?.id !== s.id) return;
     const message = ({ annotation_revision_conflict: "这条批注已在其他页面修改。请复制当前文字，重新打开后再保存。", annotation_request_conflict: "上次保存已完成，但当前文字已变化。请复制当前文字，再编辑已保存的批注。", annotation_anchor_stale: "所选出处已变化。文字仍保留，请重新打开出处选择器并选择。" })[error.message];
-    if (message) notice(message); else failure(error);
+    if (message) notice(message);
+    else if (error instanceof TypeError) notice("未收到保存结果。文字已保留，恢复连接后请重试。");
+    else failure(error);
   } finally {
     state.annotationSaving = false;
     for (const [control, disabled] of controls) control.disabled = disabled;
-    if (epoch !== state.epoch) personalAnchorPicker.reset();
+    if (epoch !== state.epoch && $("captureAnnotationQuote")) $("captureAnnotationQuote").disabled = !state.edition;
   }
 };
 $("captureAnnotationQuote").onclick = () => {
   const selection = window.getSelection?.();
-  if (!selection?.anchorNode || !$("document").contains(selection.anchorNode)) {
+  if (!selection?.anchorNode || !selection.rangeCount || !state.edition || $("document").hidden ||
+      !$("document").contains(selection.getRangeAt(0).commonAncestorContainer)) {
     notice("先在笔记正文中选中一段文字，再关联出处。");
     return;
   }
-  const quote = String(selection).trim().slice(0, 1000);
+  const quote = String(selection).trim();
+  if (quote.length > 1000) { notice("请将引用缩短到 1,000 字以内。"); return; }
   if (!quote) { notice("所选文字为空，请重新选择。"); return; }
   state.annotationQuote = quote;
   state.annotationQuoteReanchored = true;
@@ -1652,7 +1782,7 @@ $("settingsForm").onsubmit = async (e) => {
   e.preventDefault();
   const collect = () => ({
     provider: $("provider").value,
-    base_url: $("baseUrl").value.trim().replace(/\/$/, ""),
+    base_url: $("baseUrl").value.trim().replace(/\/+$/, ""),
     model: $("model").value.trim(),
     api_key: $("apiKey").value.trim(),
   });
@@ -1678,7 +1808,8 @@ $("settingsForm").onsubmit = async (e) => {
     state.modelConnectionReady = Boolean(result.configured);
     state.modelConnectionMessage = result.message;
     state.modelConnectionStorage = result.storage;
-    localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model));
+    try { localStorage.setItem("learnnote.desk.model", JSON.stringify(state.model)); }
+    catch { /* The backend owns the saved connection, the browser cache is optional. */ }
     window.dispatchEvent(new CustomEvent("learnnote:settings"));
     if (JSON.stringify(collect()) === snapshot) {
       $("apiKey").value = "";
@@ -1729,7 +1860,7 @@ async function openEvidenceSource(source, seconds, target = {}, request = ++evid
   if (epoch !== state.epoch || request !== evidenceRequest || state.selected?.kind !== source.kind || state.selected?.id !== source.id) return;
   await openSource(seconds, state.selected, target);
 }
-async function openEvidence(evidenceId) {
+async function openEvidence(evidenceId, citation) {
   const request = ++evidenceRequest;
   const epoch = state.epoch;
   let result;
@@ -1744,7 +1875,7 @@ async function openEvidence(evidenceId) {
     if (source) anchor = evidenceAnchor(result.evidence, [source]);
   }
   if (!anchor) throw new Error("引用来源已不在当前资料库，无法可靠定位。");
-  await openEvidenceSource(anchor.source, anchor.start, { evidenceId, windowId: result.evidence.metadata?.window_id || "" }, request);
+  await openEvidenceSource(anchor.source, anchor.start, { evidenceId, windowId: result.evidence.metadata?.window_id || "", ...(citation ? { citation } : {}) }, request);
 }
 async function openClaimEvidence(evidence, taskId) {
   const request = ++evidenceRequest, epoch = state.epoch;
@@ -1758,7 +1889,7 @@ async function openClaimEvidence(evidence, taskId) {
   await openEvidenceSource(anchor.source, anchor.start, { evidenceId: evidence.evidence_id, windowId: evidence.window_id || "" }, request);
 }
 async function openCitation(citation, messageSource) {
-  if (citation.evidence_id) return openEvidence(citation.evidence_id);
+  if (citation.evidence_id) return openEvidence(citation.evidence_id, citation);
   const request = ++evidenceRequest, epoch = state.epoch;
   let anchor = citationAnchor(citation, messageSource, state.items);
   if (!anchor) {

@@ -95,7 +95,7 @@
     "ui_the_client_will_continue_checking": "客户端将继续检查",
     "ui_reading_available_subtitles": "正在读取现成字幕…",
     "ui_the_page_or_video_changed_old_preflight_results_were_discarded": "页面或播放内容已切换，已丢弃旧预检结果。请确认当前视频后重新发送。",
-    "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": "范围无效：结束秒数必须大于开始秒数。",
+    "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": "请确认结束时间晚于开始时间，且两者都在视频时长内。",
     "ui_permission_revoked_tasks_already_sent_to_this_computer_can_sti": "授权已撤销；已交给本机的任务仍可在工作台查看或取消。",
     "ui_site_permission_revoked_page_evidence_and_capture_caches_were_": "站点授权已撤销，当前页面线索与捕获缓存已清除；已交给本机的任务仍保存在工作台中。",
     "ui_site_permission_revoked_page_evidence_and_capture_caches_were__2": "站点授权已撤销，当前页面线索与捕获缓存已清除。再次授权后可重新读取。",
@@ -276,7 +276,6 @@
     "range_custom": "自定义起止时间",
     "range_position_unavailable": "当前位置不可用或已到片尾，请播放视频后重试。",
     "range_chapter_unavailable": "当前片段没有可靠的原始章节线索，请选择时间窗口或自定义范围。",
-    "range_selected_bounds": "已选择 {start}–{end} 秒；发送时重新核对当前位置和视频身份。",
     "progress_title": "逐步阅读",
     "progress_sections": "分段草稿",
     "progress_waiting": "等待章节；可在工作台查看或确认任务。",
@@ -331,7 +330,11 @@
     "action_local_transcript": "需要站点权限：{site}。字幕交给本机工作台保存，不调用模型。",
     "model_host_unconfirmed": "服务地址待确认",
     "part_unconfirmed": "分 P 待确认",
-    "range_enter_bounds": "请填写开始或结束时间，或选择整段视频。"
+    "range_enter_bounds": "请填写开始或结束时间，或选择整段视频。",
+    "preview_matches": "匹配 {matches} / {total} 句",
+    "range_clip": "片段 · {start}–{end} 秒",
+    "range_recheck": "发送时会按最新播放位置和视频重新确认。",
+    "range_end_after_start": "请将视频播放到起点之后，再设置结束时间。"
   },
   "en": {
     "extensionName": "LearnNote Current Video Assistant",
@@ -425,7 +428,7 @@
     "ui_the_client_will_continue_checking": "The client will continue checking",
     "ui_reading_available_subtitles": "Reading available subtitles…",
     "ui_the_page_or_video_changed_old_preflight_results_were_discarded": "The page or video changed. Old preflight results were discarded. Check the current video and send again.",
-    "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": "Invalid range: the end time must be greater than the start time.",
+    "ui_invalid_range_the_end_time_must_be_greater_than_the_start_time": "Choose an end after the start and keep both within the video.",
     "ui_permission_revoked_tasks_already_sent_to_this_computer_can_sti": "Permission revoked. Tasks already sent to this computer can still be viewed or cancelled in the workspace.",
     "ui_site_permission_revoked_page_evidence_and_capture_caches_were_": "Site permission revoked. Page evidence and capture caches were cleared. Tasks already sent remain in the workspace.",
     "ui_site_permission_revoked_page_evidence_and_capture_caches_were__2": "Site permission revoked. Page evidence and capture caches were cleared. Authorize again to read this page.",
@@ -606,7 +609,6 @@
     "range_custom": "Custom start and end",
     "range_position_unavailable": "The current position is unavailable or at the end. Play the video and try again.",
     "range_chapter_unavailable": "No reliable source chapter covers this position. Choose a time window or custom range.",
-    "range_selected_bounds": "Selected {start}–{end} seconds. Position and video identity are rechecked when sending.",
     "progress_title": "Read as sections arrive",
     "progress_sections": "Draft sections",
     "progress_waiting": "Waiting for sections. View or confirm this task in the workspace.",
@@ -661,7 +663,11 @@
     "action_local_transcript": "Site permission: {site}. Save the subtitles in your local workspace without a model call.",
     "model_host_unconfirmed": "service address unconfirmed",
     "part_unconfirmed": "Part unconfirmed",
-    "range_enter_bounds": "Enter a start or end time, or select the whole video."
+    "range_enter_bounds": "Enter a start or end time, or select the whole video.",
+    "preview_matches": "{matches} of {total} cues match",
+    "range_clip": "Clip · {start}–{end} s",
+    "range_recheck": "The position and video will be checked again when you send.",
+    "range_end_after_start": "Play past the start of the clip before setting its end."
   }
 }/* END CATALOGS */;
   function locale() {

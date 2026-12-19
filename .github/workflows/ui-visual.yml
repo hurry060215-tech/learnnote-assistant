@@ -8,6 +8,7 @@ on:
       - "web/**"
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
+      - "scripts/reader-continuity-acceptance.cjs"
       - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
@@ -87,6 +88,7 @@ on:
       - "web/**"
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
+      - "scripts/reader-continuity-acceptance.cjs"
       - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
@@ -344,6 +346,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Task stream reconnect gate failed" }
             node scripts/design-visual-acceptance.cjs http://127.0.0.1:8765 build/design-ui
             if ($LASTEXITCODE -ne 0) { throw "Design alignment and responsive visual gate failed" }
+            node scripts/reader-continuity-acceptance.cjs http://127.0.0.1:8765 build/reader-continuity
+            if ($LASTEXITCODE -ne 0) { throw "Paste, reading, retry and annotation continuity failed" }
           } catch {
             $primaryFailure = $_
             throw
@@ -420,6 +424,7 @@ jobs:
             build/design-ui
             build/global-ui
             build/studio-ui
+            build/reader-continuity
             build/assistant-operations-ui
             build/assistant-runs-ui
             build/personal-review-ui
