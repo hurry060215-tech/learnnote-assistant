@@ -18,7 +18,10 @@ async function test(origin, dir) {
     document.getElementById("document").textContent.includes(text), expected);
   page.setDefaultTimeout(12000);
   page.on("pageerror", e=>errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem("learnnote.desk.model","null"));
+  await page.addInitScript(() => {
+    localStorage.setItem("learnnote.desk.model","null");
+    localStorage.setItem("learnnote.last-reading-source", JSON.stringify({kind:"material",id:"0".repeat(32)}));
+  });
   await page.route("**/*", async route => {
     const req=route.request(), url=new URL(req.url());
     if (url.origin!==base.origin || url.pathname.endsWith("/qa/stream") || url.pathname.endsWith("/execute/stream")) {
@@ -55,6 +58,7 @@ async function test(origin, dir) {
   try {
     await page.goto(base.href);
     await page.locator('#welcome[data-ready="true"]').waitFor();
+    assert(await $("homeResume").isHidden(), "a missing previous source must not appear above the library");
     networkFailure="import";
     await paste(name,note);
     await page.waitForFunction(()=>document.getElementById("pasteStatus").textContent.includes("文字已保留"));

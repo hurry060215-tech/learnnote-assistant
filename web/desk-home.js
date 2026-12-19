@@ -136,14 +136,33 @@ export function installHome(ctx, onContextChange) {
     }
   };
   const resumeButton = $("homeResume"), resumeKey = "learnnote.last-reading-source";
-  let lastReading = null, lastTitle = "";
+  let lastReading = null, lastTitle = "", lookup;
   function showResume() {
     const item = lastReading && [...state.items, ...(state.recentMaterials || [])].find(row =>
       row.id === lastReading?.id && row.kind === lastReading.kind);
     if (item?.title) lastTitle = item.title;
-    $("resumeTitle").textContent = lastTitle || "上次打开的笔记";
-    resumeButton.hidden = !lastReading;
-    resumeButton.classList.toggle("recent-note", Boolean(lastReading));
+    // The sidebar is paginated. A missing first-page row is not proof that
+    // the last document was deleted. Only a complete listing can decide.
+    if (lastReading && !item && !state.selected && !state.connectionError && state.materialBrowser?.value) {
+      const catalog = state.materialBrowser;
+      if (!catalog.query && (lastReading.kind === "task" || !catalog.value.has_more)) {
+        lastReading = null;
+        lastTitle = "";
+      } else if (!lastTitle && lookup !== lastReading) {
+        const previous = lookup = lastReading;
+        ctx.resolveSource(previous.kind, previous.id).then(found => {
+          if (lastReading !== previous) return;
+          if (found) lastTitle = found.title || "未命名笔记";
+          else lastReading = null;
+          renderHome();
+        }).catch(() => {
+          if (lookup === previous) lookup = null;
+        });
+      }
+    }
+    $("resumeTitle").textContent = lastTitle;
+    resumeButton.hidden = !lastReading || !lastTitle;
+    resumeButton.classList.toggle("recent-note", !resumeButton.hidden);
   }
   function readLastSource() {
     try {
@@ -274,7 +293,7 @@ export function installHome(ctx, onContextChange) {
       .filter(item => !lastReading || item.id !== lastReading.id || item.kind !== lastReading.kind)
       .sort((a, b) => (b.updated_at || b.created_at || "").localeCompare(a.updated_at || a.created_at || "")).slice(0, 6);
     const recentMarkup = recentItems.map(noteRow).join("");
-    const empty = !recentItems.length && !state.materialTotal && !lastReading;
+    const empty = !recentItems.length && !state.materialTotal && resumeButton.hidden;
     $("recentTitle").textContent = empty ? "从示例开始" : "最近学习";
     $("openLesson").hidden = !empty;
     $("revisitLesson").hidden = empty;
