@@ -19,6 +19,11 @@ const { execFileSync } = require("node:child_process");
   const source = `${repo}/archive/refs/tags/${published}.zip`;
   const readme = fs.readFileSync(path.resolve(__dirname, "../README.md"), "utf8");
   assert(readme.includes("非系统盘安装"), "Tell Windows users the drive requirement before download");
+  const connectionGuide = "docs/EXTENSION_CONNECTION.md";
+  const connectionHelp = fs.readFileSync(path.resolve(__dirname, "..", connectionGuide), "utf8");
+  assert(readme.includes(`](${connectionGuide})`), "README must link the maintained connection guide");
+  for (const entry of ["LearnNote-Setup-x64.exe", "LearnNote.exe", "start-learnnote.command", "chrome://extensions", "edge://extensions", "manifest.json"])
+    assert(connectionHelp.includes(entry), `Missing installation entry in connection guide: ${entry}`);
   const asset = filename => fs.readFileSync(path.resolve(__dirname, "../site/assets", filename));
   for (const name of ["microclimate.mp4", "microclimate.vtt"])
     assert(asset(name).equals(fs.readFileSync(path.resolve(__dirname, "../web/samples", name))), "Public lesson diverged from the bundled " + name);
@@ -244,7 +249,7 @@ const { execFileSync } = require("node:child_process");
         assert.equal(await page.locator(selector).getAttribute("href"), installer);
       assert.equal(await page.locator("#windows .help-link").getAttribute("href"), checksums);
       assert.equal(await page.locator("#extension .button").getAttribute("href"), extension);
-      assert.equal(await page.locator("#extension .help-link").getAttribute("href"), `${repo}/blob/${published}/docs/EXTENSION_CONNECTION.md`);
+      assert.equal(await page.locator("#extension .help-link").getAttribute("href"), `${repo}/blob/main/${connectionGuide}`);
       assert.equal(await page.locator("#macos .button").getAttribute("href"), source);
       assert.equal(await page.locator(".release-link").getAttribute("href"), `${repo}/releases/tag/${published}`);
       assert((await page.locator(".release-link").innerText()).includes(published));
