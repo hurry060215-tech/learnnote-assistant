@@ -120,8 +120,8 @@ class ReleaseDocsTests(unittest.TestCase):
             docs.prepare(self.target, installer_include=self.include)
         code = self.include.read_text(encoding="ascii")
         inventory = json.loads((ROOT / "scripts/retired-install-files.json").read_text(encoding="utf-8"))
-        for release in inventory["releases"].values():
-            self.assertIn(release["executable"], code)
+        for version, release in inventory["releases"].items():
+            self.assertEqual(release["executable"] in code, tuple(map(int, version.split("."))) < (0, 2, 26))
         calls = re.findall(r"RetireKnownFile\('([^']+)', '([a-f0-9]{64})'\);", code)
         expected = {(name.replace("/", "\\"), digest)
                     for name, hashes in inventory["files"].items() if name != same for digest in hashes}
@@ -134,6 +134,41 @@ class ReleaseDocsTests(unittest.TestCase):
         self.assertFalse([v for v in ("STORE_LISTING.md", "PERMISSION_JUSTIFICATION.md")
                           if (self.target / "extension" / v).exists()])
 
+    def test_empty_retirements_are_bounded_and_keep_the_incoming_tree(self):
+        self.stage("0.2.27")
+        retained = self.target / "_internal/markdown_it_py-4.3.0.dist-info"
+        retained.mkdir(parents=True)
+        (retained / "METADATA").write_text("new version", encoding="ascii")
+        docs._installer_include(self.target, self.include, "0.2.27")
+        code = self.include.read_text(encoding="ascii")
+        inventory = json.loads((ROOT / "scripts/retired-install-files.json").read_text(encoding="utf-8"))
+        self.assertIn(inventory["releases"]["0.2.26"]["executable"], code)
+        self.assertNotIn(r"RetireKnownFile('_internal\markdown_it_py-4.3.0.dist-info\METADATA'", code)
+        self.assertIn(r"RetireKnownFile('_internal\api-ms-win-crt-multibyte-l1-1-0.dll'", code)
+        folders = re.findall(r"RetireEmptyDirectory\('([^']+)'\);", code)
+        self.assertEqual(len(folders), len(set(folders)))
+        self.assertIn(r"_internal\av.libs", folders)
+        self.assertIn(r"extension\store-assets", folders)
+        self.assertNotIn(r"_internal\markdown_it_py-4.3.0.dist-info", folders)
+        self.assertIn(r"_internal\httpx2-2.16.2.dist-info", folders)
+        self.assertIn(r"_internal\httpx2-2.16.2.dist-info\licenses", folders)
+        self.assertLess(code.rindex("RetireKnownFile("), code.index("RetireEmptyDirectory("))
+        for index, folder in enumerate(folders):
+            with self.subTest(folder=folder):
+                self.assertTrue(folder.startswith(("_internal\\", "extension\\store-assets")))
+                self.assertNotIn(r"_internal\cv2", folder)
+                self.assertNotIn("*", folder)
+                self.assertNotIn("..", folder)
+                self.assertFalse(any(folder.startswith(parent + "\\") for parent in folders[:index]))
+                self.assertFalse((self.target / folder.replace("\\", "/")).exists())
+
+    def test_retirement_metadata_is_not_a_wildcard_for_other_installed_files(self):
+        for path in ("_internal/httpx2-2.18.1.dist-info/METADATA",
+                     "_internal/httpx2-2.16.2.dist-info/private.txt",
+                     "_internal/httpx2-2.16.2.dist-info/licenses/README",
+                     "_internal/api-ms-win-crt-other.dll", "data/my-note.md"):
+            self.assertIsNone(docs.RETIRED_PATH.fullmatch(path), path)
+
     def test_same_version_and_downgrade_are_ineligible(self):
         self.stage("0.2.24")
         docs._installer_include(self.target, self.include, "0.2.24")
@@ -142,6 +177,7 @@ class ReleaseDocsTests(unittest.TestCase):
         self.assertIn(versions["0.2.23"]["executable"], code)
         self.assertNotIn(versions["0.2.24"]["executable"], code)
         self.assertNotIn(versions["0.2.25"]["executable"], code)
+        self.assertNotIn(versions["0.2.26"]["executable"], code)
 
     def test_installer_has_a_single_staged_tree_and_no_recursive_deletion(self):
         source = (ROOT / "scripts/learnnote-installer.iss").read_text(encoding="utf-8")
@@ -154,6 +190,8 @@ class ReleaseDocsTests(unittest.TestCase):
                       "KnownEarlierRelease", "if (CurStep = ssDone) and VerifiedUpgrade", "not MatchesKnownFile"):
             self.assertIn(guard, source)
         self.assertEqual(source.count("DeleteFile("), 1)
+        self.assertEqual(source.count("RemoveDir("), 1)
+        self.assertIn("if PlainLocalPath(Path, True) then", source)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,11 @@ SHA256 = re.compile("[a-f0-9]{64}")
 GENERATED = "// Generated from retired-install-files.json for one staged LearnNote tree."
 RETIRED_PATH = re.compile(
     r"_internal/(?:pymupdf|imageio_ffmpeg(?:-0\.8\.1\.dist-info)?|av\.libs|psutil)/[A-Za-z0-9_+./-]+"
+    r"|_internal/(?:httpcore2-2\.16\.2|httpx2-2\.16\.2|markdown_it_py-4\.3\.0|"
+    r"opentelemetry_api-1\.45\.2|tqdm-4\.70\.1)\.dist-info/"
+    r"(?:INSTALLER|METADATA|RECORD|REQUESTED|WHEEL|entry_points\.txt|top_level\.txt|"
+    r"licenses/(?:LICENCE|LICENSE|LICENSE\.markdown-it|LICENSE\.md))"
+    r"|_internal/api-ms-win-crt-multibyte-l1-1-0\.dll"
     r"|_internal/cv2/opencv_videoio_ffmpeg510_64\.dll"
     r"|extension/(?:HELP\.(?:en|zh-CN)\.md|PERMISSION_JUSTIFICATION\.md|STORE_LISTING\.md"
     r"|store-assets/[A-Za-z0-9_+./-]+)"
@@ -101,6 +106,8 @@ def _installer_include(target: Path, output: Path, client: str) -> int:
     The inventory covers the common retired files in the immutable 0.2.23–25
     Windows ZIPs, plus extension review files in the corresponding Git trees.
     Both Git LF and Windows CRLF variants are listed for those text files.
+    The 0.2.26 identity also covers later upgrades from a client that may
+    have retained old metadata when installed over one of these packages.
     """
     if output.suffix != ".iss" or output.resolve().is_relative_to(target.resolve()):
         raise ValueError("Installer include must be outside the application directory")
@@ -121,6 +128,7 @@ def _installer_include(target: Path, output: Path, client: str) -> int:
                   r"  if not MatchesKnownFile('_internal\web\release-notes.json', '"
                   + hashlib.sha256(notes.read_bytes()).hexdigest() + "') then Exit;"])
     count = 0
+    empty_candidates: set[PurePosixPath] = set()
     for relative, digests in published["files"].items():
         if (not RETIRED_PATH.fullmatch(relative)
                 or ".." in relative or str(PurePosixPath(relative)) != relative):
@@ -129,12 +137,23 @@ def _installer_include(target: Path, output: Path, client: str) -> int:
         _validate_path(candidate)
         if candidate.exists():
             continue
+        if not isinstance(digests, list) or not digests:
+            raise ValueError("Missing retirement identity")
         for digest in digests:
             if not SHA256.fullmatch(digest):
                 raise ValueError("Invalid retirement identity")
             windows_name = relative.replace("/", "\\")
             lines.append(f"  RetireKnownFile('{windows_name}', '{digest}');")
         count += 1
+        # Derive parent paths exclusively from validated file entries. No
+        # directory walk on the user's computer, even for nested licenses.
+        for parent in PurePosixPath(relative).parents:
+            if len(parent.parts) < 2 or parent.as_posix() == "_internal/cv2" or (target / parent).exists():
+                break
+            empty_candidates.add(parent)
+    for parent in sorted(empty_candidates, key=lambda value: (-len(value.parts), value.as_posix())):
+        name = parent.as_posix().replace("/", "\\")
+        lines.append(f"  RetireEmptyDirectory('{name}');")
     _write(output, ("\n".join([*lines, "end;", ""])).encode("ascii"))
     return count
 
