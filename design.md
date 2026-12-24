@@ -242,6 +242,13 @@ supplement with an older one silently. A compact assistant yields the screen
 to a citation and offers a return to the same answer. Only highlight an
 excerpt or word after checking its exact UTF-16 offset against the source.
 
+Keep the assistant transcript separate from saved supplements. Make known
+abstentions actionable by offering to revise the question, protecting any
+current draft. Ask which parts to keep when a question and answer exceed the
+8,000-character annotation limit. Never truncate a saved answer. Use the
+standard dialog, display the live count, and keep edited text after a failed
+save. Cancel and Escape return to the conversation.
+
 Exports use the explicitly selected, saved edition. Show the original and
 revised versions in a selector only when a revision exists. Tell editors that
 unsaved typing is excluded. Keep format, inclusion controls, preview and download

@@ -120,6 +120,7 @@ const fs = require("fs");
       ),
     );
     await p.screenshot({ path: `${out}/assistant-mobile.png` });
+    const supplements = await require("./assistant-supplement-acceptance.cjs")(p, out);
     const courseDeletion = await require("./course-deletion-acceptance.cjs")(p.context(), base, out);
     const courseMediaReuse = await require("./course-media-reuse-acceptance.cjs")(p.context(), base, out);
     assert.deepEqual(errors, []);
@@ -133,6 +134,7 @@ const fs = require("fs");
           preferences_persisted: true,
           assistant_source_answer: true,
           save_answer: true,
+          supplements,
           outline: true,
           mobile: true,
           course_deletion: courseDeletion,

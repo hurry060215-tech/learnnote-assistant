@@ -3,6 +3,7 @@ import { installReaderActions, renderAnswer } from "/web/reader-actions.js";
 import { executionLabel, openSkillShelf } from "/web/skill-shelf.js";
 import { installHome } from "/web/desk-home.js?v=reading-20261224";
 import { assistantStream } from "/web/desk-chat-stream.js";
+import { answerWarning, editLongReply, supplementAction } from "/web/assistant-supplement.js";
 import { createDraftStore } from "/web/desk-drafts.js?v=study-20261214";
 import { createAssistantConversations } from "/web/assistant-session.js";
 import { installSummaryVersions } from "/web/desk-summary-versions.js";
@@ -404,7 +405,8 @@ export function installProductWorkspace(ctx) {
     });
     const block = document.createElement("section");
     block.className = "assistant-turn";
-    block.innerHTML = `<div class="assistant-question">${esc(question)}</div><details class="skill-trace"><summary>来源与处理方式</summary><strong>${esc(usedSkill.name)}</strong><code>${esc(usedSkill.id)}</code><em>${esc({ completed: "已完成", needs_source: "等待来源", needs_configuration: "需要配置", failed: "失败", local_extract: "摘录模式" }[result.execution?.state] || "对话记录")}</em><span>${usedSkill.requires_source ? esc(messageSource?.title || "当前内容") : usedSkill.scope === "library" ? "本地资料库 · 按关键词检索" : usedSkill.scope === "conversation" ? "通用对话 · 未自动读取资料" : "软件功能与状态 · 未读取笔记正文"} · ${result.source === "llm" ? "文字模型" : "本地执行 / 摘录"}</span></details><div class="assistant-answer"></div>${result.warning ? `<p class="muted">${esc(result.warning)}</p>` : ""}<div class="assistant-citations">${(result.citations || []).map((c, i) => `<button data-citation="${i}">${esc(c.label || c.time_range || "出处 " + (i + 1))}</button>`).join("")}</div><button class="save-ai-note">保存为我的补充</button>`;
+    const warning = answerWarning(result);
+    block.innerHTML = `<div class="assistant-question">${esc(question)}</div><details class="skill-trace"><summary>来源与处理方式</summary><strong>${esc(usedSkill.name)}</strong><code>${esc(usedSkill.id)}</code><em>${esc({ completed: "已完成", needs_source: "等待来源", needs_configuration: "需要配置", failed: "失败", local_extract: "摘录模式" }[result.execution?.state] || "对话记录")}</em><span>${usedSkill.requires_source ? esc(messageSource?.title || "当前内容") : usedSkill.scope === "library" ? "本地资料库 · 按关键词检索" : usedSkill.scope === "conversation" ? "通用对话 · 未自动读取资料" : "软件功能与状态 · 未读取笔记正文"} · ${result.source === "llm" ? "文字模型" : "本地执行 / 摘录"}</span></details><div class="assistant-answer"></div>${warning ? `<p class="muted">${esc(warning)}</p>` : ""}<div class="assistant-citations">${(result.citations || []).map((c, i) => `<button data-citation="${i}">${esc(c.label || c.time_range || "出处 " + (i + 1))}</button>`).join("")}</div><button type="button" class="save-ai-note"></button>`;
     renderAnswer(block.querySelector(".assistant-answer"), result.answer || result.message || "没有返回回答。",
       usedSkill.id, LearnNoteMarkdown.markdownToHtml);
     const answers = block.querySelector(".assistant-answer details");
@@ -436,30 +438,47 @@ export function installProductWorkspace(ctx) {
         catch (error) { notice(error.message || "这条回答没有可靠的来源定位。"); }
       };
     });
-    block.querySelector(".save-ai-note").onclick = async (e) => {
+    const button = block.querySelector(".save-ai-note");
+    const action = messageSource && supplementAction(question, result);
+    if (!action) button.remove();
+    else {
       const s = messageSource;
-      if (!s) return;
-      const b = e.currentTarget;
-      b.disabled = true;
-      try {
-        await api(`/api/personal/${s.kind}/${s.id}`, {
-          method: "POST",
-          body: JSON.stringify({
-            text: `问题：${question}\n\n${result.answer || result.message || ""}`.slice(
-              0,
-              8000,
-            ),
-            anchor: { source_revision: state.revision || "" },
-          }),
-        });
-        notice("已保存到当前笔记的个人补充。");
+      const revision = state.revision || "";
+      button.textContent = action.label;
+      button.setAttribute("aria-live", "polite");
+      async function save(text) {
+        if (!button.isConnected || s.kind !== state.selected?.kind || s.id !== state.selected.id ||
+            revision !== (state.revision || "")) {
+          throw new Error("当前笔记已变化。请回到原笔记，重新核对回答。");
+        }
+        button.disabled = true;
+        try {
+          await api('/api/personal/' + s.kind + '/' + encodeURIComponent(s.id), {
+            method: "POST", body: JSON.stringify({ text, anchor: { source_revision: revision } }),
+          });
+        } catch (error) {
+          button.disabled = false;
+          throw error;
+        }
+        button.textContent = "已保存为补充";
+        button.setAttribute("aria-label", "回答已保存为个人补充");
         window.dispatchEvent(new CustomEvent("learnnote:annotations"));
-      } catch (err) {
-        notice(err.message);
-        b.disabled = false;
       }
-    };
-    if (!messageSource) block.querySelector(".save-ai-note").hidden = true;
+      button.onclick = () => {
+        if (action.kind === "revise") {
+          const field = $("aiQuestion");
+          if (pending || (field.value.trim() && field.value.trim() !== question)) {
+            notice(pending ? "请等当前回答完成。" : "已保留正在写的问题。请先发送或清空它。");
+          } else {
+            field.value = question;
+            setSkill("note.qa");
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          field.focus();
+        } else if (action.kind === "edit") editLongReply(action.text, save);
+        else save(action.text).catch(error => notice(error.message || "未能保存，请重试。"));
+      };
+    }
     if (result.actions?.length) {
       const actions = document.createElement("div");
       actions.className = "assistant-action-links";
@@ -811,7 +830,7 @@ export function installProductWorkspace(ctx) {
       }
       saveDraft();
       $("aiStatus").textContent = result.source === "llm"
-        ? (result.citations?.length ? "回答已保存，可查看出处" : "回答已保存")
+        ? (result.citations?.length ? "已加入对话，可查看出处" : "已加入对话")
         : result.execution?.state === "needs_source" ? "请选择来源" : "";
     } catch (error) {
       if (epoch === assistantEpoch) {
