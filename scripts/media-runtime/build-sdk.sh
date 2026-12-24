@@ -13,6 +13,13 @@ test ! -e "$sdk"
 mkdir -p "$libs/lib/pkgconfig" "$libs/include" "$sdk"
 export PKG_CONFIG_LIBDIR="$libs/lib/pkgconfig"
 export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
+# MinGW's POSIX driver can append -lpthread after our explicit static flags.
+# Give both spellings the same static archive first in the search path.
+pthread=$("${target}gcc" -print-file-name=libwinpthread.a)
+test -f "$pthread"
+cp "$pthread" "$libs/lib/libwinpthread.a"
+cp "$pthread" "$libs/lib/libpthread.a"
+cp "$("${target}g++" -print-file-name=libstdc++.a)" "$libs/lib/libstdc++.a"
 (
   cd zlib-1.3.2
   make -j"$jobs" -f win32/Makefile.gcc PREFIX="$target" libz.a

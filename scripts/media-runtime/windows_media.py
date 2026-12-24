@@ -145,7 +145,7 @@ def audit(root: Path) -> None:
         names = {part.casefold() for part in relative.parts}
         name = path.name.casefold()
         if (names & {"av.libs", "imageio_ffmpeg", "psutil", "fitz", "pymupdf"} or
-                name.startswith(("opencv_videoio_ffmpeg", "_psutil_", "imageio_ffmpeg-")) or
+                name.startswith(("opencv_videoio_ffmpeg", "_psutil_", "_imagingmath", "imageio_ffmpeg-")) or
                 (path.is_file() and re.match(r"^(?:ffmpeg|ffprobe|av(?:util|codec|filter|device|format)|sw(?:resample|scale))[-.].*\.(?:dll|exe)$", name)
                  and relative.as_posix() not in RUNTIME)):
             raise ValueError("Unexpected duplicate or retired dependency: " + relative.as_posix())
