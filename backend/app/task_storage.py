@@ -22,6 +22,22 @@ _UNAVAILABLE = "无法确认当前视频、字幕或临时文件的归属。已�
 
 
 class CleanupUnavailable(ValueError):
+    """A cleanup refusal. Diagnostic arguments must stay on the server."""
+
+
+class _Unfinished(CleanupUnavailable):
+    pass
+
+
+class _NotEligible(CleanupUnavailable):
+    pass
+
+
+class _WorkerBusy(CleanupUnavailable):
+    pass
+
+
+class _IncompleteTranscript(CleanupUnavailable):
     pass
 
 
@@ -35,13 +51,13 @@ def _stamp(path: Path):
 def _eligible(task: TaskRecord) -> None:
     if (task.status != "success" or task.phase != "completed" or task.cancel_requested
             or task.awaiting_confirmation):
-        raise CleanupUnavailable("请在任务成功完成后再检查临时文件。")
+        raise _Unfinished()
     if task.source_task_id or task.mode not in {"video", "local"}:
-        raise CleanupUnavailable("这份笔记没有可单独释放的临时音频。")
+        raise _NotEligible()
     row = read_queue_job(storage.TASK_DIR.parent, task.id)
     if row and (row.get("state") != "done" or row.get("callback_finished", 1) != 1
                 or row.get("generation") and row["generation"] != task_generation(task)):
-        raise CleanupUnavailable("任务仍在收尾或已重新开始。请稍后重新检查。")
+        raise _WorkerBusy()
 
 
 @dataclass
@@ -101,7 +117,7 @@ def _plan(task_id: str) -> _Plan:
     raw = plan.capture(saved, limit=_MAX_TEXT)
     transcript = TranscriptResult.model_validate_json(raw)
     if not transcript.segments or not transcript.full_text.strip():
-        raise CleanupUnavailable("字幕还不完整，已保留临时文件。")
+        raise _IncompleteTranscript()
     media_digest = plan.capture(validate_current_media_file(task, task.media_path, root))
     if task.source_media_path and not same_native_path(task.source_media_path, media):
         # Never open an arbitrary external file named in an old task record.
@@ -159,8 +175,14 @@ def preview(task_id: str) -> dict:
                     "reclaimable_bytes": sum(item["bytes"] for item in plan.items),
                     "message": "仅移除列出的临时文件。原下载、视频、字幕、笔记和个人补充都会保留。"}
         message = "没有可以释放的临时文件。"
-    except CleanupUnavailable as exc:
-        message = str(exc)
+    except _Unfinished:
+        message = "请在任务成功完成后再检查临时文件。"
+    except _NotEligible:
+        message = "这份笔记没有可单独释放的临时音频。"
+    except _WorkerBusy:
+        message = "任务仍在收尾或已重新开始。请稍后重新检查。"
+    except _IncompleteTranscript:
+        message = "字幕还不完整，已保留临时文件。"
     except (OSError, ValueError, TypeError, wave.Error, EOFError, RecursionError):
         message = _UNAVAILABLE
     return {"can_apply": False, "preview_token": "", "items": [], "reclaimable_bytes": 0, "message": message}

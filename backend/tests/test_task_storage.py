@@ -99,6 +99,18 @@ class TaskStorageTests(unittest.TestCase):
         self.assertFalse(self.preview()["can_apply"])
         self.assertEqual(self.apply(plan).status_code, 409)
 
+    def test_preview_never_returns_internal_errors_or_local_paths(self):
+        before = self.snapshot()
+        for problem in (task_storage.CleanupUnavailable, OSError, ValueError):
+            with self.subTest(problem=problem.__name__), patch.object(
+                task_storage, "_plan", side_effect=problem(str(self.directory / "private.txt"))
+            ):
+                result = self.preview()
+                self.assertFalse(result["can_apply"])
+                self.assertEqual(result["message"], "无法确认当前视频、字幕或临时文件的归属。已保留全部文件。")
+                self.assertNotIn("private.txt", json.dumps(result))
+                self.assertEqual(self.snapshot(), before)
+
     def test_cache_requires_an_exact_duplicate_and_the_same_media_digest(self):
         for path in (self.media, self.payload, self.directory / "transcript.json"):
             with self.subTest(path=path.name):
@@ -130,11 +142,15 @@ class TaskStorageTests(unittest.TestCase):
 
     def test_unfinished_worker_and_unowned_paths_refuse_to_plan(self):
         with patch("app.task_storage.read_queue_job", return_value={"state": "running"}):
-            self.assertFalse(self.preview()["can_apply"])
+            result = self.preview()
+            self.assertFalse(result["can_apply"])
+            self.assertIn("稍后重新检查", result["message"])
         with patch("app.task_storage.read_queue_job", return_value={"state": "done", "callback_finished": 0}):
             self.assertFalse(self.preview()["can_apply"])
         storage.update_task(self.task_id, status="running")
-        self.assertFalse(self.preview()["can_apply"])
+        result = self.preview()
+        self.assertFalse(result["can_apply"])
+        self.assertIn("任务成功完成后", result["message"])
         outside = self.root / "elsewhere"
         outside.write_bytes(self.audio.read_bytes())
         storage.update_task(self.task_id, status="success", audio_path=str(outside))
