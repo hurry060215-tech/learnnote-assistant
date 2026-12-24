@@ -58,13 +58,72 @@ const { execFileSync } = require("node:child_process"), { chromium } = require("
     await exported.close();
     const after = await (await api(editionRoute)).json();
     assert.equal(after.text, before.text); assert.equal(after.revision, before.revision);
+    // The second task is an old generated note. Its stored text and claim
+    // map must stay intact while both the reader and default export are clean.
+    const generatedRoute = "/api/tasks/editions/task/" + fixture.subtitle_task_id;
+    const generated = await (await api(generatedRoute)).json();
+    assert.match(generated.text, /未找到支持来源/);
+    assert.doesNotMatch(generated.reading_text, /未找到支持来源/);
+    await page.setViewportSize({ width:1440, height:1000 });
+    await page.goto(base.href);
+    await page.locator(`[data-id="${fixture.subtitle_task_id}"][data-kind="task"]`).first().click();
+    await page.waitForFunction(id => document.querySelector("#document").dataset.readerSource === "task:" + id,
+      fixture.subtitle_task_id);
+    const doc = page.locator("#document");
+    assert.match(await doc.innerText(), /第40条合成表述/);
+    assert.doesNotMatch(await doc.innerText(), /未找到支持来源|需回源核对/);
+    assert.match(await doc.locator("code").last().innerText(), /仅定位到来源/);
+    await page.locator("#readerOptions > summary").click();
+    await page.locator("#moreTools").click();
+    await page.locator('[data-action="exports"]').click();
+    const option = page.locator("#exportClaimDetails");
+    assert.equal(await option.isChecked(), false);
+    const frame = page.frameLocator("#unifiedExportPreview");
+    const prose = frame.locator("main");
+    await prose.filter({hasText:"第40条合成表述"}).waitFor();
+    const compact = await prose.innerText();
+    assert.doesNotMatch(compact, /claim-[a-f0-9]{20}|逐条证据引用|未找到支持来源|需回源核对/);
+    assert.match(compact, /00:12/);
+    assert.equal(compact.split("来源核对提示").length-1, 1);
+    await page.screenshot({path:path.join(out,"export-reading-copy.png")});
+    const [file] = await Promise.all([
+      page.waitForEvent("download"), page.locator("#downloadUnifiedExport").click(),
+    ]);
+    const downloaded = fs.readFileSync(await file.path(), "utf8");
+    assert.match(downloaded, /第40条合成表述/);
+    assert.doesNotMatch(downloaded, /claim-[a-f0-9]{20}|逐条证据引用|未找到支持来源|需回源核对/);
+
+    await option.check();
+    const claim = frame.locator('a[href^="#section-证据引用-claim-"]').first();
+    await claim.waitFor();
+    const id = await claim.innerText();
+    assert.match(id, /^claim-[a-f0-9]{20}$/);
+    await claim.click();
+    await frame.locator("h4:target").filter({hasText:id}).waitFor();
+    await page.screenshot({path:path.join(out,"export-reference-list.png")});
+    await option.uncheck();
+    await page.waitForFunction(() => {
+      const html = document.querySelector("#unifiedExportPreview").srcdoc;
+      return html.includes("第40条合成表述") && !html.includes("逐条证据引用");
+    });
+    for (const [width,height] of [[390,844], [195,422]]) {
+      await page.setViewportSize({width,height});
+      await option.scrollIntoViewIfNeeded();
+      assert(await page.locator("#exportPanel").evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1));
+      await page.screenshot({path:path.join(out, "export-reading-" + width + ".png")});
+    }
+    const retained = await (await api(generatedRoute)).json();
+    assert.equal(retained.text, generated.text);
+    assert.equal(retained.revision, generated.revision);
     assert.deepEqual(errors, []);
     const report = { passed: true, notices: 40, stored_note_unchanged: true, stronger_warnings_visible: true,
-      source_navigation_seconds: 12, markdown_references: true, html_expand_on_reference: true, errors };
+      source_navigation_seconds: 12, markdown_references: true, html_expand_on_reference: true,
+      compact_download: true, explicit_claim_destination: true, legacy_generated_prose: true, errors };
     fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
   } finally {
     await page.request.delete(new URL(`/api/study/cards/${fixture.card_id}?confirm=delete_card`, base).href).catch(() => {});
     await page.request.delete(new URL(`/api/tasks/${fixture.task_id}?confirm=delete_task`, base).href).catch(() => {});
+    await page.request.delete(new URL(`/api/tasks/${fixture.subtitle_task_id}?confirm=delete_task`, base).href).catch(() => {});
     await browser.close();
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

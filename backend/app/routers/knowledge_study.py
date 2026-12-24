@@ -13,7 +13,7 @@ from fastapi.responses import Response
 from .community_capture import community_capture_router
 from ..community import add_community_context, clear_all_community_context, clear_community_context, community_settings, delete_community_item, list_community_context, sample_community_context, set_community_enabled
 from ..community_paging import community_page_source, list_community_page
-from ..document_exports import DocumentExportUnavailable, build_docx_export, build_html_export, build_pdf_export, build_structured_export, normalize_export_options
+from ..document_exports import DocumentExportUnavailable, build_docx_export, build_html_export, build_pdf_export, build_markdown_export, normalize_export_options
 from ..embeddings import embedding_status
 from ..knowledge import add_evidence, answer_from_evidence, evidence_by_ids, evidence_for_task, extract_import_text_with_metadata, preserve_raw_import, redecode_evidence, remove_evidence, search_evidence
 from ..personal_storage import RECOVERY_MESSAGE, PersonalRecoveryRequired
@@ -52,6 +52,13 @@ def _export_presets_path():
     return DATA_DIR / "export-presets.json"
 
 
+def _preset_options(value: dict) -> dict:
+    options = normalize_export_options(value)
+    # Claim identifiers are an export decision, never a reusable layout.
+    options.pop("include_claim_details", None)
+    return options
+
+
 def _read_export_preset_records() -> list[dict]:
     path = _export_presets_path()
     if not path.is_file():
@@ -78,7 +85,7 @@ def _read_export_preset_records() -> list[dict]:
             normalized[name] = {
                 "id": str(record.get("id") or hashlib.sha256(name.encode("utf-8")).hexdigest()[:32])[:128],
                 "name": name,
-                "options": normalize_export_options(record["options"]),
+                "options": _preset_options(record["options"]),
                 "updated_at": str(record.get("updated_at") or "")[:64],
             }
     return list(normalized.values())
@@ -114,7 +121,7 @@ def api_save_export_preset(name: str, payload: dict | None = Body(default=None))
     if not safe_name or not re.fullmatch(r"[\w\-\u4e00-\u9fff ]+", safe_name):
         raise HTTPException(status_code=422, detail={"code": "export_preset_name_invalid", "message": "预设名称只能包含中文、字母、数字、空格、下划线或短横线。"})
     records = _read_export_preset_records()
-    options = normalize_export_options((payload or {}).get("options") if isinstance((payload or {}).get("options"), dict) else payload or {})
+    options = _preset_options((payload or {}).get("options") if isinstance((payload or {}).get("options"), dict) else payload or {})
     previous = next((item for item in records if item["name"] == safe_name), None)
     item = {"id": previous["id"] if previous else uuid4().hex, "name": safe_name, "options": options, "updated_at": datetime.now(timezone.utc).isoformat()}
     _write_export_preset_records([existing for existing in records if existing["name"] != safe_name] + [item])
@@ -724,6 +731,8 @@ def _unified_export_inputs(task_id: str, request: UnifiedExportRequest):
     options = normalize_export_options(request.options)
     try:
         task = get_task(task_id)
+        if "include_claim_details" in options and task.source_type == "page_text":
+            options["include_claim_details"] = False
         note = requested_export_edition("task", task_id, request.options)
         if note is None:
             note = read_task_note(task_id)
@@ -745,10 +754,17 @@ def _unified_export_inputs(task_id: str, request: UnifiedExportRequest):
     return task, note, transcript, annotations, practice, options
 
 
+def _export_claim_map(task_id: str, options: dict):
+    if options.get("include_claim_details") is False or not options["include_note"]:
+        return None
+    return read_json(task_id, "claim_evidence_map.json", {})
+
+
 @task_study_router.post("/{task_id}/exports/preview")
 def api_unified_export_preview(task_id: str, request: UnifiedExportRequest) -> dict:
     task, note, transcript, annotations, practice, options = _unified_export_inputs(task_id, request)
-    artifact = build_html_export(task, note, transcript, annotations=annotations, practice=practice, claim_map=read_json(task_id, "claim_evidence_map.json", {}), export_options=options)
+    artifact = build_html_export(task, note, transcript, annotations=annotations, practice=practice,
+                                 claim_map=_export_claim_map(task_id, options), export_options=options)
     return {
         "format": request.format,
         "schema_version": artifact.schema_version,
@@ -764,26 +780,12 @@ def api_unified_export(task_id: str, export_format: str, request: UnifiedExportR
     if export_format not in {"html", "docx", "pdf", "markdown"}:
         raise HTTPException(404, {"code": "unsupported_export_format", "message": "支持 HTML、Word、PDF 或 Markdown。"})
     task, note, transcript, annotations, practice, options = _unified_export_inputs(task_id, request.model_copy(update={"format": export_format}))
-    claim_map = read_json(task_id, "claim_evidence_map.json", {})
+    claim_map = _export_claim_map(task_id, options)
     try:
-        if export_format == "html":
-            artifact = build_html_export(task, note, transcript, annotations=annotations, practice=practice, claim_map=claim_map, export_options=options)
-        elif export_format == "docx":
-            artifact = build_docx_export(task, note, transcript, annotations=annotations, practice=practice, claim_map=claim_map, export_options=options)
-        elif export_format == "pdf":
-            artifact = build_pdf_export(task, note, transcript, annotations=annotations, practice=practice, claim_map=claim_map, export_options=options)
-        else:
-            from ..document_exports import sanitize_export_text
-            structured = build_structured_export(task, note, transcript, annotations=annotations, practice=practice, claim_map=claim_map, options=options)
-            artifact = type("MarkdownArtifact", (), {
-                "content": sanitize_export_text(structured["markdown"]),
-                "media_type": "text/markdown; charset=utf-8",
-                "suffix": "md",
-                "font_name": "UTF-8",
-                "warnings": structured["warnings"],
-                "schema_version": structured["schema_version"],
-            })()
-            artifact.content = str(artifact.content).encode("utf-8")
+        builder = {"html": build_html_export, "docx": build_docx_export,
+                   "pdf": build_pdf_export, "markdown": build_markdown_export}[export_format]
+        artifact = builder(task, note, transcript, annotations=annotations, practice=practice,
+                           claim_map=claim_map, export_options=options)
     except DocumentExportUnavailable as exc:
         raise HTTPException(503, {"code": str(exc), "message": "导出组件不可用，请检查安装包。"}) from exc
     filename = f"learnnote-{task.id}.{artifact.suffix}"
@@ -803,7 +805,7 @@ def api_create_export_preset(payload: dict | None = Body(default=None)) -> dict:
     name = str(body.get("name") or "").strip()[:120]
     if not name:
         raise HTTPException(422, {"code": "preset_name_required", "message": "请填写预设名称。"})
-    options = normalize_export_options(body.get("options") if isinstance(body.get("options"), dict) else {})
+    options = _preset_options(body.get("options") if isinstance(body.get("options"), dict) else {})
     current = _read_export_preset_records()
     requested_id = str(body.get("id") or "")[:128]
     previous = next((item for item in current if (requested_id and item["id"] == requested_id) or item["name"] == name), None)

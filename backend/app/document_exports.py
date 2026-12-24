@@ -21,6 +21,7 @@ from .export_inline import export_inline_tokens, export_protected_spans
 from .pdf_unicode import emoji_font_for
 from .note_document import section_anchor_id, strip_note_frontmatter
 from .markdown_structure import structural_lines
+from .html_export_layout import reader_styles
 from .math_text import inline_math_expressions, math_source_requires_fallback, render_math_text
 
 
@@ -197,6 +198,10 @@ def normalize_export_options(value: dict | None = None) -> dict:
     if template not in EXPORT_TEMPLATES:
         template = "print"
     result = {**DEFAULT_EXPORT_OPTIONS, **EXPORT_TEMPLATES[template], "template": template}
+    # Omission preserves exports made by older API clients. Only an explicit
+    # boolean can opt a new client into sharing the evidence identifiers.
+    if "include_claim_details" in incoming:
+        result["include_claim_details"] = incoming["include_claim_details"] is True
     for key in ("include_note", "include_annotations", "include_source_link", "include_timestamps", "include_images", "include_toc", "include_transcript", "include_practice", "include_diagnostics"):
         if key in incoming:
             result[key] = bool(incoming[key])
@@ -269,18 +274,24 @@ def build_structured_export(
     settings = normalize_export_options(options)
     title = str(getattr(task, "title", "LearnNote 学习笔记")) or "LearnNote 学习笔记"
     source_url = _safe_hyperlink(str(getattr(task, "page_url", ""))) if settings["include_source_link"] else ""
-    note, citation_warnings = project_claim_citations(task, str(note or ""), claim_map, settings,
-        safe_url=_safe_hyperlink, timed_url=_timestamp_source_url, sanitize=sanitize_export_text, transcript=transcript,
-        heading_texts=[block.text for block in _content_blocks(strip_note_frontmatter(note), title) if block.kind == "heading"])
-    source_reviews = project_source_reviews(note if settings["include_note"] else "")
-    if settings["include_note"]:
-        note = source_reviews["markdown"]
+    note = str(note or "")
+    show_details = settings.get("include_claim_details", True)
+    note, citation_warnings = project_claim_citations(
+        task, note, claim_map, settings, safe_url=_safe_hyperlink, timed_url=_timestamp_source_url,
+        sanitize=sanitize_export_text, transcript=transcript,
+        heading_texts=[block.text for block in _content_blocks(strip_note_frontmatter(note), title)
+                       if block.kind == "heading"] if show_details and claim_map and settings["include_note"] else [],
+    )
+    review_anchor = ""
     parts: list[str] = []
     if settings["include_note"]:
+        if show_details:
+            source_reviews = project_source_reviews(note)
+            note, review_anchor = source_reviews["markdown"], source_reviews["anchor"]
         notice = evidence_review_notice(task)
-        if notice:
+        value = strip_note_frontmatter(note)
+        if notice and (show_details or not value.lstrip().startswith(notice)):
             parts.append(notice)
-        value = strip_note_frontmatter(str(note or ""))
         if not settings["include_images"]:
             value = re.sub(r"(?m)^!\[[^\]]*\]\([^\n]+\)\s*$", "", value)
         if not settings["include_timestamps"]:
@@ -327,8 +338,23 @@ def build_structured_export(
         "warnings": warnings,
         "markdown": body,
         "options": settings,
-        "source_review_anchor": source_reviews["anchor"],
+        "source_review_anchor": review_anchor,
     }
+
+
+def build_markdown_export(task, note: str, transcript: dict | None = None, *,
+                          annotations: str = "", practice: list[dict] | None = None,
+                          claim_map: dict | None = None, export_options: dict | None = None) -> DocumentExport:
+    structured = build_structured_export(task, note, transcript, annotations=annotations,
+                                         practice=practice, claim_map=claim_map, options=export_options)
+    body, settings = structured["markdown"], structured["options"]
+    # Other renderers already show the original URL in their header.
+    source_url = structured["source"]["url"]
+    if settings.get("include_claim_details") is False and settings["include_note"] and source_url:
+        target = source_url.replace("(", "%28").replace(")", "%29")
+        body = body.rstrip("\n") + f"\n\n[打开原始来源]({target})"
+    return DocumentExport(sanitize_export_text(body).encode("utf-8"), "text/markdown; charset=utf-8",
+                          "md", "UTF-8", warnings=structured["warnings"])
 
 
 def _blocks(markdown: str) -> list[_Block]:
@@ -1105,7 +1131,12 @@ def _pdf_inline(value: str, *, pdf_safe: bool = True, anchors: dict[str, str] | 
             url = (anchors or {}).get(raw_url) or _safe_hyperlink(raw_url)
             if url:
                 display_label = url if "://" in label else compatible(_sanitize_export_text(label))
-                parts.append(f'<a href="{html.escape(url, quote=True)}" color="#0f766e"><u>{escape_text(display_label)}</u></a>')
+                target = html.escape(url, quote=True)
+                if pdf_safe:
+                    parts.append(f'<a href="{target}" color="#0f766e"><u>{escape_text(display_label)}</u></a>')
+                else:
+                    external = '' if url.startswith("#") else ' target="_blank" rel="noopener noreferrer"'
+                    parts.append(f'<a href="{target}"{external}>{escape_text(display_label)}</a>')
             else:
                 parts.append(escape_text(f"{compatible(_sanitize_export_text(label))}（链接已移除）"))
         elif token.kind == "math":
@@ -1329,6 +1360,26 @@ def _html_image_data(path: Path) -> str:
         return ""
 
 
+_REVIEW_NAVIGATION = """<script>
+function revealReview(hash) {
+  let target;
+  try { target = document.getElementById(decodeURIComponent(hash.slice(1))); }
+  catch { return; }
+  const review = target?.closest("details.source-review");
+  if (review && !review.open) {
+    review.open = true;
+    target.scrollIntoView();
+  }
+}
+document.addEventListener("click", event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (link) revealReview(link.hash);
+});
+window.addEventListener("hashchange", () => revealReview(location.hash));
+revealReview(location.hash);
+</script>"""
+
+
 def build_html_export(
     task,
     note: str,
@@ -1350,14 +1401,16 @@ def build_html_export(
         claim_map=claim_map,
         options={**settings, "include_toc": False},
     )
-    anchor_targets = {"#" + value: "#" + value
-                      for value in _heading_anchors(_content_blocks(structured["markdown"], structured["title"])).values()}
+    # Share one heading map between the body, inline citations and contents.
+    blocks = [_Block(**fields) for fields in structured["blocks"]]
+    anchors = _heading_anchors(blocks)
+    anchor_targets = {"#" + value: "#" + value for value in anchors.values()}
+
     def inline(value):
         return _pdf_inline(value, pdf_safe=False, anchors=anchor_targets)
     title = html.escape(structured["title"])
     body: list[str] = []
     toc: list[str] = []
-    heading_occurrences: dict[str, int] = {}
     list_stack: list[str] = []
     review_open = False
     def close_list() -> None:
@@ -1373,33 +1426,32 @@ def build_html_export(
             body.append(f"<{kind}>"); list_stack.append(kind)
         ordinal = f' value="{block.ordinal}"' if kind == "ol" else ""
         body.append(f"<li{ordinal}>{inline(block.text)}")
-    for block in _content_blocks(structured["markdown"], structured["title"]):
+    for index, block in enumerate(blocks):
         if block.kind == "heading":
             close_list()
-            stable_base = section_anchor_id(block.text)
-            heading_occurrences[stable_base] = heading_occurrences.get(stable_base, 0) + 1
-            anchor = section_anchor_id(block.text, heading_occurrences[stable_base])
+            anchor = anchors[index]
             level = max(1, min(int(block.level), 4))
             text = html.escape(_sanitize_export_text(_clean_inline_markdown(block.text)))
             if review_open and block.level <= 2:
                 body.append("</details>")
                 review_open = False
+            if settings["include_toc"] and level <= 3 and not review_open:
+                toc.append(f'<li class="toc-level-{level}"><a href="#{anchor}">{text}</a></li>')
             if anchor == structured["source_review_anchor"]:
-                body.append(f'<details class="source-review" id="{anchor}"><summary>{text}</summary>')
+                body.append(f'<details class="source-review" id="{anchor}" tabindex="-1"><summary>{text}</summary>')
                 review_open = True
                 continue
-            body.append(f'<h{level} id="{anchor}">{inline(block.text)}</h{level}>')
-            if settings["include_toc"] and level <= 3:
-                toc.append(f'<li class="toc-level-{level}"><a href="#{anchor}">{text}</a></li>')
+            body.append(f'<h{level} id="{anchor}" tabindex="-1">{inline(block.text)}</h{level}>')
         elif block.kind == "table":
             close_list()
             rows = _table_rows(block.text)
             if rows:
-                rendered_rows = []
-                for row_index, row in enumerate(rows):
-                    tag = "th" if row_index == 0 else "td"
-                    rendered_rows.append("<tr>" + "".join(f"<{tag}>{inline(cell)}</{tag}>" for cell in row) + "</tr>")
-                body.append("<table>" + "".join(rendered_rows) + "</table>")
+                header = "".join(f'<th scope="col">{inline(cell)}</th>' for cell in rows[0])
+                body.append('<div class="table-scroll" tabindex="0" role="region" aria-label="表格">'
+                            f'<table><thead><tr>{header}</tr></thead><tbody>')
+                for row in rows[1:]:
+                    body.append("<tr>" + "".join(f"<td>{inline(cell)}</td>" for cell in row) + "</tr>")
+                body.append("</tbody></table></div>")
         elif block.kind == "image":
             close_list()
             path, caption = _task_image(task, block.text) if settings["include_images"] else (None, "")
@@ -1418,40 +1470,39 @@ def build_html_export(
             body.append(f'<div class="math" role="math">{expression}</div>')
         elif block.kind == "code":
             if not block.level: close_list()
-            body.append(f"<pre><code>{html.escape(_sanitize_export_text(block.text))}</code></pre>")
+            body.append(f'<pre tabindex="0" aria-label="代码"><code>{html.escape(_sanitize_export_text(block.text))}</code></pre>')
         else:
             close_list()
             body.append(f"<p>{inline(block.text).replace(chr(10), '<br>')}</p>")
     close_list()
     if review_open:
         body.append("</details>")
-    rendered = body
-
-    font_path = Path(__file__).resolve().parents[2] / "site" / "assets" / "fonts" / "learnnote-site-sans.woff2"
-    font_face = ""
-    font_name = "system Chinese fallback"
-    warnings: list[str] = list(structured["warnings"])
-    if font_path.is_file():
-        font_face = f"@font-face{{font-family:LearnNoteEmbedded;src:url(data:font/woff2;base64,{base64.b64encode(font_path.read_bytes()).decode('ascii')}) format('woff2');font-display:swap;}}"
-        font_name = "LearnNote Embedded (with system fallback)"
-    else:
-        warnings.append("embedded_html_font_unavailable_using_system_fallback")
     source = structured["source"]
     source_html = ""
     if settings["include_source_link"]:
-        source_html = f'<p class="meta">来源：{f'<a href="{html.escape(source["url"], quote=True)}">{html.escape(source["label"])}</a>' if source["url"] else html.escape(source["label"])}</p>'
-    toc_html = f'<nav class="toc"><strong>目录</strong><ol>{"".join(toc)}</ol></nav>' if toc else ""
-    css = f"""{font_face}
-:root{{--ink:#24302d;--muted:#66736f;--line:#dfe7e3;--paper:#fff;--accent:#0f766e;}}
-*{{box-sizing:border-box}}body{{margin:0;background:#f4f7f5;color:var(--ink);font-family:LearnNoteEmbedded,"Microsoft YaHei","Noto Sans SC",sans-serif;font-size:{settings['font_size']}pt;line-height:{settings['line_height']};}}
-main{{max-width:860px;margin:0 auto;background:var(--paper);min-height:100vh;padding:{settings['margin_top']}mm {settings['margin_right']}mm {settings['margin_bottom']}mm {settings['margin_left']}mm;}}
-h1{{font-size:2em;line-height:1.3;margin:0 0 1.2em}}h2{{font-size:1.45em;margin:1.5em 0 .55em}}h3,h4{{margin:1.2em 0 .45em}}p{{margin:{settings['paragraph_before']}pt 0 {settings['paragraph_after']}pt}}.meta{{color:var(--muted);font-size:.85em}}a{{color:var(--accent)}}blockquote{{border-left:3px solid var(--line);padding:.2em 1em;color:var(--muted)}}.math{{text-align:center;white-space:pre-wrap;margin:1em 0}}pre{{background:#f1f5f3;border:1px solid var(--line);padding:1em;overflow:auto;font-family:Consolas,monospace}}code{{font-family:Consolas,monospace}}table{{width:100%;border-collapse:collapse;margin:1em 0}}th,td{{border:1px solid var(--line);padding:.55em;text-align:left;vertical-align:top}}th{{background:#edf4f1}}img{{max-width:100%;height:auto}}figure{{margin:1.1em 0}}figcaption,.image-note{{color:var(--muted);font-size:.82em}}.toc{{border:1px solid var(--line);padding:1em;margin:1em 0}}.toc ol{{margin:.5em 0 0;padding-left:1.5em}}.toc-level-3{{margin-left:1em}}footer{{margin-top:2em;color:var(--muted);font-size:.8em;border-top:1px solid var(--line);padding-top:1em}}"""
-    review_script = """<script>document.addEventListener('click',function(event){const link=event.target.closest('a[href^="#"]');if(!link)return;let target;try{target=document.getElementById(decodeURIComponent(link.hash.slice(1)))}catch{return}for(let node=target;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;});</script>""" if structured["source_review_anchor"] else ""
-    document = f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{css}</style></head><body><main><h1>{title}</h1>{source_html}{toc_html}{"".join(rendered)}<footer>由 LearnNote 在本机生成；原视频、Cookie 与诊断秘密未嵌入此文档。</footer></main>{review_script}</body></html>'
+        label = html.escape(source["label"])
+        if source["url"]:
+            label = f'<a href="{html.escape(source["url"], quote=True)}" target="_blank" rel="noopener noreferrer">{label}</a>'
+        source_html = f'<p class="meta">来源：{label}</p>'
+    toc_html = (
+        f'<nav class="toc" aria-label="目录"><details open><summary>目录</summary><ol>{"".join(toc)}</ol></details></nav>'
+        if toc else ""
+    )
+    warnings = list(structured["warnings"])
+    if not body:
+        warnings.append("empty_export_content")
+    review_script = _REVIEW_NAVIGATION if structured["source_review_anchor"] else ""
+    document = (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{title}</title><style>{reader_styles(settings)}</style></head>'
+        f'<body><main><h1>{title}</h1>{source_html}{toc_html}{"".join(body)}'
+        f'<footer>由 LearnNote 在本机生成。</footer></main>{review_script}</body></html>'
+    )
     return DocumentExport(
         content=document.encode("utf-8"),
         media_type="text/html; charset=utf-8",
         suffix="html",
-        font_name=font_name,
+        font_name=settings["font_family"],
         warnings=warnings,
     )

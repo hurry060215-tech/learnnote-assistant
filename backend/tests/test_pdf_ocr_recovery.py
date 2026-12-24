@@ -48,7 +48,7 @@ class Recognizer:
         return [[box, f"Synthetic page {page}", 0.92], [box, "Uncertain synthetic line", 0.72]], None
 
 
-@unittest.skipUnless(importlib.util.find_spec("fitz") and importlib.util.find_spec("numpy"), "Optional PDF rasterization libraries are unavailable")
+@unittest.skipUnless(importlib.util.find_spec("pypdfium2") and importlib.util.find_spec("numpy"), "Optional PDF rasterization libraries are unavailable")
 class PdfOcrRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()

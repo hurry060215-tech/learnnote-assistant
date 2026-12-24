@@ -1,6 +1,7 @@
 import { mountCitedRelations } from "/web/cited-relations.js";
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountSupportSummary } from "/web/support-summary.js";
+import { mountTaskSpace } from "/web/task-space.js";
 import { mountScreenSubtitles } from "/web/screen-subtitles.js";
 import { mountMaterialCatalogRecovery } from "/web/material-catalog-recovery.js";
 import { eventLogHtml, timelineHtml } from "/web/desk-progress.js";
@@ -466,6 +467,9 @@ export function installTools(ctx) {
     const editionControl = savedRevision
       ? '<label>正文版本<select id="exportEdition"><option value="saved">我的修订</option><option value="original">原始正文</option></select></label>' : "";
     const hint = state.editing ? '<p role="status">导出使用已保存的正文。请先保存想要保留的编辑。</p>' : "";
+    const claimControl = s.kind === "task" && s.source_type !== "page_text" && s.mode !== "page_text"
+      && s.claim_evidence?.path !== ""
+      ? '<label class="check"><input id="exportClaimDetails" type="checkbox">逐条核对清单（含编号）</label>' : "";
     const token = show("统一导出", `
       <div id="exportPanel">
         ${hint}
@@ -480,6 +484,7 @@ export function installTools(ctx) {
           <label class="check"><input id="exportImages" type="checkbox" checked>图片</label>
           <label class="check"><input id="exportToc" type="checkbox">目录</label>
           <label class="check"><input id="exportTranscript" type="checkbox">完整字幕</label>
+          ${claimControl}
           <label class="check"><input id="exportPractice" type="checkbox">学习空间练习</label>
           <label class="check"><input id="exportDiagnostics" type="checkbox">脱敏诊断</label></div>
         <details class="export-layout">
@@ -508,9 +513,18 @@ export function installTools(ctx) {
     spacing.innerHTML = '<label>段前距（pt）<input id="unifiedExportBefore" type="number" min="0" max="60" step="1" value="0"></label><label>段后距（pt）<input id="unifiedExportAfter" type="number" min="0" max="60" step="1" value="7"></label><label>上边距（mm）<input id="unifiedExportTop" type="number" min="5" max="50" step="1" value="18"></label><label>下边距（mm）<input id="unifiedExportBottom" type="number" min="5" max="50" step="1" value="18"></label><label>左边距（mm）<input id="unifiedExportLeft" type="number" min="5" max="50" step="1" value="18"></label><label>右边距（mm）<input id="unifiedExportRight" type="number" min="5" max="50" step="1" value="18"></label>';
     formatGrid?.after(spacing);
     const presetSelect = $("unifiedExportPreset");
+    const claimDetails = $("exportClaimDetails");
+    const resetDetails = () => {
+      if (!claimDetails) return;
+      claimDetails.checked = false;
+      claimDetails.disabled = !$("exportIncludeNote").checked;
+    };
+    $("exportIncludeNote").addEventListener("change", resetDetails);
+    $("exportEdition")?.addEventListener("change", resetDetails);
     const downloadButton = $("downloadUnifiedExport");
     const statusNode = $("unifiedExportStatus");
     const previewFrame = $("unifiedExportPreview");
+    previewFrame.title = s.title ? "导出预览 · " + s.title : "导出预览";
     let selectedTemplate = "print", previewSequence = 0, statusSequence = 0, downloading = false;
     const changedPresets = new Set();
     const active = () => token === generation && dialog.open &&
@@ -527,6 +541,7 @@ export function installTools(ctx) {
         requested_pdf_font_unavailable_using_cjk_fallback: "所选 PDF 字体未安装，已使用中文替代字体；排版可能变化。",
         embedded_system_cjk_font_unavailable_using_pdf_cid_fallback: "未找到可嵌入的中文字体，PDF 已使用兼容字体；请检查中文显示。",
         embedded_html_font_unavailable_using_system_fallback: "离线 HTML 字体无法嵌入，将使用设备上的替代字体。",
+        empty_export_content: "所选内容为空，请勾选笔记正文或其他有内容的项目。",
       };
       return [...new Set(warnings.map(code => String(code).trim()).filter(Boolean))]
         .map(code => messages[code] || `导出提示：${code}`).join(" ");
@@ -613,6 +628,7 @@ export function installTools(ctx) {
       const selected = presetSelect.selectedOptions[0];
       if (selected?.dataset.options) setOptions(JSON.parse(selected.dataset.options));
       else selectedTemplate = "print";
+      resetDetails();
       updateDelete();
     });
     $("saveUnifiedExportPreset").addEventListener("click", async (event) => {
@@ -626,8 +642,12 @@ export function installTools(ctx) {
         if (!active()) return;
         const item = { name: result.name || name, options: result.options || settings.options };
         changedPresets.add(item.name);
-        presetSelect.value = upsertPreset(item).value;
-        setOptions(item.options);
+        const option = upsertPreset(item);
+        // A late save must not undo a new selection, especially annotation opt-out.
+        if (JSON.stringify(collect()) === JSON.stringify(settings) && $("unifiedExportPresetName").value.trim() === name) {
+          presetSelect.value = option.value;
+          setOptions(item.options);
+        }
         updateDelete();
         if (statusToken === statusSequence) statusText(`已保存导出预设“${item.name}”。`);
       } catch (error) {
@@ -655,9 +675,11 @@ export function installTools(ctx) {
         if (statusToken === statusSequence) statusText(error.message);
       } finally { if (active()) updateDelete(); }
     });
-    // Presets only contain presentation choices, never another note's revision.
+    // Presets never carry a previous revision or permission to share claim IDs.
     const collectOutput = () => {
       const settings = collect();
+      if (s.kind === "task")
+        settings.options.include_claim_details = Boolean(settings.options.include_note && claimDetails?.checked);
       if (savedRevision && settings.options.include_note && $("exportEdition")?.value === "saved")
         settings.options.edition_revision = savedRevision;
       return settings;
@@ -665,14 +687,24 @@ export function installTools(ctx) {
     const preview = async () => {
       if (!active()) return;
       const sequence = ++previewSequence, statusToken = ++statusSequence;
+      previewFrame.ariaBusy = "true";
       statusText("正在整理预览…");
       try {
         const result = await api(`${exportBase}/preview`, { method: "POST", body: JSON.stringify(collectOutput()) });
         if (!active() || sequence !== previewSequence) return;
-        previewFrame.srcdoc = result.html;
+        if (typeof result?.html !== "string" || !result.html.trim()) throw new Error("未收到预览内容，请点「更新预览」重试。");
+        // Without this preview-only base, a #section link loads the workspace
+        // into its own iframe. Standalone downloads keep ordinary file anchors.
+        previewFrame.srcdoc = result.html.replace("<head>", '<head><base href="about:srcdoc">');
+        previewFrame.hidden = false;
         if (statusToken === statusSequence) statusText(result.warnings?.length ? `预览已生成。${warningText(result.warnings)}` : "预览已更新");
       } catch (error) {
-        if (sequence === previewSequence && statusToken === statusSequence) statusText(error.message);
+        if (!active() || sequence !== previewSequence) return;
+        previewFrame.srcdoc = "";
+        previewFrame.hidden = true;
+        if (statusToken === statusSequence) statusText(error.message);
+      } finally {
+        if (active() && sequence === previewSequence) previewFrame.ariaBusy = "false";
       }
     };
     const edition = $("exportEdition");
@@ -689,6 +721,7 @@ export function installTools(ctx) {
       downloading = true;
       if (edition) edition.disabled = true;
       downloadButton.disabled = true;
+      downloadButton.textContent = "正在导出…";
       statusText("正在生成文件…");
       try {
         const response = await fetch(`${exportBase}/${settings.format}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) });
@@ -701,6 +734,11 @@ export function installTools(ctx) {
         }
         const blob = await response.blob();
         if (!active()) return;
+        if (JSON.stringify(collectOutput()) !== JSON.stringify(settings)) {
+          statusText("导出选项已改变，请核对后重新导出。");
+          return;
+        }
+        if (blob.size === 0) throw new Error("生成的文件为空，请检查导出内容后重试。");
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
@@ -715,6 +753,7 @@ export function installTools(ctx) {
         downloading = false;
         if (active()) {
           downloadButton.disabled = false;
+          downloadButton.textContent = "导出文件";
           if (edition) edition.disabled = !$("exportIncludeNote").checked;
         }
       }
@@ -802,7 +841,10 @@ export function installTools(ctx) {
     const t = result.task;
     $("toolBody").innerHTML =
       `<p><strong>${esc(t.title)}</strong></p>${timelineHtml(t, eventResult.events || [])}${eventLogHtml(eventResult.events || [])}<details><summary>诊断详情与安全报告</summary><p class="muted">当前阶段：${esc(t.phase)} · 错误代码：${esc(t.error_code || "无")}</p><button data-safe-diagnostic-report type="button">预览安全诊断报告</button><p class="muted">报告不包含学习正文；普通笔记与资料导出仍包含所选内容。分享由你决定。</p></details>`;
-    $("toolBody").querySelector("[data-safe-diagnostic-report]").onclick = () => globalThis.LearnNoteDiagnosticExport.open({ taskId: s.id, parent: dialog, isCurrent: () => token === generation && epoch === state.epoch && state.selected?.id === s.id && state.selected?.kind === s.kind });
+    const active = () => token === generation && epoch === state.epoch && state.selected?.id === s.id && state.selected?.kind === s.kind;
+    $("toolBody").querySelector("[data-safe-diagnostic-report]").onclick = () => globalThis.LearnNoteDiagnosticExport.open({ taskId: s.id, parent: dialog, isCurrent: active });
+    if (t.status === "success" && t.transcript_path && ["local", "desktop"].includes(state.health?.deployment_mode))
+      mountTaskSpace($("toolBody"), s.id, api, () => active() && dialog.open);
   }
   function more() {
     const s = current();

@@ -63,7 +63,9 @@ def prepare_edit(source: dict, arguments: dict):
 
 
 def export_note(source: dict, arguments: dict):
-    from .document_exports import build_docx_export, build_pdf_export, build_html_export, sanitize_export_text, DocumentExport
+    from .document_exports import (build_docx_export, build_pdf_export, build_html_export,
+                                   build_markdown_export, sanitize_export_text, DocumentExport)
+    from .summary_outcome import has_generated_summary
     from .review_presentation import project_source_reviews
     from .storage import get_task
     from .library import get_material
@@ -73,12 +75,14 @@ def export_note(source: dict, arguments: dict):
     else:
         task = SimpleNamespace(id=source["id"], title=get_material(source["id"])["title"], page_url="")
     format = arguments["format"]
-    if format == "markdown":
+    generated = source["kind"] == "task" and has_generated_summary(getattr(task, "summary_source", ""))
+    if format == "markdown" and not generated:
         text = sanitize_export_text(project_source_reviews(value["text"])["markdown"])
         artifact = DocumentExport(text.encode("utf-8"), "text/markdown; charset=utf-8", "md", "UTF-8")
     else:
-        builder = {"docx": build_docx_export, "pdf": build_pdf_export, "html": build_html_export}[format]
-        artifact = builder(task, value["text"])
+        builder = {"docx": build_docx_export, "pdf": build_pdf_export,
+                   "html": build_html_export, "markdown": build_markdown_export}[format]
+        artifact = builder(task, value["text"], export_options={"include_claim_details": False} if generated else None)
     # Refuse a stale export if another editor changed the source while rendering.
     selected_edition(source)
     return artifact

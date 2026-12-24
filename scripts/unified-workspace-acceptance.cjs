@@ -40,12 +40,42 @@ const fs = require("node:fs");
     await p.locator("#readerOptions > summary").click(); await p.locator("#moreTools").click();
     await p.locator('[data-action="exports"]').click();
     assert.equal(await p.locator("#exportEdition").inputValue(), "saved");
+    assert.equal(await p.locator("#exportClaimDetails").count(), 0, "Document exports have no video claim appendix");
     await p.locator("#previewUnifiedExport").click();
     await p.waitForFunction(() => document.querySelector("#unifiedExportStatus").textContent.includes("预览已更新"));
     assert.match(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"), /EXPORT_EDIT_MARKER/);
     await p.locator("#exportEdition").selectOption("original");
     await p.waitForFunction(() => document.querySelector("#unifiedExportPreview").srcdoc.includes("学习率控制参数更新步长"));
     assert.doesNotMatch(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"), /EXPORT_EDIT_MARKER/);
+    const workspaceURL = p.url();
+    await p.locator("#exportToc").check();
+    const preview = p.frameLocator("#unifiedExportPreview");
+    const section = preview.getByRole("link", { name: "步长与收敛" });
+    await section.press("Enter");
+    await preview.locator("h2:target").waitFor();
+    assert.equal(await preview.locator("h2:target").innerText(), "步长与收敛");
+    assert.equal(await preview.locator("h2:target").evaluate(el => el === document.activeElement), true);
+    assert.equal(await preview.locator("body").evaluate(() => location.href.split("#")[0]), "about:srcdoc");
+    assert.match(await p.locator("#unifiedExportPreview").getAttribute("title"), /完整工作台验收/);
+    assert.equal(await p.locator("#toolsDialog h2").innerText(), "统一导出");
+    await p.screenshot({ path: out + "/preview-contents.png" });
+    // This is child-frame history, not a navigation of the enclosing app.
+    await preview.locator("body").evaluate(() => history.back());
+    await preview.locator("h2:target").waitFor({ state: "detached" });
+    await section.waitFor();
+    assert.equal(await preview.locator("h2:target").count(), 0);
+    assert.equal(p.url(), workspaceURL);
+
+    // A bad preview must clear the older edition. Retrying uses current options.
+    await p.route("**/exports/preview", route => route.fulfill({ json: { html: "" } }), { times: 1 });
+    await p.locator("#previewUnifiedExport").click();
+    await p.locator("#unifiedExportStatus").filter({ hasText: /重试/ }).waitFor();
+    assert.equal(await p.locator("#unifiedExportPreview").isVisible(), false);
+    assert.equal(await p.locator("#unifiedExportPreview").getAttribute("srcdoc"), "");
+    await p.screenshot({ path: out + "/preview-unavailable.png" });
+    await p.locator("#previewUnifiedExport").click();
+    await section.waitFor();
+    assert.equal(await p.locator("#unifiedExportPreview").isVisible(), true);
     await p.locator("#exportEdition").selectOption("saved");
     await p.waitForFunction(() => document.querySelector("#unifiedExportPreview").srcdoc.includes("EXPORT_EDIT_MARKER"));
     for (const format of ["html", "docx", "pdf", "markdown"]) {
@@ -58,7 +88,9 @@ const fs = require("node:fs");
       assert(file.suggestedFilename().endsWith("." + suffix));
       const artifactPath = await file.path();
       if (format === "html" || format === "markdown") {
-        assert.match(fs.readFileSync(artifactPath, "utf8"), /EXPORT_EDIT_MARKER/);
+        const text = fs.readFileSync(artifactPath, "utf8");
+        assert.match(text, /EXPORT_EDIT_MARKER/);
+        assert.doesNotMatch(text, /about:srcdoc/);
       } else {
         const script = format === "docx"
           ? "import sys,zipfile,xml.etree.ElementTree as ET; body=''.join(ET.fromstring(zipfile.ZipFile(sys.argv[1]).read('word/document.xml')).itertext())"
@@ -179,6 +211,7 @@ const fs = require("node:fs");
           errors,
           courses: true,
           edition_exports: true,
+          preview_anchor_and_recovery: true,
           proposals: true,
           source_scoped_question: true,
           annotations: true,

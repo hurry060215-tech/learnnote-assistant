@@ -287,3 +287,133 @@ test("dismissal while the response body is loading still suppresses the download
   assert.equal(h.urls.length, 0);
   assert.ok(h.calls.some(call => call.path === "/api/library/materials/source-1/exports/html"));
 });
+
+test("only srcdoc gets a local base for in-frame anchors, and an explicit note title", async () => {
+  const h = createHarness({ holdPreviews: true });
+  const html = '<!doctype html><html><head><title>Notes</title></head><body><a href="#section-1">Heading</a></body></html>';
+  const frame = h.$("unifiedExportPreview");
+  assert.equal(frame.ariaBusy, "true");
+  h.previews[0].resolve({html}); await flush();
+  assert.equal(frame.ariaBusy, "false");
+  assert.equal(frame.srcdoc, html.replace("<head>", '<head><base href="about:srcdoc">'));
+  assert.equal(frame.title, "导出预览 · 原始笔记");
+  const button = h.$("previewUnifiedExport");
+  const refresh = button.fire("click");
+  h.previews[1].resolve({html: "   "}); await refresh;
+  assert.equal(frame.srcdoc, "");
+  assert.equal(frame.hidden, true);
+  assert.match(h.$("unifiedExportStatus").textContent, /重试/);
+  const retry = button.fire("click");
+  h.previews[2].resolve({html, warnings: ["empty_export_content"]}); await retry;
+  assert.equal(frame.hidden, false);
+  assert.match(h.$("unifiedExportStatus").textContent, /勾选笔记正文/);
+  const failure = button.fire("click");
+  h.previews[3].reject(new Error("暂时断开")); await failure;
+  assert.equal(frame.srcdoc, "");
+  assert.equal(frame.hidden, true);
+  assert.equal(frame.ariaBusy, "false");
+  assert.equal(h.$("unifiedExportStatus").textContent, "暂时断开");
+});
+
+test("a late preset save cannot restore removed personal supplements", async () => {
+  const h = createHarness(); await flush();
+  h.$("unifiedExportPresetName").value = "Study copy";
+  const save = h.$("saveUnifiedExportPreset").fire("click");
+  h.$("exportAnnotations").checked = false;
+  await save;
+  assert.equal(h.$("exportAnnotations").checked, false);
+  assert.ok(h.$("unifiedExportPreset").options.some(option => option.value === "user:Study copy"));
+});
+
+test("a late file is discarded when personal supplements are deselected during download", async () => {
+  const h = createHarness(); await flush();
+  const button = h.$("downloadUnifiedExport"), pending = deferred();
+  const work = button.fire("click");
+  assert.equal(button.textContent, "正在导出…");
+  h.files[0].resolve(h.fileResponse("", () => pending.promise)); await flush();
+  h.$("exportAnnotations").checked = false;
+  await h.$("exportPanel").fire("change"); await flush();
+  pending.resolve({ size: 512 }); await work;
+  assert.equal(h.downloads.length, 0);
+  assert.equal(h.urls.length, 0);
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, "导出文件");
+  assert.match(h.$("unifiedExportStatus").textContent, /导出选项已改变/);
+  const retry = button.fire("click");
+  assert.equal(h.calls.at(-1).body.options.include_annotations, false);
+  h.files[1].resolve(h.fileResponse()); await retry;
+  assert.equal(h.downloads.length, 1);
+});
+
+test("zero-byte output does not create a download or a success message", async () => {
+  const h = createHarness(); await flush();
+  const work = h.$("downloadUnifiedExport").fire("click");
+  h.files[0].resolve(h.fileResponse("", async () => ({ size: 0 }))); await work;
+  assert.equal(h.urls.length, 0);
+  assert.equal(h.downloads.length, 0);
+  assert.match(h.$("unifiedExportStatus").textContent, /文件为空/);
+  assert.equal(h.$("downloadUnifiedExport").disabled, false);
+});
+
+test("claim details are per-export, off by default and never saved as a preset", async () => {
+  const h = createHarness(); await flush();
+  const claim = h.$("exportClaimDetails");
+  assert.equal(claim.checked, false);
+  assert.equal(h.lastPreview().body.options.include_claim_details, false);
+  claim.checked = true;
+  await h.$("exportPanel").fire("change"); await flush();
+  assert.equal(h.lastPreview().body.options.include_claim_details, true);
+  h.$("unifiedExportPresetName").value = "Screen";
+  await h.$("saveUnifiedExportPreset").fire("click");
+  assert.equal(h.calls.find(call => call.method === "PUT").body.options.include_claim_details, undefined);
+  const start = h.$("downloadUnifiedExport").fire("click");
+  assert.equal(h.calls.at(-1).body.options.include_claim_details, true);
+  claim.checked = false;
+  h.files[0].resolve(h.fileResponse()); await start;
+  assert.equal(h.downloads.length, 0, "discard a file being prepared with identifiers");
+  const retry = h.$("downloadUnifiedExport").fire("click");
+  assert.equal(h.calls.at(-1).body.options.include_claim_details, false);
+  h.files[1].resolve(h.fileResponse()); await retry;
+  assert.equal(h.downloads.length, 1);
+});
+
+test("changing version, body or presets clears claim-detail consent", async () => {
+  const h = createHarness({presets:[{name:"Old",options:{...defaults,include_claim_details:true}}]});
+  h.state.edition = { edited:true };
+  h.state.revision = "a".repeat(64);
+  h.context.reopen(); await flush();
+  const details = h.$("exportClaimDetails");
+  assert.equal(h.lastPreview().body.options.include_claim_details, false);
+  assert.equal(h.lastPreview().body.options.edition_revision, h.state.revision);
+  for (const version of ["original","saved"]) {
+    details.checked = true;
+    h.$("exportEdition").value = version;
+    await h.$("exportEdition").fire("change");
+    assert.equal(details.checked,false);
+  }
+  for (const value of ["user:Old","builtin:academic",""]) {
+    details.checked = true;
+    h.$("unifiedExportPreset").value = value;
+    await h.$("unifiedExportPreset").fire("change");
+    assert.equal(details.checked, false);
+  }
+  details.checked = true;
+  h.$("exportIncludeNote").checked = false;
+  await h.$("exportIncludeNote").fire("change");
+  assert.equal(details.checked, false);
+  assert.equal(details.disabled, true);
+  h.$("exportIncludeNote").checked = true;
+  await h.$("exportIncludeNote").fire("change");
+  assert.equal(details.disabled, false);
+  assert.equal(details.checked, false);
+});
+
+test("standalone materials never offer or request a video claim appendix", async () => {
+  const h = createHarness({kind:"material"}); await flush();
+  assert.equal(h.$("exportClaimDetails"), undefined);
+  assert.equal(h.lastPreview().body.options.include_claim_details, undefined);
+  const work = h.$("downloadUnifiedExport").fire("click");
+  assert.equal(h.calls.at(-1).body.options.include_claim_details, undefined);
+  h.files[0].resolve(h.fileResponse()); await work;
+  assert.equal(h.downloads.length,1);
+});

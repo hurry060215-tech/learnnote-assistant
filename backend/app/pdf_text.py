@@ -16,6 +16,7 @@ def extract_pdf(content: bytes, max_pages: int, max_chars: int):
         if len(reader.pages) > max_pages:
             raise ValueError("pdf_page_limit_exceeded")
         pages = []
+        has_text = False
         extracted_chars = 0
         replacement_character_count = 0
         for index, page in enumerate(reader.pages, start=1):
@@ -25,6 +26,7 @@ def extract_pdf(content: bytes, max_pages: int, max_chars: int):
                 page_text = canonicalize_unicode_text(page_text)
             except TextDecodingError as exc:
                 raise ValueError("text_mojibake_detected") from exc
+            has_text = has_text or bool(page_text.strip())
             extracted_chars += len(page_text)
             if extracted_chars > max_chars:
                 raise ValueError("extracted_text_too_large")
@@ -39,7 +41,7 @@ def extract_pdf(content: bytes, max_pages: int, max_chars: int):
             "normalization_version": TEXT_NORMALIZATION_VERSION,
             "page_count": len(reader.pages),
             "extracted_page_count": len(pages),
-            "ocr_required": not any(page.strip() for page in pages),
+            "ocr_required": not has_text,
         }
     except ValueError:
         raise
