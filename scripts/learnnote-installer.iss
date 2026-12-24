@@ -31,7 +31,8 @@ UninstallDisplayIcon={app}\LearnNote.exe
 
 [Files]
 ; The staged tree already contains the audited unpacked MV3 package.
-Source: "..\dist\LearnNote\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*"
+; Only skip root user data. Packages such as cv2 have their own data folder.
+Source: "..\dist\LearnNote\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "\data\*"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\learnnote"; ValueType: string; ValueData: "URL:LearnNote"; Flags: uninsdeletekey

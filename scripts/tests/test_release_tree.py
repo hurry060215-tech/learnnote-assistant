@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -39,6 +40,32 @@ class ReleaseTreeAuditTests(unittest.TestCase):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("{}", encoding="utf-8")
+
+    def test_installed_payload_matches_even_nested_data_and_rejects_user_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "fresh"
+            root.mkdir()
+            portable = root.parent / "portable.zip"
+            nested = root / "_internal/cv2/data/__init__.py"
+            nested.parent.mkdir(parents=True)
+            with zipfile.ZipFile(portable, "w") as archive:
+                archive.writestr("LearnNote.exe", b"stub")
+                archive.writestr(nested.relative_to(root).as_posix(), b"cv2")
+            (root / "LearnNote.exe").write_bytes(b"stub")
+            (root / "unins000.exe").write_bytes(b"uninstaller")
+            with self.assertRaisesRegex(ValueError, "Missing installed file.*cv2/data"):
+                MODULE.verify_installed_payload(root, portable)
+            nested.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "content differs"):
+                MODULE.verify_installed_payload(root, portable)
+            nested.write_bytes(b"cv2")
+            self.assertEqual(MODULE.verify_installed_payload(root, portable), 2)
+            (root / "extra.dll").write_bytes(b"extra")
+            with self.assertRaisesRegex(ValueError, "Unexpected installed file"):
+                MODULE.verify_installed_payload(root, portable)
+            (root / "data").mkdir()
+            with self.assertRaisesRegex(ValueError, "user profile"):
+                MODULE.verify_installed_payload(root, portable)
 
     def test_clean_runtime_tree_passes(self):
         with tempfile.TemporaryDirectory() as temp_dir:

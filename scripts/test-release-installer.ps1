@@ -1,5 +1,6 @@
 param(
-  [string]$InstallerPath = "LearnNote-Setup-x64.exe"
+  [string]$InstallerPath = "LearnNote-Setup-x64.exe",
+  [string]$PortablePath
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,6 +36,10 @@ try {
     }
   }
 
+  if ($PortablePath) {
+    python scripts/audit-release-tree.py "$installDir" --portable "$PortablePath"
+    if ($LASTEXITCODE -ne 0) { throw "The installed payload does not match the portable release." }
+  }
   $manifestData = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
   $releaseData = Get-Content -LiteralPath $releaseNotes -Raw -Encoding UTF8 | ConvertFrom-Json
   $version = [string]$releaseData.current

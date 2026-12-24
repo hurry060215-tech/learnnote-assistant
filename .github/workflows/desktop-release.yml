@@ -295,7 +295,11 @@ jobs:
           retention-days: 7
       - name: Smoke-test installed release
         shell: pwsh
-        run: ./scripts/test-release-installer.ps1 -InstallerPath LearnNote-Setup-x64.exe
+        run: |
+          $params = @{ InstallerPath = 'LearnNote-Setup-x64.exe' }
+          # A retained diagnostic artifact contains only the installer.
+          if (-not $env:CANDIDATE_ARTIFACT_ID) { $params.PortablePath = "LearnNote-Windows-x64.zip" }
+          ./scripts/test-release-installer.ps1 @params
       - name: Smoke-test upgrade from previous release
         if: env.RELEASE_TAG != ''
         shell: pwsh

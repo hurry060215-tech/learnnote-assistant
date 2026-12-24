@@ -13,6 +13,11 @@ This checklist is for maintainers publishing a desktop, extension, container, or
    ```
 
 3. Build the Windows installer and run the fresh-install and previous-version upgrade smoke tests.
+   Before first launch, the release workflow compares every installed product file
+   with the portable ZIP using SHA-256. The uninstaller creates its own files.
+   Only the root user data folder is excluded from the installer. Nested runtime
+   paths such as `_internal/cv2/data` must survive. Retained diagnostic installers
+   have no sibling archive and cannot publish.
 4. Confirm the extension package contains only reviewed runtime files and branded icons.
 5. Confirm `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, `PRIVACY.md`, `SECURITY.md`, and `SUPPORT.md` are present in the portable package.
 6. Open a pull request. `main` requires the `checks` status and resolved review conversations.

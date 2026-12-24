@@ -116,6 +116,8 @@ class ReleaseDocsTests(unittest.TestCase):
     def test_installer_has_a_single_staged_tree_and_no_recursive_deletion(self):
         source = (ROOT / "scripts/learnnote-installer.iss").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'(?m)^Source: "([^"]+)"', source), [r"..\dist\LearnNote\*"])
+        self.assertIn(r'Excludes: "\data\*"', source)
+        self.assertNotIn(r'Excludes: "data\*"', source)
         for forbidden in ("[InstallDelete]", "filesandordirs", "DelTree("):
             self.assertNotIn(forbidden, source)
         for guard in ("GetSHA256OfFile", "GetFileAttributesW", "$400", "if CurStep = ssInstall",
