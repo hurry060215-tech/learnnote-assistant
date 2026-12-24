@@ -685,9 +685,14 @@ route_labels = {
 }
 readers = [(route, key, label) for route in fixture_routes() for key, label in route_labels.items()
            if getattr(route, 'path', '') == key[1] and key[0] in getattr(route, 'methods', ())]
-def edition(kind: str, source_id: str):
+def personal_review(kind: str, source_id: str):
     assert storage.index_task(source_id) == 'synthetic artifact'
     return {'task_id': source_id}
+def edition(kind: str, source_id: str, request, response):
+    assert request.url.path == f'/api/tasks/editions/{kind}/{source_id}'
+    assert request.headers['x-learnnote-view'] == 'reading'
+    assert response is not None
+    return personal_review(kind, source_id)
 def task(task_id: str, generation: str = ""):
     assert storage.index_task(task_id) == 'synthetic artifact'
     return {'task_id': task_id}
@@ -700,7 +705,8 @@ with ExitStack() as doubles:
     doubles.enter_context(patch.object(storage, 'index_task', index))
     doubles.enter_context(patch.object(library, 'read_canonical_text', read_text))
     for route, key, label in readers:
-        doubles.enter_context(patch.object(route.dependant, 'call', edition if 'editions' in route.path else task))
+        handler = {'edition_handler': edition, 'personal_review_handler': personal_review}.get(label, task)
+        doubles.enter_context(patch.object(route.dependant, 'call', handler))
     with ExitStack() as profile_stack:
         collector = diagnostics.install(app, profile_stack)
         async def request(method, path):
@@ -712,7 +718,8 @@ with ExitStack() as doubles:
             scope = {'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1',
                      'method': method, 'scheme': 'http', 'path': path, 'raw_path': path.encode(),
                      'root_path': '', 'query_string': b'',
-                     'headers': [(b'x-cdp-request-id', b'private-browser-request-id')],
+                     'headers': [(b'x-cdp-request-id', b'private-browser-request-id'),
+                                 (b'x-learnnote-view', b'reading')],
                      'server': ('127.0.0.1', 80), 'client': ('127.0.0.1', 12345)}
             await app(scope, receive, send)
             assert messages[0]['type'] == 'http.response.start'

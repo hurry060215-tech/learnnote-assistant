@@ -61,7 +61,17 @@ const { execFileSync } = require("node:child_process"), { chromium } = require("
     // The second task is an old generated note. Its stored text and claim
     // map must stay intact while both the reader and default export are clean.
     const generatedRoute = "/api/tasks/editions/task/" + fixture.subtitle_task_id;
-    const generated = await (await api(generatedRoute)).json();
+    const originalEdition = await api(generatedRoute);
+    const originalBytes = await originalEdition.body();
+    const originalData = await originalEdition.json();
+    assert.deepEqual(Object.keys(originalData).sort(), ["edited", "revision", "text"]);
+    const projected = await api(generatedRoute, { headers: { "X-LearnNote-View": "reading" } });
+    assert.match(projected.headers().vary, /X-LearnNote-View/i);
+    const generated = await projected.json();
+    assert.equal(generated.text, originalData.text);
+    assert.equal(generated.revision, originalData.revision);
+    assert(generated.review_cuts.length > 0);
+    assert.deepEqual(await (await api(generatedRoute)).body(), originalBytes);
     assert.match(generated.text, /未找到支持来源/);
     assert.doesNotMatch(generated.reading_text, /未找到支持来源/);
     await page.setViewportSize({ width:1440, height:1000 });
