@@ -148,6 +148,10 @@ async function main() {
       const leaf = app.workspace.getMostRecentLeaf();
       await leaf.setViewState({...leaf.getViewState(), state: {...leaf.getViewState().state, mode: 'preview'}});
     });
+    // Some desktop builds open Community plugins asynchronously, after plugin
+    // activation. Close only the host settings and require an unobstructed link.
+    await page.evaluate(() => app.setting.close());
+    await page.locator('.modal-container .vertical-tab-content').first().waitFor({ state: 'hidden' });
     const preview = page.locator('.workspace-leaf.mod-active .markdown-preview-view');
     // Obsidian virtualizes reading view sections; reveal the related-materials
     // section before locating its internal link (which has no HTML href).
