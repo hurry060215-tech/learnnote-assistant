@@ -26,26 +26,44 @@ function installFixture() {
     if (url.origin === location.origin) return nativeFetch(input, options);
     if (url.origin !== endpoint) throw Error('Unexpected transport destination');
     c.calls.push({ path: url.pathname, method: options.method || 'GET' });
-    if (url.pathname === '/health') return json({ service: 'learnnote', app_version: 'fixture', backend_version: 'fixture', protocol_version: 1, llm_model_configured: true, default_llm_model: 'synthetic' });
+    if (options.headers?.['X-LearnNote-Pairing'] !== 'synthetic-grant' || options.redirect !== 'error'
+        || url.href.includes('synthetic-grant')) throw Error('Missing or leaked grant in fixture transport');
+    if (url.pathname === '/health') return json({ service: 'learnnote', extension_pairing:{method:"workspace_code"},extension_paired:true, app_version: 'fixture', backend_version: 'fixture', protocol_version: 1, llm_model_configured: true, default_llm_model: 'synthetic' });
     if (c.fail) throw Error('Synthetic disconnected transport');
+    if (url.pathname === '/api/tasks/' + c.id + '/events/stream') {
+      if (!/^\?after=\d+$/.test(url.search)) throw Error('Unexpected stream query');
+      const stream = { url:url.href, closed:false };
+      const body = new ReadableStream({
+        start(controller) {
+          stream.emit = (name, {lastEventId, data}) => {
+            if (stream.closed) return;
+            const bytes = new TextEncoder().encode(': heartbeat\n\nid: ' + lastEventId + '\nevent: ' + name + '\nretry: 1000\ndata: ' + data + '\n\n');
+            controller.enqueue(bytes.slice(0, 21));
+            controller.enqueue(bytes.slice(21));
+          };
+          stream.onerror = () => { if (!stream.closed) controller.error(Error('Fixture disconnected')); };
+          options.signal.addEventListener('abort', () => {
+            stream.closed = true;
+            c.closeCalls++;
+            try { controller.close(); } catch { /* Already errored. */ }
+          });
+          c.streams.push(stream);
+        },
+      });
+      return new Response(body, {headers:{'Content-Type':'text/event-stream'}});
+    }
     if (url.pathname === `/api/tasks/${c.id}/partial-note`) return json(c.partial);
     if (url.pathname === `/api/tasks/${c.id}`) return json({ task: c.task });
     if (url.pathname.endsWith('/note')) return new Response('# Final synthetic note');
     if (url.pathname.endsWith('/transcript')) return json({ segments: context.page.browser_subtitles });
     throw Error('Unexpected task request ' + url.pathname);
   };
-  globalThis.EventSource = class {
-    constructor(url) { if (!url.startsWith(endpoint + '/api/tasks/' + c.id + '/events/stream?after=')) throw Error('Unexpected stream'); this.url = url; this.events = new Map(); this.closed = false; c.streams.push(this); }
-    addEventListener(name, fn) { this.events.set(name, fn); }
-    emit(name, event) { this.events.get(name)?.(event); }
-    close() { this.closed = true; c.closeCalls++; }
-  };
   globalThis.chrome = {
     i18n: { getUILanguage: () => 'en-US', getMessage: () => '' },
-    storage: { local: { get: async defaults => ({ ...defaults, backendUrl: endpoint }), set: async () => {} } },
+    storage: { local: { get: async defaults => ({ ...defaults, backendUrl: endpoint, ['workbenchGrant:' + endpoint]: {token:'synthetic-grant',expiresAt:Date.now()+600000} }), set: async () => {} } },
     permissions: { getAll: async () => ({ origins: ['https://www.bilibili.com/*'] }), contains: async () => true, request: async value => { c.permissions.push(value); return false; } },
     tabs: { query: async () => [] },
-    runtime: { onMessage: { addListener() {} }, sendMessage: async message => { c.messages.push(message); if (message.type === 'get-current-context') return context; if (message.type === 'start-current-task') return { task_id: c.id, accepted: true }; throw Error('Unexpected extension action'); } }
+    runtime: { id:'a'.repeat(32), onMessage: { addListener() {} }, sendMessage: async message => { c.messages.push(message); if (message.type === 'get-current-context') return context; if (message.type === 'start-current-task') return { task_id: c.id, accepted: true }; throw Error('Unexpected extension action'); } }
   };
 }
 async function run() {
@@ -129,7 +147,7 @@ async function run() {
     assert(await page.evaluate(() => __progressFixture.calls.every(call => call.method === 'GET')));
     assert.equal(await page.evaluate(() => Boolean(globalThis.injected)), false); assert.deepEqual(errors, []);
     await page.screenshot({ path: path.join(out, 'stopped.png'), fullPage: true });
-    const report = { passed: true, source_sha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(), browser: browser.version(), assets: 'Actual extension/sidepanel.html, sidepanel.js and sidepanel-progress.js', transport: 'Synthetic task HTTP replies and EventSource; real browser DOM, selection and scroll', chrome_apis: 'Synthetic runtime/storage/permissions', native_chrome_permission_acceptance: 'unverified', model_or_extraction_calls: 0, page_errors: errors,
+    const report = { passed: true, source_sha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim(), browser: browser.version(), assets: 'Actual extension/sidepanel.html, sidepanel.js and sidepanel-progress.js', transport: 'Synthetic task HTTP replies and split SSE frames, real Edge transport parser, DOM, selection and scroll', chrome_apis: 'Synthetic runtime/storage/permissions', native_chrome_permission_acceptance: 'unverified', model_or_extraction_calls: 0, page_errors: errors,
       checks: ['source outline before model output', 'literal unverified sections', 'keyed DOM and real selection', 'scroll anchor', 'duplicate and out-of-order events', 'rejoin cursor', 'hidden/resume', 'fallback recovery', 'cancel stops progress with one bounded transcript recovery', 'task/source switch', 'failure', '320px layout', 'no new permissions or mutation'] };
     fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
   } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

@@ -16,7 +16,7 @@ from app.summary_outcome import summary_failure_message
 
 
 class SubtitlesFirstTests(unittest.TestCase):
-    def test_subtitle_publication_marks_unsupported_claims_but_not_verbatim_or_source_metadata(self):
+    def test_subtitle_publication_tracks_claims_outside_prose_but_not_source_metadata(self):
         for suffix, note, expected_count in (
             ("direct", "# 课程\n\n水温100℃。", 0),
             ("unverified", "# 课程\n\n水温900℃。", 1),
@@ -34,7 +34,10 @@ class SubtitlesFirstTests(unittest.TestCase):
                 record = get_task(task.id)
                 self.assertEqual(record.status, "success")
                 published = Path(record.note_path).read_text(encoding="utf-8")
-                self.assertEqual(published.count("【待核对"), expected_count)
+                self.assertNotIn("【待核对", published)
+                if expected_count:
+                    self.assertIn("水温900℃。", published)
+                    self.assertIn("条内容待回源核对", record.summary_warning)
                 claim_map = json.loads((task_dir(task.id) / "claim_evidence_map.json").read_text(encoding="utf-8"))
                 self.assertEqual(claim_map["quality"]["unsupported_count"], expected_count)
                 for claim in claim_map["claims"]:

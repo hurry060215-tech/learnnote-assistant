@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 
@@ -37,6 +39,116 @@ def audit_from_profile(profile):
         "url": "https://example.test/course",
         "evidence": {"profile": profile},
     }
+
+
+class PairingBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.root = ROOT / "build" / "isolated-audit-example"
+        self.profile = self.root / "temp-profile"
+        self.backend = "http://127.0.0.1:19761"
+        self.debug_port = 19762
+        self.process = Mock()
+        self.process.poll.return_value = None
+        self.args = SimpleNamespace(profile_dir="", keep_browser=False, interactive_login=False, task_probe=True, preflight=False)
+        self.data = {"service":"learnnote", "data_paths":{"paths":{"data":str(self.root)}},
+                     "extension_pairing":{"method":"workspace_code"}}
+        self.browser_args = [f"--user-data-dir={self.profile}"]
+        self.cdp = Mock()
+        self.probe = Mock()
+        self.probe.call.return_value = {"arguments": self.browser_args}
+        self.endpoint = {"webSocketDebuggerUrl":f"ws://127.0.0.1:{self.debug_port}/devtools/browser/fixture"}
+        for name, result in (("wait_for_json", self.data), ("debug_json", self.endpoint),
+                             ("CdpWebSocket", self.probe), ("pair_isolated_extension", None)):
+            guard = patch.object(audit_real_site.helpers, name, return_value=result)
+            setattr(self, name, guard.start())
+            self.addCleanup(guard.stop)
+
+    def pair(self):
+        audit_real_site.establish_audit_pairing(
+            self.cdp, self.args, backend=self.backend, service=self.process, data_dir=self.root,
+            browser=self.process, debug_port=self.debug_port, profile_dir=self.profile,
+        )
+
+    def test_automatic_approval_is_only_for_a_new_browser_and_the_matching_temporary_service(self):
+        self.pair()
+        self.wait_for_json.assert_called_once_with(self.backend + "/health")
+        self.probe.call.assert_called_once_with("Browser.getBrowserCommandLine")
+        self.probe.close.assert_called_once()
+        self.pair_isolated_extension.assert_called_once_with(self.cdp, self.debug_port, self.backend)
+
+    def test_do_not_authorize_a_different_backend_or_browser_or_stopped_process(self):
+        self.data["data_paths"]["paths"]["data"] = str(self.root / "unrelated")
+        with self.assertRaisesRegex(RuntimeError, "temporary LearnNote"):
+            self.pair()
+        self.assertFalse(self.debug_json.called)
+        self.data["data_paths"]["paths"]["data"] = str(self.root)
+        self.process.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "temporary LearnNote"):
+            self.pair()
+        self.process.poll.return_value = None
+        self.browser_args[:] = ["--user-data-dir=" + str(self.profile / "other")]
+        with self.assertRaisesRegex(RuntimeError, "temporary browser"):
+            self.pair()
+        self.endpoint["webSocketDebuggerUrl"] = "ws://outside.invalid:19762/session"
+        with self.assertRaisesRegex(RuntimeError, "Unexpected browser"):
+            self.pair()
+        self.pair_isolated_extension.assert_not_called()
+
+    def test_manual_profile_login_and_keep_browser_never_receive_automatic_approval(self):
+        for key in ("profile_dir", "keep_browser"):
+            setattr(self.args, key, str(self.profile) if key == "profile_dir" else True)
+            with self.assertRaisesRegex(RuntimeError, "manual pairing"):
+                self.pair()
+            setattr(self.args, key, False)
+        self.args.interactive_login = True
+        with patch("builtins.input", return_value=""), patch("builtins.print"), \
+                patch.object(audit_real_site.helpers, "eval_service_worker", return_value={"ok":False}) as check:
+            with self.assertRaisesRegex(RuntimeError, "not been paired"):
+                self.pair()
+            check.return_value = {"ok":True}
+            self.pair()
+            self.assertIn("sendBackendHeartbeat", check.call_args.args[1])
+        self.assertFalse(self.debug_json.called)
+        self.pair_isolated_extension.assert_not_called()
+
+    def test_no_pairing_needed_for_a_read_only_probe(self):
+        self.args.task_probe = False
+        self.pair()
+        self.assertFalse(self.wait_for_json.called)
+        self.pair_isolated_extension.assert_not_called()
+
+    def test_busy_requested_port_never_targets_an_existing_service(self):
+        self.assertEqual(audit_real_site.DEFAULT_BACKEND_PORT, 0)
+        with patch("sys.argv", ["audit-real-site.py", "https://example.com/synthetic",
+                                 "--backend-port", "19761", "--debug-port", "19762", "--task-probe"]), \
+                patch.object(audit_real_site.helpers, "browser_path", return_value="unused"), \
+                patch.object(audit_real_site.helpers, "port_is_open", side_effect=lambda port: port==19761), \
+                patch.object(audit_real_site.helpers, "start_process") as start:
+            with self.assertRaisesRegex(RuntimeError, "already occupied"):
+                audit_real_site.main()
+            start.assert_not_called()
+        self.pair_isolated_extension.assert_not_called()
+
+    def test_metadata_probe_does_not_load_machine_cookie_or_profile_configuration(self):
+        response = SimpleNamespace(returncode=0, stdout="generic\t7\tSample\thttps://example.test/video", stderr="")
+        with patch.object(audit_real_site.subprocess, "run", return_value=response) as run:
+            result = audit_real_site.run_ytdlp_metadata_probe("https://example.test/video")
+        self.assertTrue(result["ready"])
+        self.assertIn("--ignore-config", run.call_args.args[0])
+        self.assertIn("--no-cache-dir", run.call_args.args[0])
+
+    def test_page_only_task_must_use_authenticated_extension_transport(self):
+        with patch.object(audit_real_site.helpers, "eval_service_worker", return_value={"status":401, "error":"denied"}) as execute:
+            failed = audit_real_site.start_download_task_probe(self.cdp, self.backend, 17, [], 5, minimal=True)
+        self.assertFalse(failed["ready"])
+        self.assertEqual(failed["error_code"], "pairing_required")
+        expression = execute.call_args.args[1]
+        self.assertIn("sendPaired(target, headers", expression)
+        self.assertIn('redirect:"error"', expression)
+        self.assertNotIn("pairing/issue", expression)
+        profile = audit_real_site.signal_profile(context(), None, failed)
+        self.assertEqual(profile["readiness"], "task_probe_failed")
+        self.assertIn("Pair this browser", profile["next_step"])
 
 
 class AuditRealSiteSignalProfileTest(unittest.TestCase):

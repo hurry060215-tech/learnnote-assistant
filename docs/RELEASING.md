@@ -13,6 +13,11 @@ This checklist is for maintainers publishing a desktop, extension, container, or
    ```
 
 3. Build the Windows installer and run the fresh-install and previous-version upgrade smoke tests.
+   Before first launch, the release workflow compares every installed product file
+   with the portable ZIP using SHA-256. The uninstaller creates its own files.
+   Only the root user data folder is excluded from the installer. Nested runtime
+   paths such as `_internal/cv2/data` must survive. Retained diagnostic installers
+   have no sibling archive and cannot publish.
 4. Confirm the extension package contains only reviewed runtime files and branded icons.
 5. Confirm `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, `PRIVACY.md`, `SECURITY.md`, and `SUPPORT.md` are present in the portable package.
 6. Open a pull request. `main` requires the `checks` status and resolved review conversations.
@@ -31,6 +36,34 @@ the updater snapshots only application files, runs `LearnNote.exe --health-check
 after Inno Setup exits, and restores the snapshot on installer or health-check
 failure. Portable and source-development directories are never overwritten by
 the bridge.
+
+## Windows media, PDF and release contents
+
+Build the media SDK from the six pinned archives with the [cross-build
+instructions](../scripts/media-runtime/README.md). Only the packaging
+environment rebinds PyAV. The normal test environment stays separate, including
+fixture tools. The release workflow ships the same seven FFmpeg DLLs for the
+CLI, ASR and OCR, the original source archives and license files, and a copy of
+the build instructions. Verify real HLS and DASH segment reads before release.
+
+After PyInstaller, stage the runtime with
+`python scripts/media-runtime/windows_media.py stage`. Unpack only the approved
+extension ZIP to `dist/LearnNote/extension`. The following checks run on that tree.
+
+```powershell
+python scripts/prepare-release-docs.py dist/LearnNote --installer-include build/learnnote-retired.iss
+python scripts/media-runtime/windows_media.py audit
+python scripts/audit-release-tree.py dist/LearnNote --output build/release-tree-audit.json
+python scripts/test-installed-pdf.py --executable dist/LearnNote/LearnNote.exe
+python scripts/build-provenance.py --staged dist/LearnNote
+```
+
+Use the packaging interpreter for the SBOM. Its Python entries describe the
+build environment, and separate files identify the media binaries and matching
+archives. Verify the shipped README, help, source checksums and PDFium notices.
+The installer retirement list is limited to exact digests of older files absent
+from the new installation. Keep unknown installations and changed files intact.
+The updater must leave the user's data and connection settings alone.
 
 ## Windows signing
 

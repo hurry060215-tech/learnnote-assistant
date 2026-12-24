@@ -15,11 +15,12 @@ export function createTranscriptWindow({ content, viewport, cues, timestamp, onR
       else button.removeAttribute("aria-current");
     }
   }
-  function render(seconds, focusedIndex, { automatic = false } = {}) {
+  function render(seconds, focusedIndex, { automatic = false, targetIndex } = {}) {
     if (disposed) return;
     if (Number.isFinite(seconds)) {
       latestSeconds = seconds;
-      activeIndex = cues.findLastIndex(cue => Number(cue.start) <= seconds);
+      activeIndex = Number.isInteger(targetIndex) && cues[targetIndex]?.start === seconds
+        ? targetIndex : cues.findLastIndex(cue => Number(cue.start) <= seconds);
     }
     // Playback must not unmount a keyboard reader's cue or change their scroll.
     // Keep the latest time even with follow off so a later focusout can catch up.

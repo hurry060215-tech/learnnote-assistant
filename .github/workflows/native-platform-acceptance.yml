@@ -9,6 +9,9 @@ on:
       - backend/app/pdf_*.py
       - backend/app/media_process.py
       - backend/tests/test_pdf_security.py
+      - backend/tests/test_pdf_raster.py
+      - backend/tests/test_pdf_ocr_recovery.py
+      - backend/requirements.ocr.txt
       - scripts/test-installed-pdf.py
       - scripts/native-platform-acceptance.py
       - scripts/native-migration-quit.swift
@@ -37,7 +40,14 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.test.txt
-      - run: python -m pip install -r backend/requirements.test.txt
+      - run: python -m pip install -r backend/requirements.test.txt -r backend/requirements.ocr.txt
+      - name: Check isolated PDF rendering and OCR recovery
+        env:
+          PYTHONPATH: backend
+          LEARNNOTE_DATA_DIR: build/native-pdf-data
+        run: |
+          python -c "import pypdfium2, pypdfium2_raw"
+          python -m unittest backend.tests.test_pdf_raster backend.tests.test_pdf_ocr_recovery
       - name: Build unsigned native macOS app
         if: runner.os == 'macOS'
         run: |

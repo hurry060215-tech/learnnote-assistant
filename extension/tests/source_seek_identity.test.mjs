@@ -235,7 +235,7 @@ content = contentHarness("https://player.example.test/course?part=1");
 frameContents = new Map([[0, topFrame], [7, content]]);
 const storageWrites = [], backendBodies = [];
 background.chrome.storage = { local: {
-  async get() { return {}; }, async set(value) { storageWrites.push(copy(value)); }, async remove() {}
+  async get() { return { "workbenchGrant:http://127.0.0.1:8765": { token:"fixture-grant", expiresAt:Date.now()+600000 } }; }, async set(value) { storageWrites.push(copy(value)); }, async remove() {}
 } };
 const dispatch = message => new Promise(resolve => events.message(message, {}, resolve));
 const aggregated = await dispatch({ type: "get-current-context", targetTabId: 11 });

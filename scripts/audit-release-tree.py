@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
+import zipfile
 from pathlib import Path
 
 
@@ -53,6 +55,7 @@ REQUIRED_BUNDLED_FILES = {
     Path("_internal/web/index.html"),
     Path("_internal/web/desk.css"),
     Path("_internal/web/desk.js"),
+    Path("_internal/web/assistant-supplement.js"),
     Path("_internal/web/study-quiz.js"),
     Path("_internal/web/desk-api.js"),
     Path("_internal/web/personal-anchors.js"),
@@ -70,6 +73,9 @@ REQUIRED_BUNDLED_FILES = {
     Path("_internal/web/material-batch.js"),
 
     Path("_internal/web/material-ocr.js"),
+    Path("_internal/pypdfium2_raw/pdfium.dll"),
+    Path("_internal/pypdfium2_raw/version.json"),
+    Path("_internal/pypdfium2/version.json"),
     Path("_internal/web/material-catalog-recovery.js"),
     Path("_internal/backend/app/skill_cards.py"),
     *(Path("_internal/backend/app/skills") / slug / "SKILL.md" for slug in (
@@ -81,6 +87,9 @@ REQUIRED_BUNDLED_FILES = {
     Path("_internal/web/paste-material.js"),
     Path("_internal/web/reader-actions.js"),
     Path("_internal/web/reader-find.js"),
+    Path("_internal/web/passage-search.js"),
+    Path("_internal/web/extension-pairing.js"),
+    Path("_internal/web/task-space.js"),
     Path("_internal/web/skill-shelf.js"),
     Path("_internal/web/personal-skills.js"),
     Path("_internal/web/sample-lesson.js"),
@@ -107,6 +116,67 @@ GPL_LICENSE_PATH = Path("third_party/licenses/GPL-3.0.txt")
 FFMPEG_SOURCE_PATH = Path("third_party/FFMPEG_SOURCE.md")
 
 
+PDFIUM_LICENSES = Path("third_party/licenses/pypdfium2")
+
+
+def pdf_release_errors(root: Path, files: list[Path]) -> list[str]:
+    expected = Path(__file__).resolve().parents[1] / PDFIUM_LICENSES
+    notices = [path for path in expected.rglob("*") if path.is_file()]
+    errors = [] if len(notices) == 37 else ["Incomplete PDFium license inventory"]
+    for notice in notices:
+        target = PDFIUM_LICENSES / notice.relative_to(expected)
+        distributed = root / target
+        if not distributed.is_file() or distributed.read_bytes() != notice.read_bytes():
+            errors.append(f"Missing or altered PDFium notice: {target.as_posix()}")
+    for path in files:
+        relative = path.relative_to(root)
+        names = [part.casefold() for part in relative.parts]
+        if (any(part in {"fitz", "pymupdf", "pymupdfb"} or part.startswith(("pymupdf-", "pymupdfb-", "fitz-"))
+                for part in names) or path.name.casefold().startswith(("mupdfcpp", "libmupdf", "_mupdf", "mupdf."))):
+            errors.append(f"Legacy PDF renderer in release: {relative.as_posix()}")
+    return errors
+
+
+def verify_installed_payload(root: Path, portable: Path) -> int:
+    """Compare a pristine installation to its sibling ZIP before first launch."""
+    if (root / "data").exists() or (root / "learnnote-config.json").exists():
+        raise ValueError("Expected a fresh installation without a user profile")
+    if root.is_symlink() or root.resolve() != root.absolute():
+        raise ValueError("Expected a plain installation directory")
+    expected = {}
+    with zipfile.ZipFile(portable) as archive:
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            name = member.filename.replace("\\", "/")
+            if name in expected or name.split("/")[0].lower() == "data":
+                raise ValueError("Duplicate entry or user data in the portable package")
+            # Never derive a filesystem path from a ZIP entry.
+            with archive.open(member) as stream:
+                expected[name] = hashlib.file_digest(stream, "sha256").digest()
+    if "LearnNote.exe" not in expected:
+        raise ValueError("Portable package missing LearnNote.exe")
+    ignored = {"unins000.exe", "unins000.dat", "unins000.msg"}
+    checked = 0
+    for item in root.rglob("*"):
+        if item.is_symlink() or getattr(item, "is_junction", lambda: False)():
+            raise ValueError("Linked entry in the installed release")
+        if item.is_dir():
+            continue
+        name = item.relative_to(root).as_posix()
+        if name in ignored:
+            continue
+        if name not in expected:
+            raise ValueError(f"Unexpected installed file: {name}")
+        with item.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").digest() != expected.pop(name):
+                raise ValueError(f"Installed content differs: {name}")
+        checked += 1
+    if expected:
+        raise ValueError(f"Missing installed file: {min(expected)}")
+    return checked
+
+
 def audit_release_tree(root: Path) -> dict:
     root = root.resolve()
     files = [path for path in root.rglob("*") if path.is_file()]
@@ -126,7 +196,7 @@ def audit_release_tree(root: Path) -> dict:
     missing_root = sorted(REQUIRED_ROOT_FILES - root_files)
     missing_bundled = sorted(path.as_posix() for path in REQUIRED_BUNDLED_FILES if not (root / path).is_file())
     legacy_ui = [str(path.relative_to(root)) for path in files if path.parent == root / "_internal/web" and path.name in {'model-setup.js', 'experience.css', 'editorial.js', 'product.css', 'app.js', 'personal-notes.js', 'learning.js', 'styles.css', 'classic-workbench-overrides.css', 'platform-signals.js', 'visual-window-evidence.js', 'visual-study.js', 'classic-workbench.css', 'classic-interactions.css', 'classic-study.css', 'courses.js', 'workspace.css', 'editorial.css', 'i18n.js', 'task-links.js', 'task-format.js', 'task-display.js', 'task-list.js', 'classic.html', 'mature.css'}]
-    license_errors: list[str] = []
+    license_errors: list[str] = pdf_release_errors(root, files)
     ffmpeg_builds: list[dict] = []
     for executable in files:
         if not executable.name.lower().startswith("ffmpeg") or executable.suffix.lower() != ".exe":
@@ -190,7 +260,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Reject development-only files from a LearnNote release tree.")
     parser.add_argument("root", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--portable", type=Path, help="Require a fresh install to match this portable ZIP.")
     args = parser.parse_args()
+    if args.portable:
+        count = verify_installed_payload(args.root, args.portable)
+        print(f"Installed payload matches all {count} files in the portable ZIP.")
     result = audit_release_tree(args.root)
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     if args.output:

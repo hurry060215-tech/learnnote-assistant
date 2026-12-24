@@ -18,7 +18,7 @@ function installFixtures({locale,catalog,fixture}) {
   const site="https://www.bilibili.com/video/BV1SYNTHETIC?p=1";
   const cues=fixture.cues||Array.from({length:12},(_,i)=>({start:i*10,end:i*10+10,text:fixture.subtitle+" "+(i+1)}));
   const page={page_url:site,title:fixture.title,active_video:{src:"https://example.com/synthetic.mp4",duration:fixture.duration||120,current_time:45,paused:false,has_audio:true},browser_subtitles:cues,subtitle_probe:{status:"ready",elapsed_ms:400},chapters:fixture.chapters||[{title:"原文章节一",start:0,end:60},{title:"原文章节二",start:60,end:120}]};
-  const control=globalThis.__localeFixture={health:"loading",startError:"",sent:[],unexpected:[],startup:{permissions_reads:0,storage_reads:0,health_requests:0},storage:{processingMode:"study"},context:{tab:{id:7,url:site,title:fixture.title},page,resources:[]},connect(){this.health="connected";release();}};
+  const control=globalThis.__localeFixture={health:"loading",startError:"",sent:[],unexpected:[],startup:{permissions_reads:0,storage_reads:0,health_requests:0},storage:{processingMode:"study", "workbenchGrant:http://127.0.0.1:8765":{token:"fixture-grant",expiresAt:Date.now()+600000}},context:{tab:{id:7,url:site,title:fixture.title},page,resources:[]},connect(){this.health="connected";release();}};
   const json=value=>new Response(JSON.stringify(value),{status:200,headers:{"Content-Type":"application/json"}});
   globalThis.fetch=async(input,options={})=>{
     const url=new URL(String(input),location.href);
@@ -28,10 +28,9 @@ function installFixtures({locale,catalog,fixture}) {
       control.startup.health_requests++;
       if(control.health==="loading")await healthGate;
       if(control.health==="offline")throw TypeError("Failed to fetch");
-      return json({service:"learnnote",app_version:"0.2.14",backend_version:"0.2.14",protocol_version:control.health==="incompatible"?999:1,llm_model_configured:true,default_llm_model:fixture.modelName||"Synthetic-long-model-name-for-layout-acceptance",default_llm_supports_vision:true});
+      return json({service:"learnnote",extension_pairing:{method:"workspace_code"},extension_paired:true,app_version:"0.2.14",backend_version:"0.2.14",protocol_version:control.health==="incompatible"?999:1,llm_model_configured:true,default_llm_model:fixture.modelName||"Synthetic-long-model-name-for-layout-acceptance",default_llm_supports_vision:true});
     }
     if(url.pathname==="/api/preferences")return json({task_options:{note_profile_prompt:fixture.instruction}});
-    if(url.pathname==="/api/pairing/issue")return json({token:"synthetic-fixture-only",expires_at:Date.now()/1000+300});
     if(url.pathname.endsWith("/note"))return new Response(fixture.note);
     if(url.pathname.endsWith("/transcript"))return json({segments:cues});
     if(url.pathname.endsWith("/qa"))return json({answer:fixture.answer||"用户回答保持原文",source:"local",citations:[]});
@@ -44,13 +43,57 @@ function installFixtures({locale,catalog,fixture}) {
     permissions:{contains:async()=>true,getAll:async()=>{control.startup.permissions_reads++;return {origins:["https://www.bilibili.com/*"]};},request:async()=>true,remove:async()=>true,onRemoved:{addListener:noop}},
     storage:{local:{get:async defaults=>{control.startup.storage_reads++;return {...((defaults && !Array.isArray(defaults))?defaults:{}),...control.storage};},set:async values=>Object.assign(control.storage,values)}},
     tabs:{query:async query=>query?.url?[]:[control.context.tab],get:async()=>control.context.tab,create:async()=>({id:8}),update:async()=>({id:8}),onActivated:{addListener:noop}},
-    runtime:{onMessage:{addListener:noop},sendMessage:async message=>{
+    runtime:{id:"a".repeat(32),onMessage:{addListener:noop},sendMessage:async message=>{
       control.sent.push(message);
       if(message.type==="get-current-context")return control.context;
       if(message.type==="start-current-task")return control.startError?{error:control.startError}:{task_id:"locale-fixture",accepted:true};
       return {ok:true,report:{ready:true,ok:true}};
     }}
   };
+}
+async function checkClipInput(page, capture, item) {
+  const start = page.locator("#learningRangeStart"), end = page.locator("#learningRangeEnd");
+  const readRange = () => page.evaluate(() => __learnnoteSidepanel.learningRange());
+  await start.pressSequentially("01:05");
+  assert.equal(await start.inputValue(), "01:05", "A numeric field strips the colon and silently changes 65 to 105");
+  await page.keyboard.press("Tab");
+  assert(await end.evaluate(n => document.activeElement === n));
+  await end.fill("00:01:21.25");
+  assert.deepEqual(await readRange(), {start:65, end:81.25});
+  assert.match(await page.locator("#learningRangeSummary").innerText(), /01:05–01:21\.25/);
+  await capture("timecode");
+  await page.emulateMedia({colorScheme:"dark"});
+  await capture("timecode-dark");
+  await page.emulateMedia({colorScheme:"light"});
+
+  const sends = () => page.evaluate(() => __localeFixture.sent.filter(m => m.type === "start-current-task").length);
+  const before = await sends();
+  await end.fill("01:61");
+  await page.locator("#learningRangeOptions > summary").click();
+  await page.locator("#sendButton").click();
+  assert.equal(await sends(), before);
+  assert(await end.evaluate(n => document.activeElement === n && n.getAttribute("aria-invalid") === "true"));
+  const status = page.locator("#learningRangeStatus");
+  assert.match(await status.innerText(), item.locale === "en-US" ? /end time/i : /结束时间/);
+  await capture("timecode-error");
+
+  await end.fill("01:21");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "useCurrentPositionAsRangeStart");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#learningRangeStart").value === "45");
+  assert.deepEqual(await readRange(), {start:45, end:81});
+  assert.equal(await end.getAttribute("aria-invalid"), "false");
+  await page.evaluate(() => { __localeFixture.context.page.active_video.current_time = 76.5; });
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "useCurrentPositionAsRangeEnd");
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => document.querySelector("#learningRangeEnd").value === "01:16.5");
+  assert.deepEqual(await readRange(), {start:45, end:76.5});
+  assert.equal(await sends(), before, "Marking the current time must not create a task");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "sendButton");
+  await page.evaluate(() => { __localeFixture.context.page.active_video.current_time = 45; });
 }
 async function geometry(page) {
   return page.evaluate(()=>{
@@ -146,6 +189,7 @@ async function run() {
       assert(await page.locator("#learningRangeOptions").evaluate(detail => detail.open));
       assert(await page.locator("#learningRangeMode").evaluate(select => select === document.activeElement));
       assert.equal(await page.evaluate(() => __localeFixture.sent.length), sentBefore, "An empty custom range must not start a whole-video task");
+      if (item.width === 390 && [100, 200].includes(item.zoom)) await checkClipInput(page, capture, item);
       await page.locator("#learningRangeMode").selectOption("whole");
       await page.locator("#sourcePreviewCard > summary").click();
       assert((await page.locator("#sourcePreviewContent").innerText()).includes(FIXTURE.subtitle));

@@ -9,6 +9,8 @@ from collections.abc import Callable
 
 from .claims import CLAIM_SCHEMA_VERSION
 from .note_document import section_anchor_id
+from .review_prose import clean_review_prose
+from .summary_outcome import has_generated_summary
 
 
 _CITATION_WARNING = "claim_citations_require_current_map"
@@ -67,8 +69,16 @@ def project_claim_citations(task, note: str, claim_map: dict | None, settings: d
     notes remain navigable without inventing a public media URL. Inclusion
     choices also apply to the appendix and it never changes stored note text.
     """
-    if not claim_map or not settings['include_note']:
+    if not settings["include_note"]:
         return note, []
+    if settings.get("include_claim_details") is False:
+        # No inline IDs or appendix. Strip historical presentation hints from
+        # generated prose only, before annotations or original subtitles join it.
+        if has_generated_summary(getattr(task, "summary_source", "")):
+            note = clean_review_prose(note)
+        return note, []
+    if not claim_map:
+        return note, [_CITATION_WARNING] if settings.get("include_claim_details") else []
     if (not isinstance(claim_map, dict) or claim_map.get('task_id') != str(task.id)
             or claim_map.get('schema_version') != CLAIM_SCHEMA_VERSION
             or claim_map.get('requires_rebuild')

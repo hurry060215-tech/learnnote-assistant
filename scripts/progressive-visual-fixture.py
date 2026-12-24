@@ -31,6 +31,23 @@ CAPTIONS = ["Synthetic source: the first window shows a generated test pattern."
             "Synthetic source: the final window remains available for human review."]
 
 
+def snapshot_digest(path: Path) -> str | None:
+    """Read a published fixture artifact while the worker can replace it.
+
+    On Windows a name being replaced can briefly deny a second open. Read
+    the actual bytes on retry and surface a persistent lock as a failure.
+    """
+    for attempt in range(5):
+        try:
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.01 * (2 ** attempt))
+
+
 def startup_phase(phase):
     # Owned fixture diagnostics only: no environment, requests or source paths.
     print(json.dumps({"fixture_startup_phase": phase, "worker_pid": os.getpid(),
@@ -229,10 +246,12 @@ def configure_fixture(root, data, stack, shutdown, start_control):
         hashes = {}
         for name in ("transcript.json", "embedded_subtitle.srt", "draft.md", "draft.partial.md", "partial_note.json", "visual_index.json"):
             file = work / name
-            if file.is_file(): hashes[name] = hashlib.sha256(file.read_bytes()).hexdigest()
+            if file.is_file() and (digest := snapshot_digest(file)) is not None:
+                hashes[name] = digest
         for field in ("source_media_path", "media_path"):
             file = Path(getattr(task, field) or "")
-            if file.is_file(): hashes[field] = hashlib.sha256(file.read_bytes()).hexdigest()
+            if file.is_file() and (digest := snapshot_digest(file)) is not None:
+                hashes[field] = digest
         assets = {}
         for folder in ("frames", "grids", "vision_cache"):
             for file in (work / folder).glob("*"):
@@ -241,13 +260,8 @@ def configure_fixture(root, data, stack, shutdown, start_control):
                 # can disappear between enumeration and its next poll.
                 if file.name.endswith(".tmp") or file.is_symlink() or not file.is_file():
                     continue
-                try:
-                    content = file.read_bytes()
-                except FileNotFoundError:
-                    # A concurrent atomic replace may remove the selected name
-                    # after is_file() and before open; this snapshot can retry.
-                    continue
-                assets[str(file.relative_to(work))] = hashlib.sha256(content).hexdigest()
+                if (digest := snapshot_digest(file)) is not None:
+                    assets[str(file.relative_to(work))] = digest
         partial = storage.read_json(task_id, "partial_note.json", {})
         outline = storage.read_json(task_id, "draft_sections.json", {})
         partial_identity = {key: partial.get(key) for key in ("attempt_id", "source_revision", "generation_revision", "revision", "verified")}

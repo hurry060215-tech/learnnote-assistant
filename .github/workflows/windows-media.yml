@@ -1,0 +1,43 @@
+name: Windows media SDK
+on:
+  workflow_call:
+    inputs:
+      build_ref:
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/windows-media.yml"
+      - "scripts/media-runtime/**"
+      - "LearnNote.spec"
+      - "backend/app/media_check.py"
+      - "backend/app/runtime.py"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.build_ref || github.sha }}
+          persist-credentials: false
+      - name: Verify and unpack corresponding sources
+        run: python3 scripts/media-runtime/windows_media.py prepare
+      - name: Build the shared MinGW media SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 nasm meson ninja-build make pkg-config
+          cd build/windows-media
+          JOBS="$(nproc)" bash ../../scripts/media-runtime/build-sdk.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: learnnote-windows-media-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/windows-media/sdk
+            build/windows-media/sources
+            build/windows-media/licenses
+            build/windows-media/toolchain

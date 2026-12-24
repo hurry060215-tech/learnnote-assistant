@@ -27,7 +27,14 @@ module.exports = async function readerEncodingAcceptance({ page, api, base, out,
   try {
     await page.goto(base);
     await page.locator(`[data-id="${material.material_id}"][data-kind="material"]`).first().click();
-    await page.locator(".encoding-provenance-note").waitFor();
+    const details = page.locator("#document details.document-origin");
+    await details.waitFor();
+    assert.equal(await details.evaluate(node => node.open), false);
+    await details.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    const encoding = details.locator(".encoding-provenance-note");
+    await encoding.waitFor();
+    assert.match(await encoding.innerText(), /big5.*手动选择.*原始文件已保留/i);
     assert.doesNotMatch(await page.locator("#document").innerText(), /学习率决定步长/);
     await open(); assert.match(await page.locator("#materialCurrentEncoding").innerText(), /big5/);
     assert.match(await page.locator("#materialEncodingForm").innerText(), /原始字节保留在本机/);

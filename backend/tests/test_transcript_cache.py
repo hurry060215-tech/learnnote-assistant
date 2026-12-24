@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -67,3 +68,52 @@ class TranscriptCacheTests(unittest.TestCase):
         damaged = self.transcript.model_copy(update={"full_text": "坏\ufffd\ufffd", "segments": [TranscriptSegment(start=0, end=2, text="坏\ufffd\ufffd")]})
         save_local_transcript("bad", damaged, self.integrity, self.options)
         self.assertIsNone(load_local_transcript("bad", self.integrity, self.options))
+
+    def _process(self, task_id, transcript):
+        from app.transcript_pipeline import prepare_transcript
+        from app.text_cleanup import correct_transcript_terms
+        from app.transcript_cache import media_cache_integrity
+        media = self.root / "media.mp4"
+        media.write_bytes(b"normalized-media")
+        integrity = media_cache_integrity(self.integrity.model_copy(update={"status": "ready", "duration": 10}), media)
+        helpers = {name: Mock(return_value=None) for name in (
+            "parse_subtitle_or_none", "browser_subtitles_are_reliable", "extract_embedded_subtitle",
+            "extract_audio", "write_browser_subtitles_srt", "use_remote_asr", "calculate_evidence_coverage")}
+        helpers.update(correct_transcript_terms=correct_transcript_terms,
+                       asr_failure_detail=lambda _: "", transcript_from_browser_subtitles=lambda _: TranscriptResult(),
+                       transcribe_with_task_progress=Mock(return_value=transcript))
+        with patch("app.transcript_pipeline.update_task"), patch("app.transcript_pipeline.check_cancel"), \
+                patch("app.course_upgrade_captions.storage.get_task", return_value=SimpleNamespace(handoff_id="")):
+            result = prepare_transcript(task_id, media, media, integrity, self.options, None, [], "", **helpers)
+        return result, integrity, helpers
+
+    def test_unchanged_new_transcript_uses_one_content_file_and_verifies_exact_bytes(self):
+        result, integrity, helpers = self._process("current", self.transcript)
+        helpers["transcribe_with_task_progress"].assert_called_once()
+        root = self.root / "current"
+        self.assertFalse((root / "transcript_raw.json").exists())
+        self.assertFalse((root / "transcript_cache_payload.json").exists())
+        metadata = json.loads((root / "transcript_cache.json").read_text(encoding="utf-8"))
+        self.assertEqual(metadata["schema_version"], 2)
+        self.assertEqual(load_local_transcript("current", integrity, self.options), self.transcript)
+        loaded, _, second = self._process("current", self.transcript)
+        self.assertTrue(loaded.reused)
+        second["extract_audio"].assert_not_called()
+        second["transcribe_with_task_progress"].assert_not_called()
+        result.transcript_path.write_text("{}", encoding="utf-8")
+        self.assertIsNone(load_local_transcript("current", integrity, self.options))
+
+    def test_cache_hit_does_not_overwrite_a_distinct_raw_decoding(self):
+        text = "历史课的五式运动"
+        raw = self.transcript.model_copy(update={"full_text": text,
+            "segments": [TranscriptSegment(start=0, end=10, text=text)]})
+        result, _, _ = self._process("corrected", raw)
+        self.assertIn("五四运动", result.transcript.full_text)
+        original = self.root / "corrected" / "transcript_raw.json"
+        saved = original.read_bytes()
+        self.assertEqual(TranscriptResult.model_validate_json(saved), raw)
+        retry, _, _ = self._process("corrected", raw)
+        self.assertTrue(retry.reused)
+        self.assertEqual(original.read_bytes(), saved)
+        self.assertEqual(retry.transcript, result.transcript)
+        self.assertFalse((self.root / "corrected" / "transcript_cache_payload.json").exists())

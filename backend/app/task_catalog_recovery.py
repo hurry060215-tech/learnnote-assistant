@@ -161,7 +161,7 @@ def _sources(root: Path) -> tuple[list, dict]:
             text = read_canonical_text(path).text
             if len(text) > 1_000_000:
                 raise ValueError("catalog_recovery_too_large")
-            texts.append("" if path.name == "draft.partial.md" else text)
+            texts.append(library.task_index_text(path, text, note=value == record.note_path))
         note, transcript = texts
         try:
             evidence = [library.record_to_evidence(record, note, "note")] if note else []

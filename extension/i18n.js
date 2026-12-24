@@ -180,11 +180,7 @@
     "ui_combine_subtitles_and_frames_requires_a_vision_model": "结合字幕与画面，需要视觉模型",
     "ui_uses_existing_subtitles_first_if_unavailable_confirm_local_spe_2": "优先读取已有字幕；缺少字幕时，在工作台确认后使用本地语音识别。不分析画面。",
     "ui_study_a_section_optional": "只学习一段（可选）",
-    "ui_start_seconds": "开始（秒）",
-    "ui_end_seconds": "结束（秒）",
-    "ui_end_of_the_current_video": "当前视频末尾",
-    "ui_use_current_playback_position_as_the_end": "用当前播放位置填结束",
-    "ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_": "点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。",
+    "ui_end_of_the_current_video": "视频末尾",
     "ui_set_up_model": "设置模型",
     "ui_site_permissions_and_data_flow": "站点权限与数据流",
     "ui_opening_the_panel_reads_subtitle_and_player_evidence_from_the_": "打开侧栏时读取当前标签的字幕与播放器线索；媒体预检和任务发送只对已授权站点进行。撤销后会清除该站点缓存并停止后续捕获。",
@@ -241,7 +237,6 @@
     "site_authorization_granted": "已获准访问 {site}；可查看上方数据流说明。",
     "site_authorization_denied": "未获准访问 {site}；本次任务未创建。",
     "question_http_failed": "提问失败（HTTP {status}）",
-    "range_end_filled": "已填入当前播放位置：{seconds} 秒",
     "service_source_changed": "视频已切换，请重新读取当前视频字幕。",
     "service_page_preflight_failed": "当前页预检失败。",
     "service_page_task_failed": "当前页任务创建失败。",
@@ -272,7 +267,7 @@
     "range_current_5": "当前位置起 5 分钟",
     "range_current_15": "当前位置起 15 分钟",
     "range_current_30": "当前位置起 30 分钟",
-    "range_current_chapter": "当前章节（需要原始章节线索）",
+    "range_current_chapter": "当前章节",
     "range_custom": "自定义起止时间",
     "range_position_unavailable": "当前位置不可用或已到片尾，请播放视频后重试。",
     "range_chapter_unavailable": "当前片段没有可靠的原始章节线索，请选择时间窗口或自定义范围。",
@@ -334,7 +329,46 @@
     "preview_matches": "匹配 {matches} / {total} 句",
     "range_clip": "片段 · {start}–{end} 秒",
     "range_recheck": "发送时会按最新播放位置和视频重新确认。",
-    "range_end_after_start": "请将视频播放到起点之后，再设置结束时间。"
+    "range_end_after_start": "请将视频播放到起点之后，再设置结束时间。",
+    "range_start_time": "开始时间",
+    "range_end_time": "结束时间",
+    "range_here_start": "以当前为起点",
+    "range_here_end": "以当前为终点",
+    "range_time_format": "可填秒数或视频时间，如 65、01:05、1:02:03。",
+    "range_start_invalid": "检查开始时间。可以填 65、01:05 或 1:02:03。",
+    "range_end_invalid": "检查结束时间。可以填 86、01:26 或 1:02:03。",
+    "range_start_before_end": "请把播放位置移到结束时间之前，再设置起点。",
+    "range_start_past_video": "开始时间须早于视频结尾。",
+    "range_end_unknown": "暂时读不到视频时长，请填结束时间。",
+    "range_set_start": "已把 {time} 设为起点。",
+    "range_set_end": "已把 {time} 设为终点。",
+    "range_clip_clock": "片段 · {start}–{end}",
+    "range_retry_fixed": "重试将使用这段时间。要从现在开始，请重新选择学习范围。",
+    "range_pending": "正在读取播放位置…",
+    "range_check": "请检查片段时间",
+    "pairing_open": "打开配对页",
+    "pairing_required": "等待配对",
+    "pairing_upgrade": "请先更新工作台和扩展，再重新配对。",
+    "pairing_intro": "在工作台点「生成配对码」，回到这里输入 8 位数字。",
+    "pairing_code": "一次性配对码",
+    "pairing_confirm": "配对",
+    "pairing_waiting": "正在确认配对…",
+    "pairing_check": "请核对工作台显示的 8 位数字。",
+    "pairing_again": "配对码已失效，请在工作台重新生成。",
+    "pairing_limit": "请在工作台先断开一个不再使用的浏览器。",
+    "pairing_failed": "未能确认配对，请检查工作台连接后重试。",
+    "pairing_manual": "在工作台的「设置 → 存储与连接」中生成配对码。",
+    "service_pairing_required": "请在本机工作台配对浏览器扩展。",
+    "pairing_identifier": "连接号 {id}",
+    "workspace_switch": "连接其他工作台",
+    "workspace_choose": "选择工作台",
+    "workspace_address": "填写「存储与连接」中的工作台地址",
+    "workspace_example": "http://127.0.0.1:8766",
+    "workspace_use": "连接此地址",
+    "workspace_multiple": "有多个工作台，请先选择接收资料的地址。",
+    "workspace_invalid": "请填写本机工作台的完整地址，如 http://127.0.0.1:8766。",
+    "workspace_unavailable": "未找到支持配对的工作台，请核对地址和版本。",
+    "workspace_changed": "工作台地址已变化。本次未发送，请先核对新地址。"
   },
   "en": {
     "extensionName": "LearnNote Current Video Assistant",
@@ -513,11 +547,7 @@
     "ui_combine_subtitles_and_frames_requires_a_vision_model": "Combine subtitles and frames; requires a vision model",
     "ui_uses_existing_subtitles_first_if_unavailable_confirm_local_spe_2": "Uses existing subtitles first. If unavailable, confirm local speech recognition in the workspace. No image analysis.",
     "ui_study_a_section_optional": "Study a section (optional)",
-    "ui_start_seconds": "Start (seconds)",
-    "ui_end_seconds": "End (seconds)",
-    "ui_end_of_the_current_video": "End of the current video",
-    "ui_use_current_playback_position_as_the_end": "Use current playback position as the end",
-    "ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_": "The range is applied when you click Send. Subtitles outside it are excluded from this task; the original video is kept.",
+    "ui_end_of_the_current_video": "Video end",
     "ui_set_up_model": "Set up model",
     "ui_site_permissions_and_data_flow": "Site permissions and data flow",
     "ui_opening_the_panel_reads_subtitle_and_player_evidence_from_the_": "Opening the panel reads subtitle and player evidence from the current tab. Media preflight and task sending require site authorization. Revoking permission clears that site’s cache and stops further capture.",
@@ -574,7 +604,6 @@
     "site_authorization_granted": "Access granted to {site}; see the data-flow explanation above.",
     "site_authorization_denied": "Access not granted to {site}; no task was created.",
     "question_http_failed": "Question failed (HTTP {status})",
-    "range_end_filled": "Current playback position filled: {seconds} seconds",
     "service_source_changed": "The video changed. Read the current video subtitles again.",
     "service_page_preflight_failed": "Current-page preflight failed.",
     "service_page_task_failed": "Current-page task creation failed.",
@@ -605,7 +634,7 @@
     "range_current_5": "5 minutes from current position",
     "range_current_15": "15 minutes from current position",
     "range_current_30": "30 minutes from current position",
-    "range_current_chapter": "Current chapter (requires source chapter data)",
+    "range_current_chapter": "Current chapter",
     "range_custom": "Custom start and end",
     "range_position_unavailable": "The current position is unavailable or at the end. Play the video and try again.",
     "range_chapter_unavailable": "No reliable source chapter covers this position. Choose a time window or custom range.",
@@ -667,7 +696,46 @@
     "preview_matches": "{matches} of {total} cues match",
     "range_clip": "Clip · {start}–{end} s",
     "range_recheck": "The position and video will be checked again when you send.",
-    "range_end_after_start": "Play past the start of the clip before setting its end."
+    "range_end_after_start": "Play past the start of the clip before setting its end.",
+    "range_start_time": "Start time",
+    "range_end_time": "End time",
+    "range_here_start": "Start here",
+    "range_here_end": "End here",
+    "range_time_format": "Enter seconds or a timestamp, e.g. 65, 01:05 or 1:02:03.",
+    "range_start_invalid": "Check the start time. Try 65, 01:05 or 1:02:03.",
+    "range_end_invalid": "Check the end time. Try 86, 01:26 or 1:02:03.",
+    "range_start_before_end": "Move playback before the end of the clip, then set the start.",
+    "range_start_past_video": "The clip must start before the video ends.",
+    "range_end_unknown": "Video duration is unavailable. Enter an end time.",
+    "range_set_start": "Start set to {time}.",
+    "range_set_end": "End set to {time}.",
+    "range_clip_clock": "Clip · {start}–{end}",
+    "range_retry_fixed": "Retry keeps these times. To start from the new position, choose the range again.",
+    "range_pending": "Reading playback position…",
+    "range_check": "Check clip times",
+    "pairing_open": "Pair with app",
+    "pairing_required": "Pair this browser",
+    "pairing_upgrade": "Update the app and extension, then pair again.",
+    "pairing_intro": "Choose Generate pairing code in the workspace, then return here and enter the eight digits.",
+    "pairing_code": "One-time pairing code",
+    "pairing_confirm": "Pair",
+    "pairing_waiting": "Confirming pairing…",
+    "pairing_check": "Check the eight digits shown in the workspace.",
+    "pairing_again": "Generate a new code in the workspace.",
+    "pairing_limit": "Disconnect an unused browser in the workspace first.",
+    "pairing_failed": "Could not confirm pairing. Check the workspace connection and try again.",
+    "pairing_manual": "In the workspace, open Settings → Storage and connections to generate a code.",
+    "service_pairing_required": "Pair this browser with the local workspace first.",
+    "pairing_identifier": "Connection {id}",
+    "workspace_switch": "Connect to another workspace",
+    "workspace_choose": "Choose a workspace",
+    "workspace_address": "Enter the address from Storage and connections",
+    "workspace_example": "http://127.0.0.1:8766",
+    "workspace_use": "Connect to this address",
+    "workspace_multiple": "Select the workspace that should receive this task.",
+    "workspace_invalid": "Enter a local workspace address such as http://127.0.0.1:8766.",
+    "workspace_unavailable": "Check the address and version. Pairing is unavailable there.",
+    "workspace_changed": "The workspace changed. Check its address before sending again."
   }
 }/* END CATALOGS */;
   function locale() {
@@ -714,5 +782,26 @@
     }
     root.documentElement?.setAttribute("lang", locale() === "en" ? "en" : "zh-CN");
   }
-  globalThis.LearnNoteI18n = { message, productMessage, apply, locale };
+  // Accept the clocks shown in the player and full-width digits from Chinese IMEs.
+  function parseVideoTime(raw) {
+    const text = String(raw ?? "").trim();
+    if (!text || text.length > 32) return NaN;
+    const parts = text.replace(/[０-９：．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).split(":");
+    if (parts.length === 1) {
+      if (!/^(?:\d{1,9}(?:\.\d+)?|\.\d+)$/.test(parts[0])) return NaN;
+    } else if (parts.length > 3 || !/^\d{1,6}$/.test(parts[0])
+        || (parts.length === 3 && !/^[0-5]\d$/.test(parts[1]))
+        || !/^[0-5]\d(?:\.\d+)?$/.test(parts.at(-1))) return NaN;
+    return parts.reduce((total, part) => total * 60 + Number(part), 0);
+  }
+  function clockTime(seconds, precise = false) {
+    const millis = precise ? Math.round(seconds * 1000) : Math.round(seconds) * 1000;
+    if (!Number.isSafeInteger(millis) || millis < 0) return "--";
+    const pad = n => String(n).padStart(2, "0");
+    const hours = Math.floor(millis / 3600000);
+    const mm = pad(Math.floor(millis / 60000) % 60), ss = pad(Math.floor(millis / 1000) % 60);
+    const fraction = String((millis % 1000) / 1000).slice(1);
+    return (hours ? hours + ":" : "") + mm + ":" + ss + fraction;
+  }
+  globalThis.LearnNoteI18n = { message, productMessage, apply, locale, parseVideoTime, clockTime };
 })();

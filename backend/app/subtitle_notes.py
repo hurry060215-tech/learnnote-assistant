@@ -12,7 +12,8 @@ from .caption_extraction import selected_caption_context
 from .processor_state import TaskCancelled
 from .models import EvidenceCoverage, EvidenceGate, TranscriptResult
 from .note_document import build_note_document, normalize_note_markdown
-from .claims import build_claim_evidence_map, mark_claims_for_review
+from .claims import build_claim_evidence_map
+from .review_prose import clean_review_prose, review_notice
 from .transcript_quality import preserve_transcript_review_draft
 from .pipeline_progress import UNSET_ATTEMPT, current_pipeline_attempt, finish_pipeline_attempt, record_stage_duration, stage_duration_recorder, write_progressive_draft
 from .storage import get_task, task_dir, update_task, write_json
@@ -120,12 +121,10 @@ def finish_transcript_note(task_id: str, title: str, page_url: str, transcript: 
                 return
             check_cancel(task_id)
             note_path = work_dir / "note.md"
-            claim_map = build_claim_evidence_map(task_id, title, normalized.markdown, transcript)
-            note = mark_claims_for_review(normalized.markdown, claim_map)
-            if note != normalized.markdown:
-                claim_map = build_claim_evidence_map(task_id, title, note, transcript)
-                review_count = sum(claim["review_required"] for claim in claim_map["claims"])
-                warning = "；".join(filter(None, [warning, f"{review_count} 条内容待回源核对，已在正文标记"]))
+            note = clean_review_prose(normalized.markdown)
+            claim_map = build_claim_evidence_map(task_id, title, note, transcript)
+            if reminder := review_notice(claim_map):
+                warning = "；".join(filter(None, [warning, reminder]))
                 fields["summary_warning"] = warning
                 diagnostics["summary_warning"] = warning
             claim_path = write_json(task_id, "claim_evidence_map.json", claim_map)

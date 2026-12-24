@@ -137,14 +137,14 @@ def build_summary_diagnostics(
             "grid_count": len(batch_entries),
             "image_count": len(batch_image_window_ids),
         })
-    if llm_configured and not vision_model_configured:
-        vision_call_status = "text_only_model"
-    elif summary_source == "vision-llm":
+    if summary_source == "vision-llm":
         vision_call_status = "vision_llm_used"
-    elif summary_source == "text-llm":
-        vision_call_status = "text_llm_fallback"
     elif not bool(options.visual_understanding):
         vision_call_status = "not_enabled"
+    elif llm_configured and not vision_model_configured:
+        vision_call_status = "text_only_model"
+    elif summary_source == "text-llm":
+        vision_call_status = "text_llm_fallback"
     elif not eligible_grids:
         vision_call_status = "no_frame_grids"
     elif not eligible_image_count:

@@ -83,7 +83,8 @@ export function highlightMaterialSource(container, evidenceId, citation) {
   const { excerpt: quote, excerpt_start: start } = citation || {};
   const exact = citation?.evidence_id === evidenceId && typeof quote === "string" && quote.length > 0 &&
     Number.isSafeInteger(start) && start >= 0 && text.slice(start, start + quote.length) === quote;
-  label.textContent = `定位出处 · ${anchor.locator || "原文"}`;
+  const location = String(anchor.locator || "原文").replace(/^section (\d+)\b/i, "第 $1 段").replace(/^page (\d+)\b/i, "第 $1 页");
+  label.textContent = `定位出处 · ${location}`;
   let match;
   if (exact) {
     label.textContent += " · 引用片段";

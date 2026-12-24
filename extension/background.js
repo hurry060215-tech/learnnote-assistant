@@ -66,6 +66,7 @@ const BACKEND_HEARTBEAT_ALARM = "learnnote-backend-heartbeat";
 const BACKEND_HEARTBEAT_PERIOD_MINUTES = 2;
 var { storedBackendUrl, sendPaired, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry } = globalThis.LearnNoteBackendTransport.createBackendTransport({
   getStorage: () => chrome.storage,
+  getExtensionId: () => chrome.runtime?.id,
   fetch: (...args) => fetch(...args),
   hasFetch: () => typeof fetch === "function",
   getExtensionVersion: () => chrome.runtime?.getManifest?.().version,
@@ -106,8 +107,7 @@ function captureActive(tabId) {
 
 async function heartbeatInstalledClient() {
   const preferred = await storedBackendUrl();
-  // The side panel discovers/selects a workbench. A background heartbeat must
-  // not silently replace it with another running instance and another library.
+  // Only the side panel selects a different workspace.
   return sendBackendHeartbeat(preferred);
 }
 
@@ -1509,6 +1509,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (message.type === "get-current-context") {
       const tab = await tabForMessage(message);
+      if (tab.url && (/^(?:chrome|edge|chrome-extension):/.test(tab.url) || new URL(tab.url).origin === message.backendUrl
+          || (/^http:\/\/(?:127\.0\.0\.1|localhost)[:/]/.test(tab.url) && /^LearnNote\b/.test(tab.title))))
+        return sendResponse({ tab: { id: tab.id, url: "about:blank" } });
       activateCapture(tab.id);
       const rememberedPages = [...(pageStateByTab.get(tab.id)?.values() || [])];
       const rememberedTop = rememberedPages.find(page => (page.frame_id ?? 0) === 0) || rememberedPages[0] || null;

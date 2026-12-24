@@ -21,6 +21,14 @@ no longer receive fixes.
   responsible for authentication, HTTPS termination, firewall rules, access
   logs, backups, and host security. Do not expose the service directly over
   unencrypted HTTP.
+- A browser workspace must use the configured origin, including its port.
+  Public deployments specify their HTTPS origin explicitly and must not trust
+  forwarded host and scheme headers supplied by a client. Keep the proxy and
+  service on a trusted network.
+- Extension connections require explicit [pairing](docs/BROWSER_PAIRING.md)
+  in the local workspace. Each profile can be disconnected independently.
+  A site permission is separate from its workspace connection. Keep pairing
+  codes and credentials out of issue reports.
 - The browser extension only connects to a configured local LearnNote origin
   on `127.0.0.1` or `localhost`. It observes media-related page and network
   evidence locally, then sends cookies and page evidence to the local backend

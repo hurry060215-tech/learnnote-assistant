@@ -57,28 +57,11 @@ New-Item -ItemType Directory -Force -Path $env:TMP | Out-Null
 
 $backendOut = Join-Path $logsDir "public-preview-$Port.out.log"
 $backendErr = Join-Path $logsDir "public-preview-$Port.err.log"
-$backend = Start-Process `
-  -FilePath $python `
-  -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", $Port) `
-  -WorkingDirectory $backendDir `
-  -RedirectStandardOutput $backendOut `
-  -RedirectStandardError $backendErr `
-  -WindowStyle Hidden `
-  -PassThru
-
+$backend = $null
 $tunnelProcess = $null
 $publicUrl = ""
 $completed = $false
 try {
-  $deadline = (Get-Date).AddSeconds(30)
-  do {
-    Start-Sleep -Milliseconds 500
-    try { $health = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 2 } catch { $health = $null }
-  } while (-not $health.ok -and -not $backend.HasExited -and (Get-Date) -lt $deadline)
-  if (-not $health.ok) {
-    throw "Public preview backend did not become healthy. See $backendErr"
-  }
-
   if ($Tunnel) {
     if (-not (Test-Path $cloudflared)) {
       Write-Host "Downloading cloudflared to D-drive tools cache..."
@@ -113,6 +96,27 @@ try {
     if (-not $publicUrl) {
       throw "Cloudflare Tunnel did not return a public URL. See $tunnelErr"
     }
+  }
+
+  # Pin the exact origin printed by this tunnel. No inbound forwarding header
+  # may change the origin used to approve a browser request.
+  $env:LEARNNOTE_PUBLIC_ORIGIN = $publicUrl
+  $backend = Start-Process `
+    -FilePath $python `
+    -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", $Port, "--no-proxy-headers") `
+    -WorkingDirectory $backendDir `
+    -RedirectStandardOutput $backendOut `
+    -RedirectStandardError $backendErr `
+    -WindowStyle Hidden `
+    -PassThru
+
+  $deadline = (Get-Date).AddSeconds(30)
+  do {
+    Start-Sleep -Milliseconds 500
+    try { $health = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 2 } catch { $health = $null }
+  } while (-not $health.ok -and -not $backend.HasExited -and (Get-Date) -lt $deadline)
+  if (-not $health.ok) {
+    throw "Public preview backend did not become healthy. See $backendErr"
   }
 
   $state = [pscustomobject]@{

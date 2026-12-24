@@ -72,7 +72,8 @@ test("document navigation selects the canonical ID while retaining the complete 
   const anchors = [{ evidence_id: "one", locator: "page 1", text: "Same text" }, { evidence_id: "two", locator: "page 2", text: "Same text" }];
   renderMaterialSource(container, original, anchors);
   assert.equal(highlightMaterialSource(container, "two"), true);
-  assert.equal(container.children[0].dataset.evidenceId, "two"); assert.match(container.children[0].textContent, /page 2/);
+  assert.equal(container.children[0].dataset.evidenceId, "two"); assert.match(container.children[0].textContent, /第 2 页/);
+  assert.equal(anchors[1].locator, "page 2");
   assert.equal(container.children[2].textContent, original);
   assert.equal(highlightMaterialSource(container, "missing"), false); assert.equal(container.children[0].hidden, true);
   assert.equal(container.children[2].textContent, original);

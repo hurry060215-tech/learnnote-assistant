@@ -6,27 +6,22 @@ LearnNote Current Video Assistant
 
 ## Short description
 
-Send your current Chrome video to the local LearnNote app for source-linked notes and review.
+Send a video or selected clip from Chrome or Edge to your local LearnNote workspace and revisit the source.
 
 ## Detailed description
 
-LearnNote is a local-first video learning assistant. This extension is the browser handoff layer for the LearnNote Windows desktop client.
+Pair this browser with your local LearnNote workspace. Open a video you have permission to use. Check the title, episode and available subtitles, then choose a learning task.
 
-Use it to:
+- Save existing captions and timestamps without configuring a model.
+- Send a whole video or mark a clip using the player position, seconds or timestamps.
+- Search the transcript and click an original line to return to the video.
+- Use a text or vision model configured in the local client to organize notes.
 
-- identify the video currently playing in the active tab;
-- collect downloadable MP4, HLS, DASH, subtitle, iframe, and player-request evidence;
-- verify that the selected media belongs to the visible page;
-- send the selected page and media evidence to the LearnNote service running on `127.0.0.1`;
-- open the corresponding task in the desktop client.
-
-The extension does not record the browser tab. Video download, transcription, frame extraction, visual understanding, note generation, question answering, and exports run in the LearnNote client or in model providers explicitly configured by the user.
-
-LearnNote does not bypass DRM, account permissions, paywalls, or learning progress controls. Only process content that you are authorized to access.
+Video retrieval, transcription and note processing run in the local client or use services explicitly selected by the learner. The extension does not record tabs, bypass DRM, access restrictions or paywalls, or alter course progress.
 
 ## Single purpose
 
-The extension's single purpose is to identify the video currently playing in the active browser page and hand the media evidence to the user's local LearnNote desktop client.
+Identify the current video and hand the learner’s selected material to the paired local workspace for a source-linked note.
 
 ## Category
 
@@ -47,12 +42,9 @@ Unknown provider diagnostics retain their original wording.
 - English support: [HELP.en.md](HELP.en.md)
 - 简体中文帮助：[HELP.zh-CN.md](HELP.zh-CN.md)
 
-The bilingual runtime, support text and four corresponding locale images have
-repository acceptance evidence. Windows Edge passed all 18 locale/viewport/scale
-conditions in [run 37941628048](https://github.com/hurry060215-tech/learnnote-assistant/actions/runs/37941628048).
-Codex inspected each replacement image and full-panel capture at original
-resolution on 2026-10-09; the exact bytes and separate AI assistant review are
-now [archived](store-assets/README.md). This is not store approval.
+## Archived screenshots
+
+The following [archived material](store-assets/README.md) uses original demonstration notes and synthetic service responses. The [historical Windows Edge checks](https://github.com/hurry060215-tech/learnnote-assistant/actions/runs/37941628048) cover both languages. The images predate the current pairing flow.
 
 - English: [notes](store-assets/a400df83e450004253d6386847a1bfc5a473e00e/store-en-US-summary-1280x800.png)
   and [transcript](store-assets/a400df83e450004253d6386847a1bfc5a473e00e/store-en-US-transcript-1280x800.png)
@@ -61,11 +53,6 @@ now [archived](store-assets/README.md). This is not store approval.
 
 See the [localization acceptance record](../docs/EXTENSION_LOCALIZATION.md) for
 all six issue #144 criteria and the separate installation/permission boundaries.
-
-Store images explicitly label separate rendered panel views and synthetic
-course/service responses. They show the shipped UI with authored demo notes;
-they do not claim a real model run or native extension installation. The same
-original English lesson appears in both UI languages without translation.
 
 ## Support and policy URLs
 
@@ -76,27 +63,22 @@ original English lesson appears in both UI languages without translation.
 - Source code: https://github.com/hurry060215-tech/learnnote-assistant
 - Existing Chrome listing: https://chromewebstore.google.com/detail/learnnote-%E5%BD%93%E5%89%8D%E8%A7%86%E9%A2%91%E5%8A%A9%E6%89%8B/mncdchpkpikhacmkbanedpppcddapppe
 
-The existing listing is recorded in the repository README and
-[submission record](../docs/BROWSER_STORE_SUBMISSION.md). This asset preparation
-does not verify or change its current published version or review status.
+The [submission record](../docs/BROWSER_STORE_SUBMISSION.md) describes past submissions. Check the live listing and its published version separately. The public download page also offers an unpacked extension ZIP.
 
 ## Store review notes
 
-1. Install and start the latest LearnNote Windows client.
-2. Open a normal public MP4, HLS, DASH, Bilibili, or YouTube video page and start playback.
-3. Open the LearnNote side panel.
-4. The panel displays the current video, candidate count, duration, and media integrity state.
-5. Click **Send to LearnNote**. The extension sends evidence only to `http://127.0.0.1:<local-port>`.
-6. The local client creates the task and performs the remaining processing.
+1. Install and start LearnNote 0.2.26 or later. Open a video you have permission to use and start playback.
+2. Open the side panel and select **Pair with app**. Choose **生成配对码** on the local pairing page. Return to the side panel and enter the eight digits within two minutes.
+3. Check the video and subtitle status. Select **Extract transcript** to use existing subtitles without a model. For a clip, choose a custom range such as `01:05` to `01:26`.
+4. Review the requested site and local recipient, then select the processing action. If the site permission prompt is dismissed or denied, no task is created.
+5. Inspect the new task. To remove the browser grant, match the side panel’s connection number in **设置 → 存储与连接 → 已配对的浏览器** and select **断开**.
 
-Authenticated-page testing requires a reviewer-owned account. LearnNote does not include test credentials or attempt to bypass site authorization.
+Authenticated-page testing requires a reviewer-owned account. No test credentials are bundled. See the [permission rationale](PERMISSION_JUSTIFICATION.md) and [browser pairing guide](../docs/BROWSER_PAIRING.md).
 
 ## 简体中文商店文案
 
-名称：LearnNote 当前视频学习助手
+**LearnNote 当前视频学习助手**
 
-短描述：把当前 Chrome 视频交给本机 LearnNote，整理可回查来源的笔记与复习资料。
+把 Chrome 或 Edge 中正在看的视频交给已配对的本机 LearnNote 工作台。可以整理完整视频，也可以用播放位置或时间码选一段。
 
-详细描述：在用户主动操作时读取当前页面的视频、字幕和媒体线索，并交给本机 LearnNote 客户端。可访问的视频由本机客户端下载，字幕、画面和笔记保存在本地。转写与模型生成的可用能力取决于用户安装的本地模型或主动配置的服务；外部模型调用遵循客户端配置。扩展不录制标签页，不绕过 DRM、付费墙或站点权限，不修改课程学习进度。
-
-本轮面向已有 Google Chrome Web Store 条目准备素材，条目链接见上文；当前公开版本与审核状态不在本次素材验收范围内，不创建新条目或提交商店。截图明确标注并列展示的独立侧栏视图与合成课程、服务响应；示例笔记为预先编写，未实际调用模型或安装原生扩展。同一英文示例课程在两种界面语言下均保留原文，不含真实用户标题、Cookie、签名 URL 或个人资料。替换图片已由 Windows Edge 实际渲染，于 2026-10-09 经 Codex AI 助手逐张审阅，并连同原图、哈希与审阅记录归档；这是仓库双语素材验收，不代表商店批准或真实浏览器权限弹窗验收。
+有字幕时，可以直接保存带时间点的原文，搜索一句话并回到视频核对。需要生成总结或结合画面整理笔记时，请先在工作台配置模型。页面访问由你逐站授权。扩展不录制标签页，不绕过 DRM、付费墙或站点权限，不修改课程学习进度。

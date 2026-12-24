@@ -1,4 +1,5 @@
 """Real owned-media/HTTP/worker contracts, not browser or provider-quality claims."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -17,6 +18,28 @@ from unittest.mock import patch
 import httpx2 as httpx
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class SnapshotDigestTests(unittest.TestCase):
+    def test_atomic_replace_can_temporarily_deny_reads_without_hiding_permanent_locks(self):
+        spec = importlib.util.spec_from_file_location("visual_snapshot", ROOT / "scripts/progressive-visual-fixture.py")
+        fixture = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture)
+        path = Path("transcript.json")
+        with patch.object(fixture.time, "sleep") as sleep:
+            with patch.object(Path, "read_bytes", side_effect=[PermissionError(), b"complete transcript"]):
+                self.assertEqual(fixture.snapshot_digest(path), hashlib.sha256(b"complete transcript").hexdigest())
+                sleep.assert_called_once_with(0.01)
+            with patch.object(Path, "read_bytes", side_effect=FileNotFoundError):
+                self.assertIsNone(fixture.snapshot_digest(path))
+            with patch.object(Path, "read_bytes", side_effect=PermissionError) as read:
+                with self.assertRaises(PermissionError):
+                    fixture.snapshot_digest(path)
+                self.assertEqual(read.call_count, 5)
+            with patch.object(Path, "read_bytes", side_effect=OSError("disk full")) as read:
+                with self.assertRaisesRegex(OSError, "disk full"):
+                    fixture.snapshot_digest(path)
+                read.assert_called_once()
 
 
 class ProgressiveVisualFixtureTests(unittest.TestCase):

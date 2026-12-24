@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 
 from .qa_evidence import matched_excerpt
+from .qa_passages import material_context, overview_labels, spread as _spread, topic_phrases, whole_document_request
 from .study_quiz import document_practice
 
 EXCERPT_LIMIT = 1200
@@ -53,35 +54,36 @@ def _terms(question: str, broad: bool) -> list[str]:
     return list(dict.fromkeys([*phrases, *pairs]))[:64]
 
 
-def _spread(items: list, limit: int) -> list:
-    if len(items) <= limit:
-        return items
-    return [items[round(i * (len(items) - 1) / (limit - 1))] for i in range(limit)]
-
-
 def _rank(items: list[dict], question: str, broad: bool) -> list[tuple[dict, str]]:
     terms = _terms(question, broad)
     if broad and not terms:
         return []
     literal = question.lower()
-    exact, ranked = [], []
+    phrases = topic_phrases(question)
+    exact, ranked, grouped = [], [], []
     for item in items:
         text = str(item.get("text") or "").lower()
-        if literal in text:
+        path = item.get("heading_path", "").lower()
+        title_only = bool(path and re.fullmatch(r"#{1,6}[^\n]*", text.strip()))
+        if literal in text and (not title_only or literal.startswith("#")):
             exact.append((item, question))
         if exact:
             continue
-        hits = [term for term in terms if term in text]
+        if not title_only:
+            phrase = next((term for term in phrases if term in text or term in path), "")
+            if phrase:
+                grouped.append((item, phrase if phrase in text else ""))
+        hits = [term for term in terms if term in text or term in path]
         if hits:
             best = max(hits, key=len)
-            ranked.append(((len(best), len(hits)), item, best))
+            ranked.append(((len(best), len(hits), not title_only), item, best if best in text else ""))
     # A pasted selection should not bring along partial matches from other
     # sections. A complete topic also outranks incidental Chinese pairs.
-    if exact:
-        return exact
+    if exact or grouped:
+        return exact or grouped
     ranked.sort(key=lambda hit: hit[0], reverse=True)
-    if broad and any(len(term) >= 4 for _, _, term in ranked):
-        return [(item, term) for _, item, term in ranked if len(term) > 2]
+    if broad and any(score[0] >= 4 for score, _, _ in ranked):
+        return [(item, term) for score, item, term in ranked if score[0] > 2]
     return [(item, term) for _, item, term in ranked]
 
 
@@ -102,8 +104,10 @@ def _excerpt(text: str, term: str, citation: dict) -> str:
 
 
 def document_response(items: list[dict], question: str, skill_id: str | None, eligible: Callable) -> dict:
-    broad = skill_id in ("note.summary", "study.quiz")
-    ranked = _rank(items, question, broad)
+    items = material_context(items)
+    overview = whole_document_request(question)
+    broad = overview or skill_id in ("note.summary", "study.quiz")
+    ranked = [] if overview else _rank(items, question, broad)
     matches = ranked[:6]
     mode = "local_source_extract"
     answer = ""
@@ -129,7 +133,13 @@ def document_response(items: list[dict], question: str, skill_id: str | None, el
 
     citations, excerpts = [], []
     for i, (item, term) in enumerate(matches, 1):
-        citation = {"evidence_id": item["evidence_id"], "label": item.get("locator") or f"原文 {i}"}
+        label = item.get("locator") or f"原文 {i}"
+        label = re.sub(r"^section (\d{1,4})(?= · |$)", r"第 \1 段", label)
+        label = re.sub(r"^page (\d{1,4})(?= · |$)", r"第 \1 页", label)
+        path = item.get("heading_path", "")
+        if path and not label.endswith(path):
+            label = label.partition(" · ")[0] + " · " + path
+        citation = {"evidence_id": item["evidence_id"], "label": label}
         if not answer:
             excerpt = _excerpt(str(item.get("text") or ""), term, citation)
             excerpts.append(f"{citation['label']}\n{excerpt}")
@@ -137,6 +147,9 @@ def document_response(items: list[dict], question: str, skill_id: str | None, el
     if not answer:
         ocr = any((item.get("metadata") or {}).get("ocr_performed") for item, _ in matches)
         lead = "以下为本机 OCR 识别的文字，请对照原始 PDF 核对数字和公式。" if ocr else "当前资料中的相关原文（未生成推断）："
+        if overview and not ocr:
+            outline = overview_labels(item.get("heading_path") for item in candidates)
+            lead = f"目录节选\n\n{outline}\n\n原文摘录" if outline else "原文摘录"
         answer = lead + "\n\n" + "\n\n".join(excerpts) if excerpts else "在当前资料中没有找到相关原文，请换一个更具体的关键词。"
     return {"answer": answer, "mode": mode, "evidence_ids": [c["evidence_id"] for c in citations],
             "citations": citations}

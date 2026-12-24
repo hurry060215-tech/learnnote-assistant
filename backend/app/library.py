@@ -16,14 +16,18 @@ from uuid import uuid4
 
 from .config import DATA_DIR, TASK_DIR, TEMP_DIR, ensure_dirs
 from .models import SourceEvidence, TaskRecord
-from .knowledge import add_evidence, clear_task_evidence, ensure_evidence_schema, evidence_for_task, extract_import_text, extract_import_text_with_metadata, preserve_raw_import, remove_evidence, remove_task_evidence
+from .knowledge import clear_task_evidence, ensure_evidence_schema, evidence_for_task, extract_import_text, extract_import_text_with_metadata, preserve_raw_import, remove_task_evidence
 from .text_cleanup import TextDecodingError, read_canonical_text
 from .text_indices import original_casefold_offset
+from .review_prose import clean_review_prose
 from . import assistant_operation_store as assistant_records
 from .catalog_guard import CatalogUnavailable, catalog_guard, connect_catalog
 from .catalog_health import catalog_status
-from .task_index_revision import task_index_revision
-from .knowledge import replace_task_evidence_in_transaction
+from .task_index_revision import INDEX_TEXT_LIMIT, task_index_revision
+from .knowledge import (
+    insert_material_evidence_in_transaction, remove_material_evidence_in_transaction,
+    replace_task_evidence_in_transaction,
+)
 
 
 LIBRARY_SCHEMA_VERSION = 3
@@ -178,6 +182,13 @@ def _connect(*, allow_missing: bool = False) -> tuple[sqlite3.Connection, bool]:
         raise
 
 
+def task_index_text(path: Path, text: str, *, note: bool) -> str:
+    """Project only published task prose, preserving original transcript files."""
+    if path.name == "draft.partial.md":
+        return ""
+    return clean_review_prose(text) if note and path.name == "note.md" else text
+
+
 def index_task(record: TaskRecord, *, task_root: Path | None = None) -> bool:
     """Publish changed content once; progress only updates the small catalog row.
 
@@ -208,12 +219,20 @@ def index_task(record: TaskRecord, *, task_root: Path | None = None) -> bool:
                     )
                     connection.commit()
                     return True
-                texts = {field: read_canonical_text(path).text[:1_000_000] if path else ""
-                         for field, path in artifacts.items()}
+                note_path, transcript_path = artifacts["note_path"], artifacts["transcript_path"]
+                note = task_index_text(note_path, read_canonical_text(note_path).text, note=True) if note_path else ""
+                note = note[:INDEX_TEXT_LIMIT]
+                transcript = read_canonical_text(transcript_path).text if transcript_path else ""
                 if task_index_revision(record, root, source)[0] != signature:
                     connection.rollback()
                     return False  # Concurrent artifact publication: retry on the next task save.
-                note, transcript = texts["note_path"], texts["transcript_path"]
+                cues = transcript_evidence(record, transcript) if transcript else []
+                if len(transcript) > INDEX_TEXT_LIMIT:
+                    # Store the bounded, searchable speech rather than half a
+                    # JSON object. Individual evidence keeps original cue ids.
+                    transcript = "\n".join(item.text for item in cues)[:INDEX_TEXT_LIMIT]
+                    if cues and "start" in cues[0].metadata:
+                        _refresh_transcript_aliases(connection, record, cues)
                 content = "\n".join(part for part in (record.title, source, note, transcript) if part)
                 connection.execute(
                     """
@@ -250,8 +269,7 @@ def index_task(record: TaskRecord, *, task_root: Path | None = None) -> bool:
                         (record.id, record.title, source, content),
                     )
                 evidence = [record_to_evidence(record, note, "note")] if note else []
-                if transcript:
-                    evidence.extend(transcript_evidence(record, transcript))
+                evidence.extend(cues)
                 replace_task_evidence_in_transaction(connection, record.id, evidence)
                 connection.execute("INSERT OR REPLACE INTO task_projection_revisions VALUES (?, ?)",
                                    (record.id, signature))
@@ -284,11 +302,23 @@ def record_to_evidence(record: TaskRecord, text: str, kind: str):
 def transcript_evidence(record: TaskRecord, raw: str):
     from .models import SourceEvidence
 
+    # Formatting, timing metadata and the duplicate full_text string can
+    # dwarf the actual speech. Bound expansion of larger local JSON files.
+    if len(raw) > 8 * 1024 * 1024:
+        return [record_to_evidence(record, raw[:INDEX_TEXT_LIMIT], "transcript")]
     try:
         payload = json.loads(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         payload = {}
     segments = payload.get("segments") if isinstance(payload, dict) else []
+    if len(raw) > INDEX_TEXT_LIMIT:
+        if not isinstance(segments, list) or len(segments) > 50_000 or sum(
+            len(str(cue.get("text") or "")) for cue in segments if isinstance(cue, dict)
+        ) > INDEX_TEXT_LIMIT:
+            full_text = payload.get("full_text") if isinstance(payload, dict) else ""
+            text = full_text if isinstance(full_text, str) and full_text.strip() else raw
+            return [record_to_evidence(record, text[:INDEX_TEXT_LIMIT], "transcript")]
+    source_uri = _safe_url(record.page_url)
     items = []
     for index, segment in enumerate(segments or []):
         if not isinstance(segment, dict) or not str(segment.get("text") or "").strip():
@@ -299,13 +329,41 @@ def transcript_evidence(record: TaskRecord, raw: str):
             evidence_id=f"task-{record.id}-transcript-{index:05d}",
             source_type="video",
             title=record.title,
-            source_uri=_safe_url(record.page_url),
+            source_uri=source_uri,
             locator=f"{start:.1f}-{end:.1f}s",
             text=str(segment.get("text") or ""),
             task_id=record.id,
             metadata={"kind": "transcript", "start": start, "end": end, "review_required": bool(record.summary_diagnostics.get("review_required")), "source_revision": hashlib.sha256(str(segment.get("text") or "").encode("utf-8")).hexdigest()},
         ))
-    return items or [record_to_evidence(record, raw, "transcript")]
+    return items or [record_to_evidence(record, raw[:INDEX_TEXT_LIMIT], "transcript")]
+
+
+def _refresh_transcript_aliases(connection, record, cues):
+    """Only replace an old, unsplit pointer on an existing video registration."""
+    legacy_id = f"task-{record.id}-transcript"
+    rows = connection.execute(
+        """SELECT material_id, evidence_ids_json, metadata_json FROM library_materials
+           WHERE linked_task_id=? AND source_type='video' AND owns_evidence=0
+           AND stored_path='' AND source_uri=?""",
+        (record.id, task_material_source_uri(record)),
+    ).fetchall()
+    for row in rows:
+        try:
+            ids = json.loads(row["evidence_ids_json"])
+            metadata = json.loads(row["metadata_json"])
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if not isinstance(metadata, dict) or metadata.get("registration") != "existing_task":
+            continue
+        if ids not in ([legacy_id], [f"task-{record.id}-note", legacy_id]):
+            continue
+        # Match register_task_material's 500-anchor cap. Updating only these
+        # derived columns preserves the original registration and user data.
+        ids = ids[:-1] + [cue.evidence_id for cue in cues[:501 - len(ids)]]
+        connection.execute(
+            "UPDATE library_materials SET anchor_count=?, evidence_ids_json=? WHERE material_id=?",
+            (len(ids), json.dumps(ids, ensure_ascii=False), row["material_id"]),
+        )
 
 
 def remove_task(task_id: str) -> bool:
@@ -826,31 +884,33 @@ def _delete_material_locked(material_key):
         owned_file = (owned_root / filename).resolve()
         if owned_file.parent != owned_root:
             raise ValueError("invalid_material_path")
-        if owned_file.is_file():
-            owned_file.unlink()
-        if owned_root.is_dir():
-            try:
-                owned_root.rmdir()
-            except OSError:
-                # Never widen deletion to unknown files in a recovered folder.
-                pass
-
+    removed = 0
     with _lock:
         connection, _ = _connect()
         try:
+            if owns_evidence:
+                ensure_evidence_schema(connection)
+            connection.execute("BEGIN IMMEDIATE")
+            if owns_evidence:
+                removed = remove_material_evidence_in_transaction(connection, material_key, evidence_ids)
             connection.execute("DELETE FROM library_materials WHERE material_id = ?", (material_key,))
+            if owns_evidence and owned_file.is_file():
+                owned_file.unlink()
             connection.commit()
         finally:
             connection.close()
+    if owns_evidence and owned_root.is_dir():
+        try:
+            owned_root.rmdir()
+        except OSError:
+            # Never widen deletion to unknown files in a recovered folder.
+            pass
     edition_key = hashlib.sha256(f"material:{material_key}".encode()).hexdigest()
     (DATA_DIR / "user-editions" / f"{edition_key}.json").unlink(missing_ok=True)
-    if owns_evidence:
-        for evidence_id in evidence_ids:
-            remove_evidence(evidence_id)
     return {
         "material_id": material_key,
         "deleted": True,
-        "deleted_evidence_count": len(evidence_ids) if owns_evidence else 0,
+        "deleted_evidence_count": removed,
     }
 
 
@@ -1033,31 +1093,6 @@ def import_document_material(filename: str, content: bytes, content_type: str = 
             pass
         raise ValueError("material_storage_failed") from exc
 
-    evidence_ids: list[str] = []
-    try:
-        for index, (locator, text) in enumerate(sections, start=1):
-            evidence_id = f"material-{material_id}-{index:04d}"
-            stored = add_evidence(record_to_material_evidence(
-                evidence_id=evidence_id,
-                source_type=evidence_source_type,
-                title=title,
-                source_uri=source_uri,
-                locator=locator,
-                text=text,
-                material_id=material_id,
-                filename=safe_name,
-                decoding_metadata=metadata,
-            ))
-            evidence_ids.append(stored.evidence_id)
-    except Exception:
-        for evidence_id in evidence_ids:
-            remove_evidence(evidence_id)
-        stored_path.unlink(missing_ok=True)
-        try:
-            material_dir.rmdir()
-        except OSError:
-            pass
-        raise
     now = datetime.now(timezone.utc).isoformat()
     record_source_type = "text" if suffix == ".txt" else evidence_source_type
     metadata.update({"suffix": suffix, "original_filename": safe_name})
@@ -1066,10 +1101,13 @@ def import_document_material(filename: str, content: bytes, content_type: str = 
         with _lock:
             connection, _ = _connect()
             try:
+                # Create tables before reserving the write lock: schema setup
+                # uses executescript, which can end an existing transaction.
+                ensure_evidence_schema(connection)
+                connection.execute("BEGIN IMMEDIATE")
                 existing = _find_material_by_sha(connection, digest)
                 if existing is not None:
-                    for evidence_id in evidence_ids:
-                        remove_evidence(evidence_id)
+                    connection.rollback()
                     temporary.unlink(missing_ok=True)
                     stored_path.unlink(missing_ok=True)
                     try:
@@ -1077,6 +1115,21 @@ def import_document_material(filename: str, content: bytes, content_type: str = 
                     except OSError:
                         pass
                     return _material_row(existing, deduplicated=True)
+                evidence = (
+                    record_to_material_evidence(
+                        evidence_id=f"material-{material_id}-{index:04d}",
+                        source_type=evidence_source_type,
+                        title=title,
+                        source_uri=source_uri,
+                        locator=locator,
+                        text=text,
+                        material_id=material_id,
+                        filename=safe_name,
+                        decoding_metadata=metadata,
+                    )
+                    for index, (locator, text) in enumerate(sections, start=1)
+                )
+                evidence_ids = insert_material_evidence_in_transaction(connection, material_id, evidence)
                 connection.execute(
                     """INSERT INTO library_materials
                        (material_id, schema_version, title, filename, source_type, content_type,
@@ -1103,20 +1156,22 @@ def import_document_material(filename: str, content: bytes, content_type: str = 
                         now,
                     ),
                 )
-                connection.commit()
                 row = connection.execute("SELECT * FROM library_materials WHERE material_id = ?", (material_id,)).fetchone()
+                result = _material_row(row)
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
             finally:
                 connection.close()
     except Exception:
-        for evidence_id in evidence_ids:
-            remove_evidence(evidence_id)
         stored_path.unlink(missing_ok=True)
         try:
             material_dir.rmdir()
         except OSError:
             pass
         raise
-    return _material_row(row)
+    return result
 
 
 def record_to_material_evidence(

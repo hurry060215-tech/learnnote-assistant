@@ -115,7 +115,7 @@ class SectionReviewTests(unittest.TestCase):
 
     def test_main_app_auth_origin_pairing_and_structured_write_budget(self):
         from app import main
-        client = TestClient(main.app)
+        client = TestClient(main.app, base_url="http://127.0.0.1:8765")
         preview_path = f"/api/tasks/{self.task.id}/section-review/preview"
         confirm_path = f"/api/tasks/{self.task.id}/section-review/confirm"
         payload = self.request()

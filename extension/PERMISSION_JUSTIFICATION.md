@@ -1,81 +1,49 @@
-# Browser Extension Permission Justification
+# Browser extension permission justification
 
-LearnNote requests only permissions used by its current-video handoff purpose. The extension does not sell data, show advertising, or run product analytics.
+LearnNote hands the current video or a selected segment to a paired local workspace. The learner opens the side panel, checks the source and chooses how to process it. The [manifest](manifest.json) contains no static content scripts.
 
-| Permission | Why it is required |
+## Access to sites
+
+| Manifest field | Access | Purpose |
+| --- | --- | --- |
+| `host_permissions` | `http://127.0.0.1/*` and `http://localhost/*` | Locate a running LearnNote service, complete user-approved pairing, then submit tasks and read the results for this connection. |
+| `optional_host_permissions` | `https://*/*` and `http://*/*` describe the eligible sites | The panel requests the current page’s specific origin at the point of use. Without site approval, the extension will not send the media preflight or start the task for that site. |
+
+Opening the panel uses the active tab to inspect the player and captions. The user selects a processing mode and can review **Site permissions and data flow** before sending. The browser may ask for site access. A refusal stops the action. Revoking site access also clears the extension’s corresponding capture state. Existing tasks remain in the workspace. An accessible page may still lack accessible media or subtitles.
+
+## API permissions
+
+| Permission | Use |
 | --- | --- |
-| `activeTab` | Identify the tab selected by the user and run a fresh media inspection when the side panel opens. |
-| `tabs` | Track navigation, title, URL, tab closure, and source identity so stale media from a previous page is not submitted. |
-| `scripting` | Inject a fresh detector into the active page and its accessible frames when static content-script evidence is incomplete. |
-| `webRequest` | Observe media manifests, video/audio segments, subtitle requests, and player API responses that are not exposed in the DOM. |
-| `webNavigation` | Reset cached media evidence when the page or frame navigation changes. |
-| `cookies` | On an explicit preflight/send action, read cookies for the page and selected media domains so the local downloader can access media already available to the user's session. |
-| `storage` | Keep settings, handoff state, a bounded 30-minute media-candidate recovery cache, and the visible site-permission state. Cookie and Authorization values are not stored in the candidate cache. |
-| `alarms` | Expire old candidate and handoff state even when the side panel is closed. |
-| `sidePanel` | Provide the current-video review and handoff interface without covering the video page. |
-| `downloads` | Save an explicit diagnostic selected by the user. It is not used to download videos in the background. |
-| `<all_urls>` host access | Video players, manifests, subtitles, iframes, and CDNs can use unrelated domains. Broad access is required to correlate the visible page with its media requests. |
-| `127.0.0.1` / `localhost` | Check local LearnNote health, send the user-approved task, and open the task in the desktop client. |
+| `activeTab` | Inspect the tab chosen by the user. |
+| `tabs` | Identify the page URL, title and source tab, return to a timestamp and open the local pairing page or a related task. |
+| `scripting` | Run packaged detectors in the chosen page and accessible frames on demand. |
+| `webRequest` | Collect media, subtitle and manifest request metadata while the tab has an active capture window. |
+| `webNavigation` | Identify accessible frames and discard stale evidence when navigation changes. |
+| `cookies` | On authorized media preflight or handoff, pass relevant page and media cookies to the local client for the learner’s existing session. The transcript-only handoff omits cookies. |
+| `storage` | Keep preferences, a bounded 30-minute candidate recovery cache, site state and an address-specific pairing credential. Candidate records exclude Cookie and Authorization values. The extension limits local storage to trusted extension contexts. |
+| `alarms` | Check in with a paired local client about every two minutes while the panel is closed. The heartbeat contains version and protocol data. It does not start page capture. |
+| `sidePanel` | Display the current video, source preview, processing choices, scope and progress beside the page. |
+| `downloads` | Save an explicitly requested task export from a local LearnNote export URL. Video retrieval runs in the client. |
 
-## Data-use disclosure
+## Browser pairing
 
-Depending on the page and user action, the extension can process page URLs and titles, limited page text, player metadata, media/subtitle URLs, iframe URLs, request metadata, bounded player request bodies, and cookies for the page/media domains.
+Starting with 0.2.26, the user generates an eight-digit code in the local workspace and enters it into the extension. A code expires in two minutes or after five failed attempts. The grant is specific to a workspace address, browser profile and extension origin. Grants expire after 90 days. Users can disconnect one browser profile without removing another or deleting saved notes. The [pairing guide](../docs/BROWSER_PAIRING.md) describes scope, credential handling and deployment limits.
 
-This data is used only to identify and retrieve the video selected by the user. It is sent to the local LearnNote backend when the user opens or reruns preflight, selects a resource, or sends the task. It is not sent to a LearnNote-operated cloud service.
-
-The desktop client may contact video hosts or user-configured transcription and model providers. Those transfers are described in the public privacy policy. The side panel lists additional granted site origins and lets the user revoke one; revocation also clears that origin's in-memory page/resource state, persisted candidate cache, and active-capture TTL.
-
-## Chrome Web Store Privacy practices answers
-
-Use the following values in the Developer Dashboard. Keep the dashboard
-language set to **Chinese (Simplified)**.
+## Chrome Web Store privacy practices
 
 ### Single purpose
 
-识别用户当前正在浏览或播放的视频页面，获取完成视频识别与交接所需的信息，并在用户主动操作后将该视频安全交接到本机 LearnNote 客户端。
+识别用户正在看的课程或视频，按选择把整段或指定片段的资料交给已配对的本机 LearnNote 工作台，支持回看原文和整理笔记。
 
-### Data categories handled
+### Data categories
 
-- **Web browsing activity:** page URL, title, iframe URL, media URL, and
-  selected media-request metadata. Used only to identify the video selected by
-  the user and to prevent stale-page handoff.
-- **Website content:** limited page text, player metadata, subtitle cues, and
-  selected request evidence. Used only to identify and retrieve the selected
-  video.
-- **Authentication information:** cookies for the current page and selected
-  media domains. Read only during an explicit preflight, candidate selection,
-  or send action; passed to the local downloader to access media the current
-  browser session can already access.
+- **Web browsing activity** includes the selected page address and title, accessible frame URLs, media URLs and selected request metadata.
+- **Website content** may include limited page context, player metadata, subtitle cues, bounded request bodies and explicitly selected public comments. Community collection is optional.
+- **Authentication information** includes relevant session cookies for authorized media and the local workspace pairing credential. Cookies are kept out of model payloads. The pairing credential is used only for requests to its local workspace origin.
 
-The extension does not sell data, run advertising or analytics, or send data
-to a LearnNote-operated cloud service. The local client may contact video
-hosts or model providers explicitly configured by the user; those transfers
-are disclosed in the linked privacy policy.
+The local client can contact the media site or transcription and model services chosen by the user. Review the [data-use disclosure](https://hurry060215-tech.github.io/learnnote-assistant/privacy.html) before choosing a remote provider. The extension does not record browser tabs, change learning progress, bypass access restrictions, run advertising or product analytics, sell data, or send it to a LearnNote-hosted cloud service.
 
-### Remote code
+### Remote code and Limited Use
 
-**No, this extension does not use remote code.** All executable JavaScript is
-included in the submitted package (`background.js`, `content.js`,
-`page_hook.js`, and `sidepanel.js`). The extension does not load or execute
-remote JavaScript/WASM, use `eval`, use `new Function`, or create remote script
-tags. `chrome.scripting.executeScript` injects only the packaged `content.js`
-or a small function literal defined in the packaged service worker.
-
-### Limited Use certification
-
-LearnNote uses the requested data only to provide the single purpose above.
-Data is transferred only to the local LearnNote service or to a user-selected
-video/model provider when required by an explicit user action. It is not used
-for advertising, profiling, creditworthiness, or unrelated purposes, and it
-is not sold or transferred to human reviewers.
-# Progressive site permission
-
-The extension requests the current page origin only after the user clicks
-Send to client. The permission is used to read media/subtitle evidence from
-that page, observe requests for the active handoff, and read cookies only when
-the selected site requires the user's existing login session. It is not used
-for background browsing, tab recording, advertising, or sending data to a
-LearnNote service.
-
-The local client origins remain in the required host permission list so the
-side panel can connect to the user's explicitly running local workbench.
+All executable extension code ships in the package. Dynamic injection runs packaged JavaScript or a function defined in the packaged service worker. The extension does not download code for execution. Data is used to provide the user-requested learning features, with no advertising, credit assessment or unrelated profiling.

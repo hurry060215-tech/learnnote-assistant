@@ -9,6 +9,10 @@ on:
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
       - "scripts/reader-continuity-acceptance.cjs"
+      - "scripts/extension-pairing-acceptance.cjs"
+      - "scripts/offline-reader-acceptance.cjs"
+      - "scripts/passage-search-acceptance.cjs"
+      - "scripts/local-help-acceptance.cjs"
       - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
@@ -89,6 +93,10 @@ on:
       - "site/**"
       - "scripts/site-visual-acceptance.cjs"
       - "scripts/reader-continuity-acceptance.cjs"
+      - "scripts/extension-pairing-acceptance.cjs"
+      - "scripts/offline-reader-acceptance.cjs"
+      - "scripts/passage-search-acceptance.cjs"
+      - "scripts/local-help-acceptance.cjs"
       - "scripts/studio-acceptance.cjs"
       - "extension/**"
       - "backend/app/**"
@@ -190,6 +198,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Visual dependency consistency check failed" }
           npm ci
           if ($LASTEXITCODE -ne 0) { throw "Visual JavaScript dependency installation failed" }
+      - name: Confirm local browser pairing and revocation with two isolated profiles
+        shell: pwsh
+        run: |
+          $env:LEARNNOTE_ACCEPTANCE_PYTHON = (Get-Command python).Source
+          node scripts/extension-pairing-acceptance.cjs build/extension-pairing-ui
+          if ($LASTEXITCODE -ne 0) { throw "Browser pairing or profile isolation failed" }
+      - name: Read exported HTML offline and verify printed layouts
+        shell: pwsh
+        run: |
+          $env:LEARNNOTE_ACCEPTANCE_PYTHON = (Get-Command python).Source
+          node scripts/offline-reader-acceptance.cjs build/offline-reader-ui
+          if ($LASTEXITCODE -ne 0) { throw "Responsive offline reader or print settings failed" }
       - name: Course upgrade stale-response acceptance with actual Edge
         shell: pwsh
         run: |
@@ -348,6 +368,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Design alignment and responsive visual gate failed" }
             node scripts/reader-continuity-acceptance.cjs http://127.0.0.1:8765 build/reader-continuity
             if ($LASTEXITCODE -ne 0) { throw "Paste, reading, retry and annotation continuity failed" }
+            node scripts/local-help-acceptance.cjs http://127.0.0.1:8765 build/local-help-ui
+            if ($LASTEXITCODE -ne 0) { throw "Local help or whole-document navigation failed" }
+            node scripts/passage-search-acceptance.cjs http://127.0.0.1:8765 build/passage-search-ui
+            if ($LASTEXITCODE -ne 0) { throw "Passage lookup, return or preview confirmation failed" }
           } catch {
             $primaryFailure = $_
             throw
@@ -425,6 +449,14 @@ jobs:
             build/global-ui
             build/studio-ui
             build/reader-continuity
+            build/extension-pairing-ui/*.png
+            build/extension-pairing-ui/report.json
+            build/offline-reader-ui/*.png
+            build/offline-reader-ui/report.json
+            build/local-help-ui/*.png
+            build/local-help-ui/report.json
+            build/passage-search-ui/*.png
+            build/passage-search-ui/report.json
             build/assistant-operations-ui
             build/assistant-runs-ui
             build/personal-review-ui

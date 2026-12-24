@@ -116,7 +116,8 @@ class MigrationTests(unittest.TestCase):
 
     def test_credentials_and_cache_are_excluded_before_reading(self):
         excluded = [self.source / "webview-profile" / "secret", self.task_root / "cookies.txt",
-                    self.task_root / "subtitle_cookies.txt", self.source / "config" / "client-update-state.json"]
+                    self.task_root / "subtitle_cookies.txt", self.source / "config" / "client-update-state.json",
+                    self.source / "extension-pairings.json"]
         for path in excluded:
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b"synthetic credential sentinel")
@@ -131,6 +132,22 @@ class MigrationTests(unittest.TestCase):
         for path in excluded:
             self.assertFalse((self.target / path.relative_to(self.source)).exists())
             self.assertEqual(path.read_bytes(), b"synthetic credential sentinel")
+
+    def test_a_new_library_requires_its_own_browser_pairing(self):
+        from app import extension_pairing as pairing
+        endpoint = "http://127.0.0.1:8765"
+        origin = "chrome-extension://" + "a" * 32
+        code = pairing.challenge(self.source, endpoint)["code"]
+        grant = pairing.confirm(self.source, origin, code, "Edge", endpoint)
+        self.prepare()
+        self.apply()
+        self.assertIsNotNone(pairing.authorize(self.source, origin, grant["token"], endpoint))
+        self.assertIsNone(pairing.authorize(self.target, origin, grant["token"], endpoint))
+        self.assertFalse((self.target / pairing.STORE).exists())
+        fresh = pairing.challenge(self.target, endpoint)["code"]
+        renewed = pairing.confirm(self.target, origin, fresh, "Edge", endpoint)
+        self.assertNotEqual(grant["id"], renewed["id"])
+        self.assertIsNotNone(pairing.authorize(self.target, origin, renewed["token"], endpoint))
 
     def test_nonempty_destination_does_not_merge_or_change_config(self):
         (self.target / "keep.txt").write_bytes(b"existing")

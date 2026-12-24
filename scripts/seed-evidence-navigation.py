@@ -88,6 +88,7 @@ no_media_root.mkdir()
 no_media_map = build_claim_evidence_map(no_media_id, "Synthetic subtitles", note_text, TranscriptResult.model_validate(transcript_data))
 (no_media_root / "claim_evidence_map.json").write_text(json.dumps(no_media_map), encoding="utf-8")
 save_task(TaskRecord(id=no_media_id, title="Synthetic subtitles", source_type="local", mode="local", status="success",
+    summary_source="text-llm" if "--source-review" in sys.argv else "",
     phase="completed", note_path=str(no_media_root / "note.md"), transcript_path=str(no_media_root / "transcript.json"),
     created_at=now_iso(), updated_at=now_iso()))
 # Public-shaped addresses are synthetic identifiers only. The browser acceptance

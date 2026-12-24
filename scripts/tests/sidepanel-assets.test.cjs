@@ -64,12 +64,18 @@ test('Shared and captions servers still reject absent files and out-of-root path
 test('All hosted sidepanel helpers are covered by the serving-path inventory', () => {
   const hosts = fs.readdirSync(path.join(ROOT, 'scripts')).filter(name => name.endsWith('.cjs') && source(name).includes('sidepanel.html')).sort();
   assert.deepEqual(hosts, ['captions-panel-acceptance.cjs', 'community-capture-visual-acceptance.cjs',
-    'core-output-acceptance.cjs', 'extension-locale-visual-acceptance.cjs', 'extension-store-visual-fixtures.cjs',
+    'core-output-acceptance.cjs', 'extension-locale-visual-acceptance.cjs', 'extension-pairing-acceptance.cjs',
+    'extension-store-visual-fixtures.cjs',
     'range-platform-browser-acceptance.cjs', 'sidepanel-progressive-acceptance.cjs']);
   for (const name of ['community-capture-visual-acceptance.cjs', 'range-platform-browser-acceptance.cjs', 'sidepanel-progressive-acceptance.cjs']) {
     assert.match(source(name), /\{[^}]*\basset\b[^}]*\}\s*=\s*require\(['"]\.\/extension-locale-visual-acceptance\.cjs['"]\)/, name);
     assert.match(source(name), /asset\((?:req|request)\.url\)/, name);
   }
+  // The pairing gate loads the actual MV3 extension, with no HTTP mirror.
+  const pairing = source('extension-pairing-acceptance.cjs');
+  assert.match(pairing, /--load-extension=/);
+  assert.match(pairing, /chrome-extension:\/\/.+\/sidepanel\.html/);
+  assert.doesNotMatch(pairing, /http\.createServer/);
   assert.match(source('extension-locale-visual-acceptance.cjs'), /asset\(req\.url\)/);
   assert.match(source('extension-locale-visual-acceptance.cjs'), /captureStoreCandidates\(\{browser,origin:/);
   assert.match(source('core-output-acceptance.cjs'), /extensionAsset\(route\.request\(\)\.url\(\)\)/);

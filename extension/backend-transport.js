@@ -1,6 +1,6 @@
 // Local backend transport adapter; all storage, network, clock and timer effects are supplied explicitly.
 (function (root) {
-function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersion, now, setTimeout, clearTimeout, createAbortController, defaultBackendUrl: DEFAULT_BACKEND_URL, protocolVersion: EXTENSION_PROTOCOL_VERSION }) {
+function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionId, getExtensionVersion, now, setTimeout, clearTimeout, createAbortController, defaultBackendUrl: DEFAULT_BACKEND_URL, protocolVersion: EXTENSION_PROTOCOL_VERSION }) {
   async function storedBackendUrl() {
     try {
       const stored = await getStorage().local.get(["backendUrl"]);
@@ -12,29 +12,32 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return DEFAULT_BACKEND_URL;
   }
 
-  async function pairingHeaders(backendUrl, headers = {}, rejected = null) {
-    const normalized = String(backendUrl || DEFAULT_BACKEND_URL).replace(/\/$/, "");
+  function grantKey(url) {
+    const target = new URL(url);
+    if (target.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(target.hostname)
+        || target.username || target.password) throw new Error("Invalid local origin");
+    return "workbenchGrant:" + target.origin;
+  }
+
+  async function pairingHeaders(url, headers = {}) {
+    const key = grantKey(url);
     try {
-      const stored = await getStorage().local.get({ pairingTokens: {} });
-      const cached = stored?.pairingTokens?.[normalized];
-      if (!cached || cached.token === rejected || Number(cached.expiresAt || 0) <= now() + 15000) {
-        const response = await fetch(`${normalized}/api/pairing/issue`, { redirect: "error" });
-        const payload = await response.json().catch(() => ({}));
-        if (response.ok && payload?.token) {
-          const pairingTokens = { ...(stored?.pairingTokens || {}), [normalized]: {
-            token: String(payload.token),
-            expiresAt: Number(payload.expires_at || 0) * 1000
-          }};
-          await getStorage().local.set({ pairingTokens });
-          return { ...headers, "X-LearnNote-Pairing": String(payload.token) };
-        }
-      } else {
-        return { ...headers, "X-LearnNote-Pairing": String(cached.token) };
-      }
-    } catch {
-      // The backend will return a clear 401 if pairing is unavailable.
+      const local = getStorage().local;
+      await local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+      const cached = (await local.get({ [key]: null }))[key];
+      if (cached?.token && cached.expiresAt > now())
+        return { ...headers, "X-LearnNote-Pairing": cached.token };
+    } catch { /* Never send user data when the pairing store is unavailable. */ }
+    return headers;
+  }
+
+  async function sendPaired(url, send) {
+    const headers = await pairingHeaders(url, { "Content-Type": "application/json" });
+    if (!headers["X-LearnNote-Pairing"]) {
+      return { ok: false, status: 401, json: async () => ({ detail: { code: "pairing_required", message: "请在本机工作台配对浏览器扩展。" } }) };
     }
-    return { ...headers };
+    if (getExtensionId?.()) headers["X-LearnNote-Extension"] = getExtensionId();
+    return send(headers);
   }
 
   async function sendBackendHeartbeat(backendUrl) {
@@ -43,16 +46,16 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     const controller = createAbortController();
     const timer = controller ? setTimeout(() => controller.abort(), 3000) : 0;
     try {
-      const response = await fetch(`${backendUrl}/api/extension/heartbeat`, {
-        method: "POST",
+      const url = backendUrl + "/api/extension/heartbeat";
+      const response = await sendPaired(url, headers => fetch(url, {
+        method: "POST", headers, redirect: "error", credentials: "omit",
         ...(controller ? { signal: controller.signal } : {}),
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           extension_version: extensionVersion,
           protocol_version: EXTENSION_PROTOCOL_VERSION,
           source: "background"
         })
-      });
+      }));
       if (!response?.ok) return false;
       const payload = await response.json();
       return payload?.ok === true && payload.extension_connected === true && payload.protocol_version === EXTENSION_PROTOCOL_VERSION;
@@ -85,15 +88,6 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return payload;
   }
 
-  async function sendPaired(url, send) {
-    const origin = new URL(url).origin, json = { "Content-Type": "application/json" };
-    const headers = await pairingHeaders(origin, json);
-    const response = await send(headers);
-    if (response.status !== 401) return response;
-    // A 401 rejects the action before execution. Recheck any source guard on resend.
-    return send(await pairingHeaders(origin, json, headers["X-LearnNote-Pairing"]));
-  }
-
   async function postJsonWithRetry(url, body, fallback, attempts = 2, beforeSend = null) {
     let lastError = null;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -101,7 +95,7 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
         let blocked;
         const response = await sendPaired(url, async headers => {
           blocked = await beforeSend?.();
-          return blocked || fetch(url, { method: "POST", headers, redirect: "error", body: JSON.stringify(body) });
+          return blocked || fetch(url, { method: "POST", headers, redirect: "error", credentials: "omit", body: JSON.stringify(body) });
         });
         if (blocked) return blocked;
         if (response.ok !== false || response.status < 500 || attempt === attempts - 1) {
@@ -116,7 +110,7 @@ function createBackendTransport({ getStorage, fetch, hasFetch, getExtensionVersi
     return { ok: false, error: lastError?.message || fallback };
   }
 
-  return Object.freeze({ storedBackendUrl, pairingHeaders, sendPaired, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry });
+  return Object.freeze({ storedBackendUrl, grantKey, pairingHeaders, sendPaired, sendBackendHeartbeat, backendErrorMessage, backendJsonResponse, postJsonWithRetry });
 }
 
 root.LearnNoteBackendTransport = Object.freeze({ createBackendTransport });

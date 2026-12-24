@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPERS_PATH = ROOT / "scripts" / "e2e-extension-smoke.py"
-DEFAULT_BACKEND_PORT = 8765
+DEFAULT_BACKEND_PORT = 0
 DIRECT_MEDIA_KINDS = {"video", "audio", "hls", "dash"}
 PLAY_API_TOKENS = [
     "playurl",
@@ -161,7 +161,8 @@ def task_probe_report(task_probe: dict | None) -> dict:
 def isolated_backend_environment(data_dir: Path, inherited: dict[str, str] | None = None) -> dict[str, str]:
     """Use a throwaway local data root and explicitly disable inherited model credentials."""
 
-    environment = dict(os.environ if inherited is None else inherited)
+    environment = {k: v for k, v in (os.environ if inherited is None else inherited).items()
+                   if not k.startswith(("LEARNNOTE_", "OPENAI_", "ANTHROPIC_", "LLM_"))}
     environment.update({
         "LEARNNOTE_DATA_DIR": str(data_dir.resolve()),
         "LEARNNOTE_DEPLOYMENT_MODE": "desktop",
@@ -192,7 +193,9 @@ def derive_failure_reason(profile: dict) -> str:
 def derive_next_step(profile: dict) -> str:
     reason = profile["failure_reason"]
     if profile["readiness"] == "ready_to_download":
-        return "Start the current-page task; the browser has a downloadable candidate."
+        if (profile.get("task_probe") or {}).get("ready"):
+            return "A download-only task saved local media. Check the browser evidence and download strategies separately."
+        return "The source passed preflight. Start a download-only task to verify local media output."
     if reason == "drm_or_encrypted":
         return "Use a non-DRM source or upload a local video; this tool does not bypass encrypted media."
     if reason == "blob_without_manifest":
@@ -205,6 +208,8 @@ def derive_next_step(profile: dict) -> str:
         return "Inspect the top resource headers/body below; the server may require missing Referer/Origin/cookie or reject direct download."
     if reason == "task_probe_timeout":
         return "The real download-only task did not finish in time; inspect the task diagnostics or rerun with a longer --TaskTimeout."
+    if reason == "pairing_required":
+        return "Pair this browser profile in the selected local workspace before sending a task."
     if reason == "task_create_failed":
         return "The extension could not create the backend task; confirm the local backend and extension are both reachable."
     return "Rerun audit-real-site with -Preflight to test whether the captured candidate is actually downloadable."
@@ -826,6 +831,53 @@ def markdown_report(audits: list[dict], backend: str, gate_failures: list[dict] 
     return "\n".join(lines).rstrip() + "\n"
 
 
+def require_isolated_service(process, backend: str, data_dir: Path) -> None:
+    """Reject a port race or accidental attachment to a different library."""
+    health = helpers.wait_for_json(backend + "/health")
+    actual = (health.get("data_paths") or {}).get("paths", {}).get("data")
+    if (process.poll() is not None or health.get("service") != "learnnote" or not actual
+            or Path(actual).resolve() != data_dir.resolve()
+            or (health.get("extension_pairing") or {}).get("method") != "workspace_code"):
+        raise RuntimeError("The audit could not verify its temporary LearnNote service. No pairing attempted.")
+
+
+def require_isolated_browser(process, debug_port: int, profile_dir: Path) -> None:
+    """Only drive approval in the actual temporary browser started by this run."""
+    endpoint = helpers.debug_json(debug_port, "/json/version")
+    address = urllib.parse.urlsplit(endpoint["webSocketDebuggerUrl"])
+    if (address.scheme != "ws" or address.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or address.port != debug_port or address.username is not None):
+        raise RuntimeError("Unexpected browser endpoint. No pairing attempted.")
+    probe = helpers.CdpWebSocket(endpoint["webSocketDebuggerUrl"])
+    try:
+        arguments = probe.call("Browser.getBrowserCommandLine").get("arguments", [])
+    finally:
+        probe.close()
+    profiles = [Path(arg.partition("=")[2]).resolve() for arg in arguments if arg.startswith("--user-data-dir=")]
+    if process.poll() is not None or profiles != [profile_dir.resolve()]:
+        raise RuntimeError("The audit could not verify its temporary browser. No pairing attempted.")
+
+
+def establish_audit_pairing(cdp, args, *, backend: str, service, data_dir: Path,
+                            browser, debug_port: int, profile_dir: Path):
+    if not (args.task_probe or args.preflight):
+        return
+    require_isolated_service(service, backend, data_dir)
+    if args.profile_dir or args.keep_browser or args.interactive_login:
+        if not args.interactive_login:
+            raise RuntimeError("Retained or user-selected browser profiles need manual pairing. "
+                               "Use --interactive-login to pair the temporary workspace, or omit --profile-dir and --keep-browser.")
+        print(f"Open {backend}/#settings?tab=extension and pair this temporary workspace in the extension. "
+              "Enter the code only in LearnNote, never in this terminal.")
+        input("After pairing in the browser press Enter to continue. ")
+        result = helpers.eval_service_worker(cdp, f"async () => ({{ok: await sendBackendHeartbeat({json.dumps(backend)})}})")
+        if not result.get("ok"):
+            raise RuntimeError("This browser has not been paired with the temporary workspace. No task was sent.")
+        return
+    require_isolated_browser(browser, debug_port, profile_dir)
+    helpers.pair_isolated_extension(cdp, debug_port, backend)
+
+
 def preflight_current_page(cdp, backend: str, tab_id: int, resources: list[dict], probe_limit: int) -> dict:
     expression = f"""
 async () => {{
@@ -871,9 +923,10 @@ def start_download_task_probe(cdp, backend: str, tab_id: int, resources: list[di
 async () => {{
   const tab = await chrome.tabs.get({int(tab_id)});
   const cookies = await chrome.cookies.getAll({{ url: tab.url || "" }}).catch(() => []);
-  const res = await fetch({json.dumps(f"{backend}/api/tasks/from-current-page")}, {{
+  const target = {json.dumps(f"{backend}/api/tasks/from-current-page")};
+  const res = await sendPaired(target, headers => fetch(target, {{
     method: "POST",
-    headers: {{ "Content-Type": "application/json" }},
+    headers, redirect:"error", credentials:"omit",
     body: JSON.stringify({{
       mode: "download_only",
       page_url: tab.url || "",
@@ -897,8 +950,8 @@ async () => {{
         summary_depth: "brief"
       }}
     }})
-  }});
-  return await res.json();
+  }}));
+  return await backendJsonResponse(res, "Task creation failed");
 }}
 """
         payload = helpers.eval_service_worker(cdp, expression, timeout=30)
@@ -925,6 +978,8 @@ async () => {{
 }}
 """
         payload = helpers.eval_service_worker(cdp, expression)
+    if payload.get("status") == 401:
+        return {"ready": False, "error_code": "pairing_required", "error_detail": "User pairing is required."}
     if payload.get("error") or not payload.get("task_id"):
         return {"ready": False, "error_code": "task_create_failed", "error_detail": payload.get("error") or json.dumps(payload, ensure_ascii=False)}
     deadline = time.time() + max(1, timeout_seconds)
@@ -956,6 +1011,8 @@ def run_ytdlp_metadata_probe(url: str, timeout_seconds: float = 45) -> dict:
         helpers.project_python(),
         "-m",
         "yt_dlp",
+        "--ignore-config",
+        "--no-cache-dir",
         "--simulate",
         "--skip-download",
         "--no-warnings",
@@ -1028,6 +1085,10 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
+    if ((args.profile_dir or args.keep_browser) and (args.preflight or args.task_probe)
+            and not args.interactive_login):
+        parser.error("A retained or existing browser profile requires --interactive-login for manual pairing. "
+                     "Use a disposable profile for unattended checks.")
     browser = helpers.browser_path(args.browser)
     if not browser:
         raise RuntimeError(f"{args.browser} executable not found. Set LEARNNOTE_E2E_BROWSER.")
@@ -1038,9 +1099,8 @@ def main() -> None:
     if args.backend_port <= 0:
         args.backend_port = helpers.free_port()
     elif helpers.port_is_open(args.backend_port):
-        replacement = helpers.free_port()
-        print(f"INFO backend port {args.backend_port} is busy; using {replacement} for this audit run.")
-        args.backend_port = replacement
+        raise RuntimeError("The requested backend port is already occupied. This audit never pairs an existing "
+                           "workspace. Pair existing services manually before use. Pass --backend-port 0 for an isolated run.")
     backend = f"http://127.0.0.1:{args.backend_port}"
     python = helpers.project_python()
     out_dir = Path(args.output_dir).expanduser().resolve() if args.output_dir else ROOT / "data" / "test-runs" / "site-audits" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1050,17 +1110,23 @@ def main() -> None:
     profile_dir = Path(args.profile_dir).expanduser().resolve() if args.profile_dir else Path(tempfile.mkdtemp(prefix="learnnote-site-audit-profile-"))
     profile_dir.mkdir(parents=True, exist_ok=True)
     backend_data_dir = Path(tempfile.mkdtemp(prefix="learnnote-site-audit-data-"))
-    print(f"Browser profile: {profile_dir}")
+    print("Using an isolated temporary browser profile." if owns_profile else "Using the explicitly selected browser profile.")
 
     backend_process: subprocess.Popen | None = None
     browser_process: subprocess.Popen | None = None
     cdp = None
     try:
+        environment = isolated_backend_environment(backend_data_dir)
+        environment["LEARNNOTE_BACKEND_ORIGIN"] = backend
+        (backend_data_dir / "config").mkdir()
+        (backend_data_dir / "config/update-preferences.json").write_text(
+            json.dumps({"auto_check": False, "auto_download": False}), encoding="utf-8")
         backend_process = helpers.start_process(
-            [python, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(args.backend_port)],
+            [python, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(args.backend_port),
+             "--no-proxy-headers"],
             cwd=ROOT / "backend",
             log_path=log_dir / "backend.log",
-            env=isolated_backend_environment(backend_data_dir),
+            env=environment,
         )
         helpers.wait_for_json(f"{backend}/health")
 
@@ -1076,12 +1142,15 @@ def main() -> None:
             "--no-first-run",
             "--disable-first-run-ui",
             "--new-window",
-            args.urls[0],
+            *(["--enable-automation"] if owns_profile and not args.keep_browser and not args.interactive_login else []),
+            "about:blank",
         ])
         helpers.wait_for_debug(debug_port)
         service_worker = helpers.wait_for_service_worker(debug_port)
         cdp = helpers.CdpWebSocket(service_worker["webSocketDebuggerUrl"])
         cdp.call("Runtime.enable")
+        establish_audit_pairing(cdp, args, backend=backend, service=backend_process, data_dir=backend_data_dir,
+                                browser=browser_process, debug_port=debug_port, profile_dir=profile_dir)
         tab_ids = helpers.open_extension_tabs(cdp, args.urls)
 
         if args.interactive_login:
@@ -1135,7 +1204,7 @@ def main() -> None:
             profile = evidence.get("profile") or {}
             missing = profile.get("missing_steps") or evidence["missing"]
             print(
-                f"AUDIT {url}: readiness={profile.get('readiness', 'unknown')} "
+                f"AUDIT {redact_url(url)}: readiness={profile.get('readiness', 'unknown')} "
                 f"reason={profile.get('failure_reason') or '-'} "
                 f"resources={len(context.get('resources') or [])} "
                 f"cookies={context.get('cookie_count', 0)} missing={','.join(missing) or '-'}"
@@ -1170,9 +1239,13 @@ def main() -> None:
         if not args.keep_browser:
             helpers.stop_process(browser_process)
         helpers.stop_process(backend_process)
-        shutil.rmtree(backend_data_dir, ignore_errors=True)
+        owned = [(backend_data_dir, "learnnote-site-audit-data-")]
         if owns_profile and not args.keep_browser:
-            shutil.rmtree(profile_dir, ignore_errors=True)
+            owned.append((profile_dir, "learnnote-site-audit-profile-"))
+        for directory, prefix in owned:
+            target = directory.resolve()
+            if target.parent == Path(tempfile.gettempdir()).resolve() and target.name.startswith(prefix) and not directory.is_symlink():
+                shutil.rmtree(directory, ignore_errors=True)
 
 
 if __name__ == "__main__":

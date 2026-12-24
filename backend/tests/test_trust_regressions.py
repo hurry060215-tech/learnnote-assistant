@@ -34,9 +34,11 @@ class TrustRegressions(unittest.TestCase):
         self.assertNotIn("private-script", text)
 
     def test_background_heartbeat_survives_a_delayed_two_minute_tick(self):
-        from app.main import health_payload
+        from app.main import DATA_DIR, health_payload
+        from app import extension_pairing
         for elapsed, connected in ((74, True), (121, True), (299, True), (301, False)):
-            with patch("app.main._extension_heartbeat_at", 1000), patch("app.main.time.monotonic", return_value=1000 + elapsed):
+            with patch.object(extension_pairing, "_heartbeats", {(DATA_DIR, "test"): (1000, "0.2.25", 1, float("inf"))}), \
+                    patch("app.main.time.monotonic", return_value=1000 + elapsed):
                 self.assertEqual(health_payload()["extension_connected"], connected)
 
     def setUp(self):

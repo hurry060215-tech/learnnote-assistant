@@ -43,8 +43,10 @@ function element() {
   };
 }
 
-export async function createSidepanelHarness({ contexts = [], preflight = null, start = null, starts = [], startDelayMs = 0, health = null, focus = null, tabs = [], healthByUrl = null, healthDelayMs = 0, fetchOverride = null, stored = {}, permissions = {}, locale = "zh-CN", missingMessages = [], beforeLoad = null } = {}) {
+export async function createSidepanelHarness({ contexts = [], preflight = null, start = null, starts = [], startDelayMs = 0, health = null, focus = null, tabs = [], healthByUrl = null, healthDelayMs = 0, fetchOverride = null, stored = {}, paired = true, permissions = {}, locale = "zh-CN", missingMessages = [], beforeLoad = null } = {}) {
   const selectors = [
+    "#workspacePicker", "#workspaceChoices", "#workspaceAddress", "#workspaceFeedback", "#selectWorkspace",
+    "#pairingCard", "#pairingCode", "#confirmPairing", "#pairingStatus",
     "#connectionCard", "#connectionTitle", "#connectionDetail", "#openClientButton", "#openClientBrand", "#clientInstallHelp",
     "#refreshButton", "#platformLabel", "#playingBadge", "#videoTitle", "#videoMeta", "#integrityGrid",
     "#candidateCount", "#durationValue", "#estimateValue", "#preflightMessage", "#modeDescription", "#actionDestination", "#modelDataDetail", "#sendButton", "#sendButtonLabel",
@@ -54,7 +56,7 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
     "#modelReadiness", "#modelReadinessText", "#configureModelButton",
     "#sourcePreviewCard", "#sourcePreviewContent", "#sourcePreviewCount", "#subtitleSearch", "#sourceSeekStatus",
     "#learningRangeSummary", "#learningRangeMode", "#learningRangeOptions", "#learningRangeStart", "#learningRangeEnd",
-    "#learningRangeStatus", "#learningChapterHint", "#useCurrentPositionAsRangeEnd",
+    "#learningRangeStatus", "#learningChapterHint", "#useCurrentPositionAsRangeStart", "#useCurrentPositionAsRangeEnd",
     "#permissionDetails", "#permissionList", "#permissionStatus"
   ];
   const elements = new Map(selectors.map(selector => [selector, element()]));
@@ -98,7 +100,7 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
     console,
     Date,
     URL,
-    AbortController,
+    AbortController, TextDecoder, navigator: { userAgent:"Edg/123" },
     document: documentStub,
     location: { href: "chrome-extension://learnnote/sidepanel.html" },
     window: { addEventListener() {}, open() { return true; } },
@@ -114,13 +116,11 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
       }
       if (String(url).endsWith("/health")) {
         if (healthDelayMs) await new Promise(resolve => setTimeout(resolve, healthDelayMs));
-        if (healthByUrl) { const value = healthByUrl[String(url)]; if (!value) throw new Error("offline"); return {ok:true,json:async()=>value}; }
+        if (healthByUrl) { const value = healthByUrl[String(url)]; if (!value) throw new Error("offline"); return {ok:true,json:async()=>({extension_pairing:{method:"workspace_code"},extension_paired:paired,...value})}; }
         if (health instanceof Error) throw health;
-        return { ok: true, json: async () => health || ({ service: "learnnote", app_version: "0.2.3", backend_version: "0.2.3", protocol_version: 1 }) };
+        return { ok: true, json: async () => ({ extension_pairing:{method:"workspace_code"},extension_paired:paired, ...(health || { service: "learnnote", app_version: "0.2.3", backend_version: "0.2.3", protocol_version: 1 }) }) };
       }
-      if (String(url).endsWith("/api/pairing/issue")) {
-        return { ok: true, json: async () => ({token:'test-pair',expires_at:Date.now()/1000+300}) };
-      }
+      if (String(url).endsWith("/api/extension/heartbeat")) return {ok:true, json:async()=>({ok:true, extension_connected:true, protocol_version:1})};
       if (String(url).endsWith("/api/desktop/focus")) {
         return { ok: true, json: async () => focus || ({ ok: false, available: false, focused: false }) };
       }
@@ -137,7 +137,16 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
     },
     chrome: {
       i18n: { getUILanguage: () => locale, getMessage: key => missingMessages.includes(key) ? "" : catalog[key]?.message || "" },
-      storage: { local: { async get(defaults) { return { ...defaults, ...stored }; }, async set(value) { storageWrites.push(value); } } },
+      storage: { local: {
+        async get(defaults) {
+          const key = Object.keys(defaults).find(key => key.startsWith("workbenchGrant:"));
+          const fixture = key && paired ? { [key]: { token:"test-pair", expiresAt:Date.now()+600000 } } : {};
+          return { ...defaults, ...fixture, ...stored };
+        },
+        async set(value) { storageWrites.push(value); Object.assign(stored, value); },
+        async setAccessLevel(options) { if (options.accessLevel !== "TRUSTED_CONTEXTS") throw Error("Unrestricted grant store"); },
+        async remove(key) { delete stored[key]; }
+      } },
       tabs: { async query() { return tabs; }, async create(options) { openedTabs.push(options); return options; }, async update(id, options) { updatedTabs.push({id, ...options}); return options; } },
       permissions: {
         async getAll() { return { origins: permissions.origins || [] }; },
@@ -158,6 +167,7 @@ export async function createSidepanelHarness({ contexts = [], preflight = null, 
         }
       },
       runtime: {
+        id:"a".repeat(32), getManifest:()=>({ version:"0.2.26" }),
         onMessage: { addListener(listener) { runtimeListeners.push(listener); } },
         async sendMessage(message) {
           sentMessages.push(message);

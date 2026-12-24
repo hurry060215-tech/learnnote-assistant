@@ -51,7 +51,7 @@ for (const item of matrix()) {
     assert.equal(h.api.getState().clientConnected, false, "Preview must render before releasing health");
     assert.equal(h.elements.get("#sendButton").disabled, true);
     assert(h.elements.get("#sourcePreviewContent").innerHTML.includes(FIXTURE.subtitle));
-    assert.deepEqual(h.calls, ["permissions", "storage", "context"]);
+    assert.deepEqual(h.calls, ["permissions", "storage", "context", "storage"], "The grant lookup is local and does not delay the preview");
   } finally { await h.connect(); }
   previewReady(h);
   assert.equal(h.elements.get("#sendButton").disabled, false);

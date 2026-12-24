@@ -2,20 +2,23 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
+import tempfile
 from pathlib import Path
 from typing import Any
 from .ocr_runtime import create_ocr_engine
+from .pdf_process import run_pdf_worker
+from .pdf_raster import OCR_MAX_PAGES, OCR_PAGE_LIMIT, read_pixels, selected_pages
 
 
 OCR_SCHEMA_VERSION = 1
 OCR_ENGINE = "rapidocr-onnxruntime-1.4.4"
-OCR_PAGE_LIMIT = 24
-OCR_MAX_PAGES = 500
 
 
 def ocr_available() -> bool:
-    return bool(importlib.util.find_spec("fitz") and importlib.util.find_spec("rapidocr_onnxruntime"))
+    return all(importlib.util.find_spec(name) for name in
+               ("pypdfium2", "pypdfium2_raw", "rapidocr_onnxruntime", "numpy"))
 
 
 def _confidence(value):
@@ -76,34 +79,39 @@ def summarize_ocr(pages: list, page_count: int, *, engine: str = "", failed_page
                        + " OCR 结果未核验；置信度不等于准确率，请对照原始 PDF。"}
 
 
+def _unavailable() -> dict[str, Any]:
+    return {"schema_version": OCR_SCHEMA_VERSION, "status": "unavailable", "engine": OCR_ENGINE,
+            "pages": [], "warning": "扫描件识别需要本机安装 PDFium 和 RapidOCR 组件。原始 PDF 仍可查看。"}
+
+
 def ocr_pdf(path: Path, *, page_limit: int = OCR_PAGE_LIMIT, completed_pages=(), engine=None) -> dict[str, Any]:
     if not Path(path).is_file():
         raise ValueError("pdf_source_missing")
     if engine is None:
         if not ocr_available():
-            return {"schema_version": OCR_SCHEMA_VERSION, "status": "unavailable", "engine": OCR_ENGINE, "pages": [], "warning": "扫描 PDF OCR 需要可选的 PyMuPDF 和 RapidOCR 组件。"}
+            return _unavailable()
         engine = create_ocr_engine()
-    try:
-        import fitz
-        from PIL import Image
-        import numpy as np
-    except ImportError:
-        return {"schema_version": OCR_SCHEMA_VERSION, "status": "unavailable", "engine": OCR_ENGINE, "pages": [], "warning": "扫描 PDF OCR 需要可选的 PyMuPDF、Pillow 和 NumPy 组件。"}
+    if not importlib.util.find_spec("numpy") or not importlib.util.find_spec("pypdfium2"):
+        return _unavailable()
+
+    completed = sorted({int(n) for n in completed_pages if 1 <= int(n) <= OCR_MAX_PAGES})
+    limit = min(OCR_PAGE_LIMIT, max(1, int(page_limit)))
     pages, failed = [], []
-    with fitz.open(str(path)) as document:
-        total_pages = len(document)
-        if not 1 <= total_pages <= OCR_MAX_PAGES:
-            raise ValueError("pdf_page_limit_exceeded")
-        completed = {int(number) for number in completed_pages}
-        selected = [number for number in range(1, total_pages + 1) if number not in completed][:min(OCR_PAGE_LIMIT, max(1, int(page_limit)))]
-        for number in selected:
+    with tempfile.TemporaryDirectory(prefix="learnnote-pdf-ocr-") as directory:
+        root = Path(directory)
+        try:
+            response = run_pdf_worker(Path(path), root, ["--raster", str(limit), json.dumps(completed)])
+        except ValueError as error:
+            if str(error) == "pdf_renderer_unavailable":
+                return _unavailable()
+            raise
+        if not isinstance(response, dict) or not isinstance(response.get("sizes"), dict):
+            raise ValueError("material_ocr_invalid_result")
+        total_pages = response.get("page_count")
+        for number in selected_pages(total_pages, limit, completed):
             try:
-                page = document.load_page(number - 1)
-                # Bound raster memory even for unusually large PDF page dimensions.
-                scale = min(1.6, 2400 / max(page.rect.width, page.rect.height, 1))
-                pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-                image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-                raw, _ = engine(np.asarray(image))
+                pixels = read_pixels(root, number, response["sizes"][str(number)])
+                raw, _ = engine(pixels)
                 lines = []
                 for bbox, text, confidence in (raw or [])[:300]:
                     value = str(text or "").strip()

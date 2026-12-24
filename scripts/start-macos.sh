@@ -20,7 +20,7 @@ URL="http://127.0.0.1:${PORT}"
 OUT_LOG="${LEARNNOTE_DATA_DIR}/logs/backend-${PORT}.out.log"
 ERR_LOG="${LEARNNOTE_DATA_DIR}/logs/backend-${PORT}.err.log"
 
-"${VENV_DIR}/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port "${PORT}" >"${OUT_LOG}" 2>"${ERR_LOG}" &
+"${VENV_DIR}/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port "${PORT}" --no-proxy-headers >"${OUT_LOG}" 2>"${ERR_LOG}" &
 BACKEND_PID=$!
 
 cleanup() {

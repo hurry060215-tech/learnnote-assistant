@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LearnNote</title>
     <link rel="icon" type="image/png" sizes="32x32" href="icons/icon32.png">
-    <link rel="stylesheet" href="sidepanel.css?v=0.2.25">
+    <link rel="stylesheet" href="sidepanel.css?v=0.2.26">
   </head>
   <body>
     <header class="app-header">
@@ -24,6 +24,25 @@
         <div><strong id="connectionTitle"><span data-i18n="ui_connecting_to_the_client">正在连接客户端</span></strong><small id="connectionDetail"><span data-i18n="ui_learnnote_must_be_running_on_this_computer">LearnNote 需要在本机运行</span></small></div>
         <button id="openClientButton" type="button" data-i18n="openClient">打开工作台</button>
         <a id="clientInstallHelp" class="client-install-help" href="https://hurry060215-tech.github.io/learnnote-assistant/#download" target="_blank" rel="noopener noreferrer" data-i18n="installClient">首次使用？下载客户端安装包</a>
+      </section>
+
+      <details id="workspacePicker" class="extension-options" hidden>
+        <summary data-i18n="workspace_switch">连接其他工作台</summary>
+        <select id="workspaceChoices" hidden aria-label="选择工作台" data-i18n-aria="workspace_choose"></select>
+        <label for="workspaceAddress" data-i18n="workspace_address">填写「存储与连接」中的工作台地址</label>
+        <input id="workspaceAddress" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8766" data-i18n-placeholder="workspace_example">
+        <button id="selectWorkspace" class="secondary-button" type="button" data-i18n="workspace_use">连接此地址</button>
+        <p id="workspaceFeedback" role="status"></p>
+      </details>
+
+      <section id="pairingCard" class="pairing-card" aria-labelledby="pairingCodeLabel" hidden>
+        <p id="pairingInstructions" data-i18n="pairing_intro">在工作台点「生成配对码」，回到这里输入 8 位数字。</p>
+        <label id="pairingCodeLabel" for="pairingCode" data-i18n="pairing_code">一次性配对码</label>
+        <div class="pairing-controls">
+          <input id="pairingCode" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="pairingInstructions pairingStatus">
+          <button id="confirmPairing" class="primary-button" type="button" data-i18n="pairing_confirm">配对</button>
+        </div>
+        <p id="pairingStatus" role="status"></p>
       </section>
 
       <section class="video-card" aria-labelledby="videoTitle">
@@ -68,6 +87,32 @@
           <button type="button" data-processing-mode="deep" role="radio" aria-checked="false" tabindex="-1"><strong data-i18n="visualNote">图文笔记</strong></button>
         </div>
         <div id="modelReadiness" class="model-readiness" hidden><span id="modelReadinessText"></span><button type="button" id="configureModelButton" data-client-view="settings" hidden><span data-i18n="ui_set_up_model">设置模型</span></button></div>
+        <details id="learningRangeOptions" class="extension-options">
+          <summary><span id="learningRangeSummary" data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
+          <select id="learningRangeMode" aria-label="学习范围" data-i18n-aria="range_mode_label" aria-describedby="learningChapterHint learningRangeStatus">
+            <option value="whole" data-i18n="range_whole">完整视频</option>
+            <option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option>
+            <option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option>
+            <option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option>
+            <option value="chapter" data-i18n="range_current_chapter">当前章节</option>
+            <option value="custom" data-i18n="range_custom">自定义起止时间</option>
+          </select>
+          <p id="learningChapterHint" role="status"></p>
+          <p id="rangeFormat" data-i18n="range_time_format">可填秒数或视频时间，如 65、01:05、1:02:03。</p>
+          <div class="generation-fields">
+            <div>
+              <label for="learningRangeStart" data-i18n="range_start_time">开始时间</label>
+              <input id="learningRangeStart" type="text" autocomplete="off" spellcheck="false" placeholder="00:00" aria-describedby="rangeFormat learningRangeStatus">
+            </div>
+            <div>
+              <label for="learningRangeEnd" data-i18n="range_end_time">结束时间</label>
+              <input id="learningRangeEnd" type="text" autocomplete="off" spellcheck="false" placeholder="视频末尾" data-i18n-placeholder="ui_end_of_the_current_video" aria-describedby="rangeFormat learningRangeStatus">
+            </div>
+            <button id="useCurrentPositionAsRangeStart" class="secondary-button" type="button" data-i18n="range_here_start">以当前为起点</button>
+            <button id="useCurrentPositionAsRangeEnd" class="secondary-button" type="button" data-i18n="range_here_end">以当前为终点</button>
+          </div>
+          <p id="learningRangeStatus" role="status"></p>
+        </details>
         <p id="actionDestination" class="action-destination" hidden></p>
         <button id="sendButton" class="primary-button" type="button" aria-describedby="actionDestination" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
@@ -81,13 +126,6 @@
           <span id="handoffPercent" hidden>0%</span>
         </div>
         <button id="openTaskButton" class="secondary-button" type="button" hidden><span data-i18n="openTask">在客户端查看任务</span></button>
-        <details id="learningRangeOptions" class="extension-options"><summary><span id="learningRangeSummary" data-i18n="ui_study_a_section_optional">只学习一段（可选）</span></summary>
-          <label for="learningRangeMode" data-i18n="range_mode_label">学习范围</label><select id="learningRangeMode"><option value="whole" data-i18n="range_whole">完整视频</option><option value="current5" data-i18n="range_current_5">当前位置起 5 分钟</option><option value="current15" data-i18n="range_current_15">当前位置起 15 分钟</option><option value="current30" data-i18n="range_current_30">当前位置起 30 分钟</option><option value="chapter" data-i18n="range_current_chapter">当前章节（需要原始章节线索）</option><option value="custom" data-i18n="range_custom">自定义起止时间</option></select><p id="learningChapterHint" class="muted" role="status"></p><div class="generation-fields"><label for="learningRangeStart"><span data-i18n="ui_start_seconds">开始（秒）</span><input id="learningRangeStart" type="number" min="0" step="any" placeholder="0"></label><label for="learningRangeEnd"><span data-i18n="ui_end_seconds">结束（秒）</span><input id="learningRangeEnd" type="number" min="0.1" step="any" placeholder="当前视频末尾" data-i18n-placeholder="ui_end_of_the_current_video"></label></div>
-          <button id="useCurrentPositionAsRangeEnd" class="secondary-button" type="button"><span data-i18n="ui_use_current_playback_position_as_the_end">用当前播放位置填结束</span></button>
-          <p class="muted"><span data-i18n="ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_">点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。</span></p>
-          <p id="learningRangeStatus" role="status"></p>
-        </details>
-
         <details id="permissionDetails" class="extension-options">
           <summary><span data-i18n="ui_site_permissions_and_data_flow">站点权限与数据流</span></summary>
           <p class="muted"><span data-i18n="ui_opening_the_panel_reads_subtitle_and_player_evidence_from_the_">打开侧栏时读取当前标签的字幕与播放器线索；媒体预检和任务发送只对已授权站点进行。撤销后会清除该站点缓存并停止后续捕获。</span></p>
@@ -166,7 +204,7 @@
     <script src="i18n.js"></script>
     <script src="sidepanel-progress.js"></script>
     <script src="backend-transport.js"></script>
-    <script src="sidepanel.js?v=0.2.25"></script>
+    <script src="sidepanel.js?v=0.2.26"></script>
     <script src="community-source.js"></script>
     <script src="sidepanel-community.js"></script>
   </body>

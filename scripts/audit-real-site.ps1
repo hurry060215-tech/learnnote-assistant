@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true, Position = 0)]
   [string[]]$Url,
-  [int]$BackendPort = 8765,
+  [int]$BackendPort = 0,
   [int]$DebugPort = 0,
   [ValidateSet("chrome", "edge")]
   [string]$Browser = "edge",

@@ -6,6 +6,7 @@ import math
 import re
 
 from . import APP_VERSION
+from .attempt_status import project_attempts
 from .diagnostic_fields import (STATUSES, PHASES, choice, mapping, recorded,
                                 summary_subset, display)
 
@@ -24,7 +25,7 @@ STAGE_STATUSES = frozenset("completed failed cancelled skipped".split())
 EVENT_STAGES = frozenset("configuration client_import client_init grounding_repair grounding_validation vision_batch vision_cache vision_merge text_summary summary provider_compatibility".split())
 REQUEST_STAGES = frozenset("text_summary vision_merge vision_batch grounding_repair".split())
 EVENT_CODES = frozenset("ok success cache_hit api_error mojibake_blocked missing_api_key missing_openai_sdk client_init_failed repair_required repaired partial_recovery rejected llm_unavailable offline_fixture unclassified partial_vision_failure provider_error".split())
-ISSUES = frozenset("empty_note duration_mismatch unsupported_quantity unsupported_terms unsupported_example_section empty_repair".split())
+ISSUES = frozenset("empty_note duration_mismatch unsupported_quantity unsupported_terms unsupported_example_section spoken_negation_changed empty_repair".split())
 REPAIRS = frozenset("required repaired partial_recovery rejected api_error".split())
 ERROR_CATEGORIES = frozenset([f"HTTP {status}" for status in (400, 401, 403, 404, 408, 413, 422, 429, 500, 502, 503, 504)] + ["insufficient_quota", "timeout", "vision_input_rejected", "authentication_failed", "provider_error"])
 LIMITS = [
@@ -113,6 +114,7 @@ def _timings(task):
     version = value.get("schema_version")
     if type(version) is not int or version not in {1, 2} or value.get("task_id", task.id) != task.id:
         return {"availability": "unavailable", "attempts": []}
+    value = project_attempts(value, recorded(task, "status"), recorded(task, "retry_count"))
     attempts = value.get("attempts") if version == 2 else [{"stages": value.get("stages")}]
     current = value.get("current_attempt_id")
     if not isinstance(attempts, list):
@@ -137,7 +139,7 @@ def _timings(task):
                          "duration_ms": number(saved.get("duration_ms"), 7 * 24 * 3600 * 1000) if status != "skipped" else None})
         result["attempts"].append({"position": len(result["attempts"]) + 1,
             "current": identity == current if version == 2 and isinstance(current, str) and current else None,
-            "status": choice(attempt.get("status"), STAGE_STATUSES | {"running"}), "stages": rows})
+            "status": choice(attempt.get("status"), STAGE_STATUSES | {"running", "interrupted"}), "stages": rows})
     return result
 
 

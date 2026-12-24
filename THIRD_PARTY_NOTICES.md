@@ -14,17 +14,24 @@ project and installed package.
 
 | Component | Use in LearnNote | Upstream | License |
 | --- | --- | --- | --- |
-| FFmpeg | Media probing, remuxing, audio extraction, frame extraction, HLS/DASH processing | <https://ffmpeg.org/> | The bundled Windows 7.1 Gyan essentials build reports `--enable-gpl --enable-version3` and is GPL v3 or later |
-| imageio-ffmpeg | Locates and can provide an FFmpeg executable when a system FFmpeg is unavailable | <https://github.com/imageio/imageio-ffmpeg> | BSD 2-Clause for the Python package; bundled FFmpeg executables retain the applicable FFmpeg license |
+| FFmpeg 8.1.4 | Shared media libraries, FFmpeg and FFprobe for Windows | <https://ffmpeg.org/> | LGPL-2.1-or-later for this configuration |
+| PyAV 18.1.0 | Local audio and frame decoding, linked to the same libraries on Windows | <https://github.com/PyAV-Org/PyAV> | BSD-3-Clause for the Python binding |
+| OpenH264 2.7.0 | H.264 encoding from source | <https://github.com/cisco/openh264> | BSD-2-Clause |
+| dav1d 1.5.5 | AV1 decoding | <https://code.videolan.org/videolan/dav1d> | BSD-2-Clause and additional file notices in the upstream archive |
+| libxml2 2.15.4 | XML parser for DASH playlists | <https://gitlab.gnome.org/GNOME/libxml2> | MIT-style. See the source archive for individual file notices. |
+| zlib 1.3.2 | Lossless data compression | <https://www.zlib.net/> | Zlib |
+| imageio-ffmpeg | Fallback for source environments | <https://github.com/imageio/imageio-ffmpeg> | BSD-2-Clause for the Python wrapper. Prebuilt executables have separate licenses and are excluded from the Windows package. |
 | yt-dlp | Resolves and downloads media that the user is authorized to access | <https://github.com/yt-dlp/yt-dlp> | The Unlicense for the source/Python distribution used by LearnNote |
 | Pillow | Image decoding, resizing, frame grids, and exports | <https://python-pillow.github.io/> | MIT-CMU (HPND-style) |
 
-The bundled executable's GPLv3 text and corresponding-source references are
-included under `third_party/`. The release audit rejects an FFmpeg binary built
-with `--enable-nonfree`. Redistributors must repeat that audit when replacing
-the binary. LearnNote does not grant rights to download or process third-party
-media; users and redistributors remain responsible for authorization and
-applicable website terms.
+The MinGW-w64 toolchain includes [Winpthreads](third_party/licenses/toolchain/winpthreads-COPYING.txt) and GCC runtime components. The [GCC Runtime Library Exception](third_party/licenses/toolchain/GCC-Runtime-Library-Exception-3.1.txt) accompanies the [GPLv3 text](third_party/licenses/GPL-3.0.txt).
+
+The [media distribution record](third_party/FFMPEG_SOURCE.md) identifies
+the deployed files, the bundled source archives, upstream license texts and
+instructions for rebuilding or replacing the libraries. Windows packages omit
+the separate OpenCV VideoIO FFmpeg plugin. Source environments and independently
+installed tools have their own license terms. Only process material you are
+authorized to use.
 
 The upstream yt-dlp project documents different licensing for some of its
 standalone release artifacts, including GPL-covered PyInstaller executables.
@@ -47,13 +54,30 @@ terms, privacy policies, retention rules, and geographic restrictions. A model
 being selectable in LearnNote does not mean that LearnNote redistributes or
 licenses that model.
 
+## Historical PDF renderer
+
+Windows versions 0.2.23 through 0.2.25 included PyMuPDF 2.1, which is offered
+under [AGPL or a commercial license](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright).
+Current builds exclude PyMuPDF and its fitz compatibility name. Review the terms
+of earlier packages separately before redistributing them.
+
 ## Optional local OCR
 
 | Component | Use | Upstream | Declared license |
 | --- | --- | --- | --- |
+| pypdfium2 5.16.0 | Bindings in the isolated PDF renderer | [Release and licensing](https://pypi.org/project/pypdfium2/5.16.0/) | Apache-2.0 OR BSD-3-Clause |
+| PDFium 161.0.8216.0 | Render scanned pages for local OCR | [PDFium](https://pdfium.googlesource.com/pdfium/) | [BSD-style license from this wheel](third_party/licenses/pypdfium2/BUILD_LICENSES/pdfium.txt) and the bundled dependency notices |
 | RapidOCR ONNX Runtime 1.4.4 | Local frame text recognition and bundled OCR model files | <https://github.com/RapidAI/RapidOCR> | Apache-2.0 (distribution metadata) |
 | ONNX Runtime | CPU inference for the OCR lane | <https://github.com/microsoft/onnxruntime> | MIT |
 | OpenCV Python | Local OCR image preprocessing | <https://github.com/opencv/opencv-python> | Apache 2.0; bundled dependencies retain their own notices |
+
+The pypdfium2 Python files identify copyright 2026 geisserml
+<geisserml@gmail.com>. See the [wrapper licenses](third_party/licenses/pypdfium2/LICENSES/)
+and the [PDFium and component notices](third_party/licenses/pypdfium2/BUILD_LICENSES/).
+Both directories reproduce the wheel's full notice inventory, including
+notices for build variants and platforms. Inclusion of a notice alone does
+not indicate that all those variants were compiled into this application.
+The [PDF OCR notes](https://github.com/hurry060215-tech/learnnote-assistant/blob/main/docs/PDF_OCR.md) record the source and package checks.
 
 The optional OCR environment is declared in `backend/requirements.ocr.txt` and
 tested on Python 3.12. Distribution notices and model files must accompany
@@ -63,8 +87,9 @@ and never uploads frames by itself.
 ## Optional benchmark observer
 
 `scripts/requirements.benchmark.txt` pins psutil 7.2.2 for opt-in synthetic
-process-tree measurements only. It is not an application dependency or bundled
-runtime component. [Official release](https://pypi.org/project/psutil/7.2.2/),
+process-tree measurements. The Windows build explicitly excludes psutil and
+checks the staged tree for native extensions. Some earlier packages included
+psutil even though it was not a declared runtime dependency. [Official release](https://pypi.org/project/psutil/7.2.2/),
 [upstream source and BSD-3-Clause license](https://github.com/giampaolo/psutil).
 
 ## Application runtime components
@@ -81,7 +106,7 @@ runtime component. [Official release](https://pypi.org/project/psutil/7.2.2/),
 | PyWebView | Windows desktop application shell | <https://github.com/r0x0r/pywebview> | BSD 3-Clause |
 | python-docx | Editable Word `.docx` note export | <https://github.com/python-openxml/python-docx> | MIT |
 | ReportLab | Print-ready local PDF note export | <https://www.reportlab.com/opensource/> | BSD 3-Clause |
-| pypdf 6.21.4 | Local text extraction from text-based PDF learning materials | <https://github.com/py-pdf/pypdf> | BSD 3-Clause |
+| pypdf 7.2.0 | Local text extraction from text-based PDF learning materials | [Release](https://pypi.org/project/pypdf/7.2.0/) | [BSD 3-Clause](third_party/licenses/pypdf-LICENSE.txt) |
 | markdown-it-py | CommonMark inline link parsing for local document exports | <https://github.com/executablebooks/markdown-it-py> | MIT; includes the upstream markdown-it MIT notice |
 | mdurl | Markdown parser URL utilities | <https://github.com/executablebooks/mdurl> | MIT; includes the upstream Node URL notice |
 | FSRS | Local spaced-repetition scheduling and review state | <https://github.com/open-spaced-repetition/py-fsrs> | MIT |

@@ -8,12 +8,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from .models import TranscriptResult
+from .attempt_status import project_attempts
 from functools import partial
 
 from .pipeline_timing import emit_timing, take_attempt_timing
 from .draft_sections import draft_sections_document, temporal_outline_markdown
 from .observability import read_task_events, record_task_event
-from .storage import atomic_write_text, read_json, task_dir, write_json
+from .storage import atomic_write_text, get_task, publish_attempt_diagnostics, read_json, task_dir, write_json
 # Use the same RLock as read_json/write_json for complete metadata transactions.
 from .storage import _lock as _task_data_lock
 from .text_cleanup import canonicalize_unicode_text, redact_sensitive_url_values
@@ -82,6 +83,10 @@ def start_pipeline_attempt(task_id: str, *, entry_route: str = "", options=None)
             "stages": {},
             "draft": {},
         }
+        try:
+            attempt["retry_count"] = get_task(task_id).retry_count
+        except (OSError, ValueError):
+            pass  # Standalone timing and legacy fixtures can have no manifest.
         attempts = payload.get("attempts") if isinstance(payload.get("attempts"), list) else []
         retry = bool(attempts)
         attempts.append(attempt)
@@ -89,6 +94,7 @@ def start_pipeline_attempt(task_id: str, *, entry_route: str = "", options=None)
         payload["current_attempt_id"] = attempt_id
         payload["stages"] = {}
         payload["draft"] = {}
+        payload = project_attempts(payload)
         write_json(task_id, "pipeline_metrics.json", payload)
         record_task_event(
             task_id,
@@ -171,11 +177,14 @@ def record_stage_duration(task_id: str, stage: str, started_at: float | None, st
             _sync_current_attempt(payload)
             if normalized_stage in {"summary", "verify"} and entry["status"] in {"failed", "cancelled"}:
                 for attempt in payload.get("attempts") or []:
-                    if isinstance(attempt, dict) and str(attempt.get("attempt_id") or "") == attempt_id:
+                    if (isinstance(attempt, dict) and str(attempt.get("attempt_id") or "") == attempt_id
+                            and attempt.get("status") == "running"):
                         attempt["status"] = entry["status"]
                         attempt["finished_at_unix_ms"] = round(time.time() * 1000)
                         break
             write_json(task_id, "pipeline_metrics.json", payload)
+            if normalized_stage in {"summary", "verify"} and entry["status"] in {"failed", "cancelled"}:
+                publish_attempt_diagnostics(task_id, payload)
         if not _event_exists(task_id, "stage_timing", normalized_stage, attempt_id):
             record_task_event(
                 task_id,
@@ -198,13 +207,21 @@ def finish_pipeline_attempt(task_id: str, status: str = "completed", *, expected
                 return
             for attempt in payload["attempts"]:
                 if attempt.get("attempt_id") == payload["current_attempt_id"]:
-                    attempt["status"] = status
-                    attempt["finished_at_unix_ms"] = round(time.time() * 1000)
-                    write_json(task_id, "pipeline_metrics.json", payload)
+                    if "retry_count" in attempt and get_task(task_id).retry_count != attempt["retry_count"]:
+                        return
+                    if attempt.get("status") == "running":
+                        attempt["status"] = status
+                        attempt["finished_at_unix_ms"] = round(time.time() * 1000)
+                        write_json(task_id, "pipeline_metrics.json", payload)
+                    else:
+                        # A late callback must close the duration observers but
+                        # cannot turn an earlier failure/cancellation into success.
+                        status = attempt.get("status")
                     from .duration_estimates import finish_remaining_measurement
                     finish_remaining_measurement(task_id, expected_attempt_id, status)
                     from .whole_duration_estimates import finish_whole_measurement
                     finish_whole_measurement(task_id, expected_attempt_id, status)
+                    publish_attempt_diagnostics(task_id, payload)
                     break
         except Exception:
             pass  # Final note publication must not fail because optional metrics failed.

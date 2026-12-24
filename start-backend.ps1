@@ -147,7 +147,7 @@ if ($BootstrapOnly) {
 
 Push-Location $projectRoot
 try {
-  & $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port --app-dir $backendDir
+  & $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port --no-proxy-headers --app-dir $backendDir
 } finally {
   Pop-Location
 }

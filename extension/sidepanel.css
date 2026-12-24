@@ -28,7 +28,7 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; background: var(--bg); overflow-wrap: anywhere; }
+body { margin: 0; font: inherit; min-height: 100vh; background: var(--bg); overflow-wrap: anywhere; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button, summary { cursor: pointer; }
 a { color: var(--accent); text-underline-offset: .22em; }
@@ -51,10 +51,19 @@ main { display: grid; padding: 0 17px 18px; }
 main > *, footer { min-width: 0; }
 .connection-card { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 4px 9px; padding-block: 9px; border-bottom: 1px solid var(--line); }
 .connection-card > div { display: grid; }
-.connection-card strong { font-size: 15px; font-weight: 600; }
-.connection-card small { color: var(--muted); font-size: 14px; line-height: 1.4; }
+.connection-card strong { font-size: 16px; font-weight: 600; }
+.connection-card small { color: var(--muted); font-size: 16px; line-height: 1.4; }
 .connection-card button { padding-inline: 8px; color: var(--ink); background: transparent; font-weight: 600; max-width: 37vw; line-height: 1.35; }
 .client-install-help { grid-column: 2 / -1; display: flex; align-items: center; min-height: 44px; }
+#workspacePicker { border-top: 0; border-bottom: 1px solid var(--line); }
+#workspaceFeedback:empty { display: none; }
+#workspacePicker p { color: var(--ink); }
+.pairing-card { padding-block: 12px; border-bottom: 1px solid var(--line); }
+.pairing-card p { margin: 0 0 8px; }
+.pairing-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-block: 5px 0; }
+#pairingCode { font-variant-numeric: tabular-nums; font-size: 20px; letter-spacing: .06em; }
+#pairingStatus:not(:empty) { margin: 8px 0 0; color: var(--warning); }
+.connection-card[data-state="pairing"] small { color: var(--ink); }
 .status-dot, .playing-badge i { display: inline-block; width: 7px; height: 7px; background: var(--warning); border-radius: 50%; }
 .connection-card[data-state="connected"] .status-dot, .playing-badge i { background: var(--good); }
 .connection-card[data-state="offline"] .status-dot { background: var(--accent); }
@@ -84,7 +93,7 @@ details > summary { min-height: 44px; align-content: center; padding-block: 8px;
 #sourceSeekStatus:empty, #permissionStatus:empty { display: none; }
 .integrity-grid, .preflight-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding-block: 8px; }
 .integrity-grid article, .preflight-summary div { display: grid; align-content: start; padding-left: 7px; border-left: 1px solid var(--line); }
-.integrity-grid span, .preflight-summary span { color: var(--muted); font-size: 14px; }
+.integrity-grid span, .preflight-summary span { color: var(--muted); font-size: 16px; }
 .integrity-grid article[data-state="found"] strong { color: var(--good); }
 .integrity-grid article[data-state="missing"] strong { color: var(--accent); }
 .handoff-card { padding-top: 15px; }
@@ -104,7 +113,14 @@ details > summary { min-height: 44px; align-content: center; padding-block: 8px;
 .handoff-status { font-size: 16px; margin: 0; }
 .handoff-row:has(.handoff-status:empty) { margin-block: 0 12px; }
 #learningRangeStatus:empty, #learningChapterHint:empty { display: none; }
-#learningRangeSummary { color: var(--ink); }
+#learningRangeOptions { border-top: 0; border-bottom: 1px solid var(--line); }
+#learningRangeSummary, #learningRangeOptions p { color: var(--ink); font-size: 16px; }
+#learningRangeOptions :is(input, select, button) { min-height: 44px; scroll-margin-top: 72px; }
+#learningRangeOptions p { margin: 8px 0 0; }
+#learningRangeOptions button { margin-top: 0; }
+#learningRangeOptions :is(input, summary) { font-variant-numeric: tabular-nums; }
+#learningRangeOptions :is(input, select)[aria-invalid="true"] { border-color: var(--warning); }
+#learningRangeOptions:has([aria-invalid="true"]) #learningRangeStatus { color: var(--warning); }
 #handoffPercent { color: var(--accent); font-variant-numeric: tabular-nums; }
 .handoff-progress { height: 5px; background: var(--panel); margin-top: 12px; overflow: hidden; }
 .handoff-progress > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 240ms ease; }
@@ -158,7 +174,12 @@ footer { color: var(--muted); font-size: 15px; padding: 8px 17px 24px; }
   .app-header { padding-inline: 10px; }
   .connection-card { grid-template-columns: 7px minmax(0,1fr); }
   .connection-card button { grid-column: 2; justify-self: start; max-width: 100%; }
-  .generation-fields, .processing-mode-choices { grid-template-columns: 1fr; }
+  .generation-fields, .processing-mode-choices, .pairing-controls { grid-template-columns: 1fr; }
+}
+@media (max-width: 225px) {
+  .brand { gap: 5px; }
+  .brand-mark { width: 24px; }
+  .brand strong { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
 @media (forced-colors: active) {

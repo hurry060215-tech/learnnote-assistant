@@ -3,6 +3,7 @@ import { installModelCatalog } from "/web/desk-model-catalog.js?v=endpoint-20261
 import { api, escapeHtml as esc } from "/web/desk-api.js";
 import { usageCoverage } from "/web/usage-coverage.js";
 import { installDataMigration } from "/web/data-migration.js";
+import { installExtensionPairing } from "/web/extension-pairing.js";
 import { installMigrationStatus } from "/web/data-migration-status.js";
 export function installSettings(ctx) {
   const { state, notice, loadKey } = ctx,
@@ -61,7 +62,7 @@ export function installSettings(ctx) {
             ? "保存阅读与外观"
             : "保存处理设置";
       $("savePreferences").hidden = key === "storage" || key === "usage" || key === "updates";
-      footer.hidden = key === "updates";
+      footer.hidden = key === "updates" || key === "storage";
       if (key === "usage") loadUsage();
       if (key === "updates") window.LearnNoteUpdates?.refresh?.(false);
     };
@@ -554,9 +555,9 @@ export function installSettings(ctx) {
     '<label class="check"><input type="checkbox" id="prefLowResource">低资源模式</label><p class="muted">画面理解和 OCR 是否启用，在创建任务时可直接选择。</p>';
   panes.appearance.innerHTML +=
     '<label for="prefReaderSize">正文字号</label><select id="prefReaderSize"><option value="15">15 px · 紧凑</option><option value="16">16 px</option><option value="17">17 px · 标准</option><option value="18">18 px · 较大</option><option value="20">20 px · 大字</option></select><label for="prefDensity">界面密度</label><select id="prefDensity"><option value="comfortable">标准</option><option value="compact">紧凑</option></select><label class="check"><input type="checkbox" id="prefAutoOpen">完成后自动打开笔记</label><label class="check"><input type="checkbox" id="prefNotify">任务完成时发送系统通知</label><p class="muted">系统通知需要你授予浏览器或客户端通知权限。</p>';
-  panes.storage.insertAdjacentHTML(
-    "afterbegin",
-    '<p id="settingsDataRoot" class="settings-status"></p><div class="settings-inline-actions"><button type="button" id="openSettingsFolder">打开数据目录</button><button type="button" id="changeSettingsFolder">更改数据位置</button><button type="button" id="extensionSetupSettings">连接浏览器扩展</button></div><p id="connectionReadiness" class="muted"></p><section id="settingsMigrationOutcome" hidden></section>',
+  panes.storage.querySelector("h3").insertAdjacentHTML(
+    "afterend",
+    '<p id="settingsDataRoot" class="settings-status"></p><div class="settings-inline-actions"><button type="button" id="openSettingsFolder">打开数据目录</button><button type="button" id="changeSettingsFolder">更改数据位置</button><button type="button" id="extensionSetupSettings">安装浏览器扩展</button></div><p id="connectionReadiness" class="muted"></p><section id="settingsMigrationOutcome" hidden></section>',
   );
   const taskFormat = document.createElement("div");
   taskFormat.className = "task-format-fields";
@@ -853,8 +854,7 @@ export function installSettings(ctx) {
       : "本地转写组件未就绪，请检查安装与诊断。";
     $("settingsDataRoot").textContent =
       h.data_paths?.root || "数据目录由本机后端管理";
-    $("connectionReadiness").textContent =
-      `本机服务 ${location.origin} · 扩展${h.extension_connected ? "已连接" : "等待连接"}`;
+    $("connectionReadiness").textContent = `工作台地址 ${location.origin}`;
   }
   const oldProviderChange = $("provider").onchange;
   $("provider").onchange = () => {
@@ -1012,6 +1012,7 @@ export function installSettings(ctx) {
     return "";
   } });
   $("extensionSetupSettings").onclick = () => $("setupExtension")?.click();
+  window.LearnNotePairing = installExtensionPairing({ dialog, pane: panes.storage, nav, state });
   $("exportProfile").onclick = () => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(collect(), null, 2)], {

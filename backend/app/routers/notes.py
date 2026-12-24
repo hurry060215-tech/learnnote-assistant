@@ -22,11 +22,13 @@ from ..task_artifacts import read_task_note
 from ..task_paths import TaskArtifactUnavailable
 from ..partial_note_projection import read_partial_note
 from .section_reviews import section_reviews_router
+from .task_storage import task_storage_router
 from ..personal_storage import RECOVERY_MESSAGE, PersonalStorageError, PersonalRecoveryRequired, lock as _edition_lock, personal_transaction
 
 
 notes_router = APIRouter(prefix="/api/tasks", tags=["notes"])
 notes_router.include_router(section_reviews_router)
+notes_router.include_router(task_storage_router)
 
 
 
@@ -129,7 +131,18 @@ def _edition_state(kind: str, source_id: str):
 def get_edition(kind: str, source_id: str):
     try:
         with _edition_lock:
-            return _edition_state(kind, source_id)
+            edition = _edition_state(kind, source_id)
+            # Keep the exact persisted revision for edits, recovery and source
+            # validation. Old automatic hints do not belong in the reading text.
+            if kind == "task" and "**【" in edition["text"]:
+                from ..review_prose import clean_review_prose
+                from ..summary_outcome import has_generated_summary
+                if has_generated_summary(get_task(source_id).summary_source):
+                    cuts = []
+                    display = clean_review_prose(edition["text"], cuts=cuts)
+                    if cuts:
+                        return {**edition, "reading_text": display, "review_cuts": cuts}
+            return edition
     except TaskArtifactUnavailable as exc:
         raise HTTPException(409, exc.detail()) from exc
     except (FileNotFoundError, ValueError) as exc:

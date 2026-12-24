@@ -93,7 +93,7 @@ class JsonPlayEndpointHandler(SimpleHTTPRequestHandler):
 
 class LocalUploadValidationTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = TestClient(app)
+        self.client = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 44111))
 
     def test_task_payload_marks_page_text_fallback_as_unverified_video_evidence(self) -> None:
         task = create_task("page_text", "DOM fallback", "https://course.example.com/lesson", mode="page_text")
@@ -254,7 +254,7 @@ class LocalUploadValidationTests(unittest.TestCase):
         self.assertTrue(payload["data_paths"]["all_on_data_drive"])
         self.assertEqual(payload["data_paths"]["data_drive"], DATA_DIR.resolve().drive)
         self.assertEqual(payload["data_paths"]["paths"]["data"], str(DATA_DIR.resolve()))
-        self.assertTrue(payload["data_paths"]["paths"]["tasks"].endswith("\\data\\tasks") or payload["data_paths"]["paths"]["tasks"].endswith("/data/tasks"))
+        self.assertEqual(payload["data_paths"]["paths"]["tasks"], str((DATA_DIR / "tasks").resolve()))
         self.assertIn("model_provider_presets", payload)
         preset_keys = {item["key"] for item in payload["model_provider_presets"]}
         self.assertIn("openai", preset_keys)
@@ -317,14 +317,18 @@ class LocalUploadValidationTests(unittest.TestCase):
             self.assertEqual(api_payload[key], health_payload[key])
 
     def test_extension_heartbeat_is_visible_in_health(self) -> None:
-        heartbeat = self.client.post(
-            "/api/extension/heartbeat",
-            headers={"Origin": "chrome-extension://abcdefghijklmnop"},
-        )
-
-        self.assertEqual(heartbeat.status_code, 200)
-        self.assertTrue(heartbeat.json()["extension_connected"])
-        self.assertTrue(self.client.get("/health").json()["extension_connected"])
+        with tempfile.TemporaryDirectory() as folder, patch.object(main_module, "DATA_DIR", Path(folder)):
+            desk = {"Origin": "http://127.0.0.1:8765", "X-LearnNote-Workspace": "pairing"}
+            origin = "chrome-extension://" + "a" * 32
+            code = self.client.post("/api/pairing/challenge", headers=desk, json={}).json()["code"]
+            grant = self.client.post("/api/pairing/confirm", json={"code": code}, headers={"Origin": origin}).json()
+            heartbeat = self.client.post(
+                "/api/extension/heartbeat",
+                headers={"Origin": origin, "X-LearnNote-Pairing": grant["token"]},
+            )
+            self.assertEqual(heartbeat.status_code, 200)
+            self.assertTrue(heartbeat.json()["extension_connected"])
+            self.assertTrue(self.client.get("/health").json()["extension_connected"])
 
     def test_api_write_rejects_foreign_browser_origin(self) -> None:
         response = self.client.post(
@@ -352,22 +356,24 @@ class LocalUploadValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_api_write_allows_reverse_proxy_same_origin(self) -> None:
-        response = self.client.post(
-            "/api/media/preflight-current-page",
-            headers={
-                "Origin": "https://learnnote.example",
-                "Host": "learnnote.example",
-                "X-Forwarded-Proto": "https",
-            },
-            json={
-                "page_url": "https://course.example.com/lesson",
-                "probe_limit": 0,
-                "resources": [],
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
+    def test_only_configured_public_origin_can_terminate_tls_at_a_reverse_proxy(self) -> None:
+        path = "/api/media/preflight-current-page"
+        body = {"page_url": "https://course.example.com/lesson", "probe_limit": 0, "resources": []}
+        origin = "https://learnnote.example"
+        headers = {"Origin": origin, "Host": "learnnote.example", "X-Forwarded-Proto": "https",
+                   "X-Forwarded-Host": "learnnote.example"}
+        self.assertEqual(self.client.post(path, headers=headers, json=body).status_code, 403)
+        auth = ("ln", "test-password-123")
+        with patch.object(main_module, "PUBLIC_DEPLOYMENT", True), patch.object(main_module, "PUBLIC_USERNAME", auth[0]), \
+                patch.object(main_module, "PUBLIC_PASSWORD", auth[1]):
+            with patch.object(main_module, "PUBLIC_ORIGIN", ""):
+                self.assertEqual(self.client.post(path, headers=headers, json=body, auth=auth).status_code, 403)
+            with patch.object(main_module, "PUBLIC_ORIGIN", origin):
+                self.assertEqual(self.client.post(path, headers=headers, json=body, auth=auth).status_code, 200)
+                headers.update({"X-Forwarded-Host": "wrong.invalid", "X-Forwarded-Proto":"http"})
+                self.assertEqual(self.client.post(path, headers=headers, json=body, auth=auth).status_code, 200)
+                headers["Origin"] = "http://wrong.invalid"
+                self.assertEqual(self.client.post(path, headers=headers, json=body, auth=auth).status_code, 403)
 
     def test_public_deployment_requires_basic_auth_but_keeps_health_open(self) -> None:
         credential = base64.b64encode(b"ln:test-password-123").decode("ascii")

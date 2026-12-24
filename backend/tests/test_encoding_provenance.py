@@ -41,9 +41,27 @@ class TextDecoderProvenanceTests(unittest.TestCase):
     def test_authoritative_multiscript_encodings_do_not_use_language_penalty(self) -> None:
         source = "中文 日本語 한국어 العربية English café 🧭"
         for kwargs, codec in (({}, "utf-16"), ({"declared_encoding": "gb18030"}, "gb18030"),
-                              ({"encoding": "utf-8"}, "utf-8")):
-            with self.subTest(codec=codec, kwargs=kwargs):
+                              ({"encoding": "utf-8"}, "utf-8"), ({}, "utf-8")):
+            with self.subTest(codec=codec, kwargs=kwargs), \
+                    patch("app.text_cleanup._decode_quality_penalty", side_effect=AssertionError("no alternative")):
                 self.assertEqual(decode_text_bytes(source.encode(codec), **kwargs).text, source)
+
+    def test_control_filter_keeps_only_layout_whitespace_without_disabling_rejection(self):
+        raw = ("汉字\tA\r\nB\rC\n" + "".join(chr(i) for i in range(32))).encode()
+        self.assertEqual(decode_text_bytes(raw, reject_mojibake=False).text, "汉字\tA\nB\nC\n\t\n\n")
+        with self.assertRaisesRegex(TextDecodingError, "text_encoding_unsupported"):
+            decode_text_bytes(raw)
+
+    def test_marker_prefilter_preserves_code_masking_and_all_corruption_classes(self):
+        from app.text_corruption import mojibake_score
+        with patch("app.text_corruption.corruption_prose", side_effect=AssertionError("no possible marker")):
+            self.assertEqual(mojibake_score("    长字幕 with tabs\tand non-Latin text 🧭\n" * 2000), 0)
+        for marker in ("锟斤拷", "鏂囧", "浣犲ソ", "瀛︿", "璇轰", "â€", "ðŸ", "ï»¿", "è¯",
+                       "ç¨", "æ€", "ç»", "涓\ue15f", "Ã¿", "Â ", "â…", "\x00", "\x80", "\x9f", "�"):
+            with self.subTest(marker=marker):
+                self.assertGreater(mojibake_score("原文" + marker), 0)
+                self.assertEqual(mojibake_score("原文\x60" + marker + "\x60"), 0)
+        self.assertEqual(mojibake_score("Â\x60code\x60"), 2)  # The mask adds a space.
 
     def test_utf8_replacement_character_cannot_escape_through_legacy_detection(self) -> None:
         with self.assertRaises(TextDecodingError):

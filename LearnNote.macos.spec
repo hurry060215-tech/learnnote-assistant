@@ -13,12 +13,14 @@ from PyInstaller.building.datastruct import Tree
 datas = [
     ("backend/requirements.txt", "backend"),
     ("backend/requirements.desktop.txt", "backend"),
+    ("backend/requirements.ocr.txt", "backend"),
     ("backend/requirements.deploy.txt", "backend"),
     ("backend/requirements.asr.txt", "backend"),
 ]
 binaries = []
 hiddenimports = ["app.main"]
 hiddenimports += collect_submodules("app")
+hiddenimports += ["pypdfium2", "pypdfium2_raw"]
 hiddenimports += collect_submodules("fastapi")
 hiddenimports += collect_submodules("starlette")
 hiddenimports += collect_submodules("uvicorn")
@@ -28,7 +30,7 @@ for package in ("markdown_it", "mdurl"):
     binaries += package_binaries
     hiddenimports += package_imports
 
-for optional_package in ("webview", "imageio_ffmpeg", "faster_whisper", "tzdata"):
+for optional_package in ("webview", "imageio_ffmpeg", "faster_whisper", "tzdata", "rapidocr_onnxruntime"):
     try:
         package_datas, package_binaries, package_hiddenimports = collect_all(optional_package)
     except ImportError:
@@ -47,7 +49,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=["fitz", "pymupdf", "psutil", "PIL.ImageMath", "PIL._imagingmath"],
     noarchive=False,
     optimize=0,
 )

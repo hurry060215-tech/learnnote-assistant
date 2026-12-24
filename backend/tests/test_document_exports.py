@@ -21,12 +21,27 @@ class DocumentExportTests(unittest.TestCase):
         reader = PdfReader(BytesIO(artifact.content))
         last_page_number = next(index for index, page in enumerate(reader.pages, 1)
                                 if "Final section" in page.extract_text() and index > 1)
-        toc = reader.pages[0].extract_text()
+        # pypdf 6 inserts a newline between the page number and title. Version
+        # 7 can return them consecutively. Compare the two text runs on their
+        # actual baseline and verify both clickable parts of that same TOC row.
+        text_runs = []
+        def collect(text, cm, tm, _font, _size):
+            if text.strip():
+                baseline = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
+                text_runs.append((baseline, text.strip()))
+
+        toc = reader.pages[0].extract_text(visitor_text=collect)
         self.assertIn("目录", toc)
-        self.assertRegex(toc, rf"{last_page_number}\nFinal section")
-        destinations = [annotation.get_object().get("/Dest") for annotation in reader.pages[0].get("/Annots", [])]
-        self.assertTrue(any(destination and destination[0] == reader.pages[last_page_number - 1].indirect_reference
-                            for destination in destinations))
+        title_y, = [y for y, text in text_runs if text == "Final section"]
+        numbers = [text.strip(" .") for y, text in text_runs
+                   if abs(y - title_y) < 0.5 and text.strip(" .").isdigit()]
+        self.assertEqual(numbers, [str(last_page_number)])
+        links = [annotation.get_object() for annotation in reader.pages[0].get("/Annots", [])]
+        row_links = [link for link in links if link.get("/Dest")
+                     and float(link["/Rect"][1]) - 0.5 <= title_y <= float(link["/Rect"][3]) + 0.5]
+        self.assertEqual(len(row_links), 2)
+        for link in row_links:
+            self.assertEqual(link["/Dest"][0], reader.pages[last_page_number - 1].indirect_reference)
 
     def test_long_pdf_toc_starts_on_first_page_instead_of_leaving_a_blank_cover(self):
         note = "\n\n".join(f"## Chapter {index}\n\nShort section content." for index in range(1, 41))

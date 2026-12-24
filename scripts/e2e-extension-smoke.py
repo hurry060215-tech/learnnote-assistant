@@ -449,6 +449,66 @@ async () => {{
     return wait_for_task_media(backend, payload["task_id"])
 
 
+def pair_isolated_extension(cdp: CdpWebSocket, debug_port: int, backend: str) -> None:
+    """Drive both real UIs. Never store or print the disposable code or bearer."""
+    opened = eval_service_worker(cdp, f"""
+async () => {{
+  await chrome.storage.local.set({{ backendUrl: {json.dumps(backend)} }});
+  const unpaired = await heartbeatInstalledClient();
+  const url = chrome.runtime.getURL("sidepanel.html");
+  const tab = await chrome.tabs.create({{url, active:false}});
+  return {{id:tab.id, url, unpaired}};
+}}
+""")
+    if opened["unpaired"] or request_json("GET", backend + "/health").get("extension_connected"):
+        raise AssertionError("An unpaired browser must not publish a heartbeat")
+    panel = CdpWebSocket(wait_for_page_target(debug_port, opened["url"])["webSocketDebuggerUrl"])
+    desk = None
+
+    def wait_for_result(browser, expression, label):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            result = eval_page(browser, expression)
+            if result:
+                return result
+            time.sleep(0.15)
+        raise AssertionError("Timed out waiting for " + label)
+
+    try:
+        panel.call("Runtime.enable")
+        wait_for_result(panel, """document.querySelector('#pairingCard')?.hidden === false
+          && document.querySelector('#sendButton').disabled""", "unpaired side panel")
+        eval_page(panel, """(() => { document.querySelector("#openClientButton").click(); return true; })()""")
+        destination = backend + "/#settings?tab=extension"
+        desk = CdpWebSocket(wait_for_page_target(debug_port, destination)["webSocketDebuggerUrl"])
+        desk.call("Runtime.enable")
+        wait_for_result(desk, """Boolean(document.querySelector('#settingsDialog')?.open &&
+          document.querySelector('#generatePairingCode')?.getClientRects().length)""", "workbench pairing controls")
+        eval_page(desk, """(() => { document.querySelector("#generatePairingCode").click(); return true; })()""")
+        code = wait_for_result(desk, """document.querySelector('#extensionPairCode').textContent""", "one-time pairing code")
+        if not re.fullmatch(r"[0-9]{8}", code):
+            raise AssertionError("Missing or malformed pairing code")
+        panel.call("Page.bringToFront")
+        eval_page(panel, """(() => { document.querySelector("#pairingCode").focus(); return true; })()""")
+        panel.call("Input.insertText", {"text": code})
+        eval_page(panel, """(() => { document.querySelector("#confirmPairing").click(); return true; })()""")
+        wait_for_result(panel, """document.querySelector('#connectionCard').dataset.state === 'connected'
+            && document.querySelector('#pairingCard').hidden && !document.querySelector('#pairingCode').value""",
+                        "paired side panel")
+        wait_for_result(desk, """!document.querySelector('#extensionPairCode').textContent
+            && !!document.querySelector('#pairedBrowsers button')""", "independent workspace grant")
+        print("PASS explicit pairing: fresh profile denied before approval, workspace code redeemed and cleared")
+    finally:
+        if desk:
+            desk.close()
+        panel.close()
+        eval_service_worker(cdp, f"""async () => {{
+          const tabs = await chrome.tabs.query({{url: {json.dumps(backend + '/*')}}});
+          await chrome.tabs.remove([{int(opened["id"])}, ...tabs.map(tab => tab.id)]);
+          return true;
+        }}""")
+
+
 def submit_sidepanel_task(panel_cdp: CdpWebSocket, backend: str, *, previous_id: str = "", expected_range: dict | None = None) -> dict:
     clicked = eval_page(panel_cdp, """(() => {
   const button = document.querySelector("#sendButton");
@@ -524,10 +584,10 @@ async () => {{
             raise AssertionError(f"Side Panel did not become ready: {ready}")
 
         whole = submit_sidepanel_task(panel_cdp, backend)
-        # Reuse the same panel, video and local service. Only the clip changes.
+        # Reuse the same panel, video and local service. Mix decimal seconds with a clock to verify numeric transport.
         selected = eval_page(panel_cdp, """(() => {
   document.querySelector("#learningRangeOptions").open = true;
-  for (const [field, value] of [["Start", "1.25"], ["End", "5.75"]]) {
+  for (const [field, value] of [["Start", "1.25"], ["End", "00:05.75"]]) {
     const input = document.querySelector("#learningRange" + field);
     input.value = value;
     input.dispatchEvent(new Event("input", {bubbles: true}));
@@ -952,6 +1012,15 @@ def main() -> None:
     log_dir = data_root / "test-runs" / "e2e-logs"
     backend = f"http://127.0.0.1:{args.backend_port}"
     samples = f"http://127.0.0.1:{args.samples_port}"
+    service_root = data_root / "test-runs"
+    service_root.mkdir(parents=True, exist_ok=True)
+    service_dir = Path(tempfile.mkdtemp(prefix="extension-service-", dir=service_root))
+    (service_dir / "config").mkdir()
+    (service_dir / "config" / "update-preferences.json").write_text(
+        json.dumps({"auto_check": False, "auto_download": False}), encoding="utf-8")
+    service_env = {k: v for k, v in os.environ.items()
+                   if not k.startswith(("LEARNNOTE_", "OPENAI_", "ANTHROPIC_", "LLM_"))}
+    service_env.update(LEARNNOTE_DATA_DIR=str(service_dir), LEARNNOTE_BACKEND_ORIGIN=backend)
     profile_root = data_root / "browser-profiles" / "e2e"
     profile_root.mkdir(parents=True, exist_ok=True)
     profile_dir = Path(tempfile.mkdtemp(prefix="learnnote-extension-e2e-", dir=str(profile_root)))
@@ -963,7 +1032,8 @@ def main() -> None:
 
     try:
         backend_process = start_process(
-            [python, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(args.backend_port)],
+            [python, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(args.backend_port), "--no-proxy-headers"],
+            env=service_env,
             cwd=ROOT / "backend",
             log_path=log_dir / "extension-backend.log",
         )
@@ -1011,6 +1081,7 @@ def main() -> None:
         cdp.call("Runtime.enable")
         print(f"PASS extension service worker: {service_worker.get('url')}")
 
+        pair_isolated_extension(cdp, args.debug_port, backend)
         heartbeat_setup = eval_service_worker(cdp, f"""
 async () => {{
   await chrome.storage.local.set({{ backendUrl: {json.dumps(backend)} }});
@@ -1036,7 +1107,7 @@ async () => {{
         ):
             raise RuntimeError(f"Extension/client protocol mismatch: {heartbeat_health}")
         print(
-            "PASS background extension heartbeat without opening Side Panel: "
+            "PASS paired background heartbeat after closing Side Panel: "
             f"extension={heartbeat_health.get('extension_version')} "
             f"protocol={heartbeat_health.get('extension_protocol_version')}"
         )

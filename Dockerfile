@@ -40,4 +40,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["python", "-c", "import json,os,sys,urllib.request; port=int(os.environ.get('PORT') or 8765); health=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=3)); sys.exit(0 if health.get('ok') is True and health.get('service') == 'learnnote' else 1)"]
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["sh", "-c", "python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8765} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8765} --no-proxy-headers"]

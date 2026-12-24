@@ -20,7 +20,10 @@ class PageTextNoteContractTests(unittest.TestCase):
             with self.subTest(source=source),tempfile.TemporaryDirectory() as temp:
                 root=Path(temp);result=self.run_projection(root,'# 课程\n\n# 课程\n\n水温100℃。\n\n水温900℃。',source)
                 note=Path(result.note_path).read_text(encoding='utf-8')
-                self.assertEqual(note.count('# 课程'),1);self.assertIn('【待核对',note)
+                self.assertEqual(note.count('# 课程'),1)
+                self.assertNotIn('【待核对', note)
+                self.assertIn('水温900℃。', note)
+                self.assertIn('条内容待回源核对', result.summary_warning)
                 claims=json.loads((root/'claim_evidence_map.json').read_text(encoding='utf-8'))
                 self.assertEqual(claims['counts']['document'],1);self.assertEqual(claims['counts']['unsupported'],1)
                 self.assertTrue((root/'note_document.json').is_file())

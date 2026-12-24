@@ -40,14 +40,20 @@ class TaskManagementApiTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_health_and_heartbeat_report_compatible_versions(self) -> None:
-        heartbeat = self.client.post(
-            "/api/extension/heartbeat",
-            json={"extension_version": APP_VERSION, "protocol_version": UX_PROTOCOL_VERSION},
-        )
-        self.assertEqual(heartbeat.status_code, 200)
-        self.assertTrue(heartbeat.json()["extension_compatible"])
-
-        payload = self.client.get("/health").json()
+        from app import extension_pairing
+        client = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 44111))
+        origin = "chrome-extension://" + "b" * 32
+        folder = self.paths["DATA_DIR"]
+        code = extension_pairing.challenge(folder, "http://127.0.0.1:8765")["code"]
+        grant = extension_pairing.confirm(folder, origin, code, "Chrome", "http://127.0.0.1:8765")
+        with patch("app.main.DATA_DIR", folder):
+            heartbeat = client.post(
+                "/api/extension/heartbeat", headers={"Origin": origin, "X-LearnNote-Pairing": grant["token"]},
+                json={"extension_version": APP_VERSION, "protocol_version": UX_PROTOCOL_VERSION},
+            )
+            self.assertEqual(heartbeat.status_code, 200)
+            self.assertTrue(heartbeat.json()["extension_compatible"])
+            payload = client.get("/health").json()
         self.assertEqual(payload["app_version"], APP_VERSION)
         self.assertEqual(payload["protocol_version"], UX_PROTOCOL_VERSION)
         self.assertEqual(payload["extension_version"], APP_VERSION)

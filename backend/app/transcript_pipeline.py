@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from .models import BrowserSubtitleCue, TaskOptions, TranscriptResult
 from .processor_state import ContentMismatchError, TaskCancelled, check_cancel
-from .storage import task_dir, update_task, write_json
+from .storage import atomic_write_text, task_dir, update_task, write_json
 from .subtitle_ownership import retain_subtitle_file
 from .transcript_cache import load_local_transcript, save_local_transcript, media_cache_integrity
 
@@ -131,14 +131,24 @@ def prepare_transcript(
     if transcript is None:
         transcript = TranscriptResult(source="no-audio", warning=audio_warning)
     check_cancel(task_id)
-    write_json(task_id, "transcript_raw.json", transcript.model_dump(mode="json"))
-    transcript = correct_transcript_terms(transcript)
-    asr_error = asr_failure_detail(transcript)
+    raw = transcript.model_dump(mode="json")
+    try:
+        transcript = correct_transcript_terms(transcript)
+        asr_error = asr_failure_detail(transcript)
+    except Exception:
+        if not reused:
+            write_json(task_id, "transcript_raw.json", raw)
+        raise
     if asr_error:
         transcript = transcript.model_copy(update={"segments": [], "full_text": ""})
-    save_local_transcript(task_id, transcript, cache_integrity, options)
+    # A cache hit contains corrected text, not a new decoder result. Preserve
+    # any original raw evidence. For a fresh task store a separate raw copy
+    # only if normalization or filtering actually changed the content.
+    if not reused and (raw != transcript.model_dump(mode="json") or (work_dir / "transcript_raw.json").exists()):
+        write_json(task_id, "transcript_raw.json", raw)
     transcript_path = work_dir / "transcript.json"
-    transcript_path.write_text(transcript.model_dump_json(indent=2), encoding="utf-8")
+    atomic_write_text(transcript_path, transcript.model_dump_json(indent=2))
+    save_local_transcript(task_id, transcript, cache_integrity, options)
     update_task(task_id, transcript_path=str(transcript_path))
     return TranscriptArtifacts(transcript, asr_error, audio_path, audio_warning, transcript_path, reused=reused)
 

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sqlite3
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -176,6 +177,98 @@ class IncrementalTaskIndexTests(unittest.TestCase):
         after = self.snapshot()
         for table in ("library_tasks_fts", "source_evidence_fts", "source_evidence", "task_projection_revisions"):
             self.assertEqual(before[table], after[table])
+
+    def test_long_transcript_repairs_legacy_receipt_and_registered_pointer_in_one_transaction(self):
+        # A real long course can exceed the text cap solely because the JSON
+        # repeats the speech and stores each time range separately.
+        cues = [{"start": 10*i, "end": 10*i+10, "text": f"Observation {i}. " + "Temperature reading. " * 22}
+                for i in range(1080)]
+        cues[120]["text"] = ""
+        cues[-1]["text"] = "The last cue has FinalTemperatureReading"
+        raw = json.dumps({"segments": cues, "full_text": "\n".join(item["text"] for item in cues)},
+                         ensure_ascii=False, indent=2)
+        self.assertGreater(len(raw), 1_000_000)
+        storage.atomic_write_text(self.transcript, raw)
+
+        # Simulate the pre-fix truncation and its version-1 revision receipt.
+        read = library.read_canonical_text
+        with patch("app.task_index_revision.PROJECTION_VERSION", 1), \
+                patch.object(library, "read_canonical_text", side_effect=lambda p: SimpleNamespace(text=read(p).text[:1_000_000])):
+            self.assertTrue(library.index_task(self.task))
+        registration = library.register_task_material(self.task)
+        prefix = f"task-{self.task.id}-transcript"
+        self.assertIn(prefix, registration["evidence_ids"])
+        before = self.snapshot()
+        with patch.object(library, "replace_task_evidence_in_transaction", side_effect=sqlite3.OperationalError):
+            self.assertFalse(library.index_task(self.task))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(library.get_material(registration["material_id"])["evidence_ids"], registration["evidence_ids"])
+
+        storage.update_task(self.task.id, progress=50)
+        current = library.get_material(registration["material_id"])
+        self.assertEqual(current["anchor_count"], 500)
+        self.assertEqual(current["evidence_ids"][:2], [f"task-{self.task.id}-note", prefix + "-00000"])
+        self.assertNotIn(prefix, current["evidence_ids"])
+        self.assertNotIn(prefix + "-00120", current["evidence_ids"])
+        self.assertEqual(self.transcript.read_text(encoding="utf-8"), raw)
+        self.assertEqual(self.sql("SELECT count(*) FROM source_evidence WHERE source_type='video'"), [(1079,)])
+        hit, = knowledge.search_evidence("FinalTemperatureReading")
+        self.assertEqual(hit["evidence_id"], prefix + "-01079")
+        self.assertEqual(hit["text"], cues[-1]["text"])
+        self.assertEqual((hit["metadata"]["start"], hit["metadata"]["end"]), (10790, 10800))
+        self.assertIn("FinalTemperatureReading", library.search_library("FinalTemperatureReading")[0]["snippet"])
+        self.assertNotIn('"segments"', self.sql("SELECT content FROM library_tasks")[0][0])
+        with patch.object(library, "read_canonical_text", side_effect=AssertionError("unchanged progress")):
+            storage.update_task(self.task.id, progress=60)
+        self.assertEqual(library.rebuild_index()["indexed"], 1)
+        self.assertEqual(knowledge.search_evidence("FinalTemperatureReading"), [hit])
+
+    def test_generated_review_labels_leave_the_index_without_rewriting_originals(self):
+        marker = "**【待核对：未找到支持来源】** "
+        original = f"# Lesson\n\n{marker}The measured difference is one degree."
+        storage.atomic_write_text(self.note, original)
+        with patch("app.task_index_revision.PROJECTION_VERSION", 1), \
+                patch.object(library, "clean_review_prose", side_effect=lambda text: text):
+            self.assertTrue(library.index_task(self.task))
+        self.assertTrue(library.search_library("待核对"))
+        self.assertTrue(library.index_task(self.task))
+        self.assertNotIn(marker, self.sql("SELECT text FROM source_evidence WHERE locator='note'")[0][0])
+        self.assertFalse(library.search_library("待核对"))
+        self.assertEqual(self.note.read_text(encoding="utf-8"), original)
+        # The same string in user-owned sources must remain literal.
+        storage.atomic_write_text(self.transcript, json.dumps({"segments": [{"text": original}]}))
+        self.assertTrue(library.index_task(self.task))
+        material = library.import_document_material("original.md", original.encode())
+        self.assertIn(marker, library.material_content(material["material_id"]))
+        self.assertIn(marker, self.sql("SELECT text FROM source_evidence WHERE source_type='video'")[0][0])
+
+    def test_task_fts_cleanup_uses_one_statement_and_preserves_the_other_owners(self):
+        knowledge.add_evidence(SourceEvidence(evidence_id="standalone", text="A document"))
+        knowledge.add_evidence(SourceEvidence(evidence_id="other-task", task_id="another", text="Separate task"))
+        for remove, survivors in (
+            (lambda: knowledge.remove_task_evidence(self.task.id), ["other-task", "standalone"]),
+            (knowledge.clear_task_evidence, ["standalone"]),
+        ):
+            connection = knowledge._connect()
+            statements = []
+            connection.set_trace_callback(statements.append)
+            with patch.object(knowledge, "_connect", return_value=connection):
+                remove()
+            deletes = [s for s in statements if s.startswith("DELETE FROM source_evidence_fts ")]
+            self.assertEqual(len(deletes), 1)
+            for table in ("source_evidence", "source_evidence_fts"):
+                self.assertEqual([row[0] for row in self.sql(f"SELECT evidence_id FROM {table} ORDER BY 1")], survivors)
+            self.assertFalse(self.sql("SELECT * FROM task_projection_revisions"))
+
+    def test_task_fts_cleanup_rolls_back_when_the_authoritative_delete_fails(self):
+        before = self.snapshot()
+        with closing(sqlite3.connect(self.root / "library.sqlite3")) as connection:
+            connection.execute("CREATE TRIGGER interrupt_delete BEFORE DELETE ON source_evidence "
+                               "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
+        for remove in (lambda: knowledge.remove_task_evidence(self.task.id), knowledge.clear_task_evidence):
+            with self.assertRaises(sqlite3.IntegrityError):
+                remove()
+            self.assertEqual(self.snapshot(), before)
 
 
 if __name__ == "__main__":

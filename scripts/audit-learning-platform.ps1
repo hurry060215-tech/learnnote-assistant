@@ -40,7 +40,7 @@ function Get-FreeLocalPort {
   }
 }
 
-if (-not $ProfileDir) {
+if (-not $ProfileDir -and -not $Mock) {
   $ProfileDir = Join-Path $dataDir "browser-profiles\learning-platform"
 }
 
@@ -71,8 +71,10 @@ try {
     throw "Provide a learning-platform URL, or pass -Mock to run the local Chaoxing-style mock."
   }
 
-  New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null
-  Write-Host "Learning audit profile: $ProfileDir"
+  if ($ProfileDir) {
+    New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null
+    Write-Host "Learning audit uses a persistent browser profile. Pair manually in the browser."
+  }
   Write-Host "Target: $targetUrl"
   Write-Host "Required signals: $LearningRequiredSignals"
   if (-not $Mock -and -not $NoInteractiveLogin) {
@@ -84,7 +86,6 @@ try {
     Browser = $Browser
     BackendPort = $BackendPort
     DebugPort = $DebugPort
-    ProfileDir = $ProfileDir
     WaitMs = $WaitMs
     Preflight = $true
     ProbeLimit = $ProbeLimit
@@ -93,6 +94,7 @@ try {
     LearningRequiredSignals = $LearningRequiredSignals
     TaskTimeout = $TaskTimeout
   }
+  if ($ProfileDir) { $auditParams.ProfileDir = $ProfileDir }
   if ($TaskProbe) {
     $auditParams.TaskProbe = $true
   }

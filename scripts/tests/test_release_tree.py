@@ -3,8 +3,10 @@ from __future__ import annotations
 import ast
 import importlib.util
 import re
+import shutil
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -29,6 +31,7 @@ class ReleaseTreeAuditTests(unittest.TestCase):
             (icons / name).write_bytes(b"png")
 
     def populate_legal_files(self, root: Path) -> None:
+        shutil.copytree(ROOT / MODULE.PDFIUM_LICENSES, root / MODULE.PDFIUM_LICENSES)
         for name in MODULE.REQUIRED_ROOT_FILES:
             (root / name).write_text(name, encoding="utf-8")
 
@@ -37,6 +40,32 @@ class ReleaseTreeAuditTests(unittest.TestCase):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("{}", encoding="utf-8")
+
+    def test_installed_payload_matches_even_nested_data_and_rejects_user_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "fresh"
+            root.mkdir()
+            portable = root.parent / "portable.zip"
+            nested = root / "_internal/cv2/data/__init__.py"
+            nested.parent.mkdir(parents=True)
+            with zipfile.ZipFile(portable, "w") as archive:
+                archive.writestr("LearnNote.exe", b"stub")
+                archive.writestr(nested.relative_to(root).as_posix(), b"cv2")
+            (root / "LearnNote.exe").write_bytes(b"stub")
+            (root / "unins000.exe").write_bytes(b"uninstaller")
+            with self.assertRaisesRegex(ValueError, "Missing installed file.*cv2/data"):
+                MODULE.verify_installed_payload(root, portable)
+            nested.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "content differs"):
+                MODULE.verify_installed_payload(root, portable)
+            nested.write_bytes(b"cv2")
+            self.assertEqual(MODULE.verify_installed_payload(root, portable), 2)
+            (root / "extra.dll").write_bytes(b"extra")
+            with self.assertRaisesRegex(ValueError, "Unexpected installed file"):
+                MODULE.verify_installed_payload(root, portable)
+            (root / "data").mkdir()
+            with self.assertRaisesRegex(ValueError, "user profile"):
+                MODULE.verify_installed_payload(root, portable)
 
     def test_clean_runtime_tree_passes(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -176,6 +205,34 @@ class ReleaseTreeAuditTests(unittest.TestCase):
                 result = MODULE.audit_release_tree(root)
                 self.assertFalse(result["passed"])
                 self.assertEqual([relative.as_posix()], result["missing_bundled"])
+
+    def test_pdfium_runtime_and_notices_are_required_and_legacy_renderer_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            self.populate_extension(root)
+            self.populate_legal_files(root)
+            self.populate_bundled_files(root)
+            for name in ("pypdfium2_raw/pdfium.dll", "pypdfium2_raw/version.json", "pypdfium2/version.json"):
+                file = root / "_internal" / name
+                with self.subTest(missing=name):
+                    file.unlink()
+                    self.assertFalse(MODULE.audit_release_tree(root)["passed"])
+                    file.write_bytes(b"{}")
+            target = root / MODULE.PDFIUM_LICENSES / "BUILD_LICENSES/pdfium.txt"
+            notice = target.read_bytes()
+            target.write_text("incomplete")
+            self.assertFalse(MODULE.audit_release_tree(root)["passed"])
+            target.unlink()
+            self.assertFalse(MODULE.audit_release_tree(root)["passed"])
+            target.write_bytes(notice)
+            self.assertTrue(MODULE.audit_release_tree(root)["passed"])
+            for name in ("pymupdf/mupdfcpp64.dll", "fitz/__init__.py", "libmupdf.so", "PyMuPDF-2.1.dist-info/METADATA"):
+                file = root / "_internal" / name
+                with self.subTest(legacy=name):
+                    file.parent.mkdir(exist_ok=True)
+                    file.write_bytes(b"legacy")
+                    self.assertFalse(MODULE.audit_release_tree(root)["passed"])
+                    file.unlink()
 
     def test_missing_material_ocr_module_fails(self):
         with tempfile.TemporaryDirectory() as temp_dir:

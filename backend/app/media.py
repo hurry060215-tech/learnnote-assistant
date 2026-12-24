@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from .config import BACKEND_ORIGIN
 from .models import FrameGrid, FrameSample, MediaIntegrity, MediaTrackInfo
 from .media_process import owned_media_process
-from .runtime import ffmpeg_bin, ffprobe_bin, text_subprocess_kwargs
+from .runtime import ffmpeg_bin, ffprobe_bin, h264_encoder, text_subprocess_kwargs
 from .text_cleanup import TextDecodingError, read_canonical_text
 
 
@@ -339,12 +339,7 @@ def extract_video_clip(video_path: Path, output_path: Path, start: float, end: f
             "0:v:0?",
             "-map",
             "0:a:0?",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "18",
+            *h264_encoder(ffmpeg),
             "-threads",
             "2",
             "-vf",

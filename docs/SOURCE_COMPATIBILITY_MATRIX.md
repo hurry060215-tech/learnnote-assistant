@@ -9,6 +9,12 @@
 | 学习通/超星 | `chaoxing@1` | 用户点击后的浏览器交接、脱敏 mock | 本地 Chaoxing mock、真实人工登录态入口 | `auth_required`, `missing_playurl`, `missing_objectid`, `drm_or_encrypted` | 不进入无人值守 CI，不伪造课程进度 |
 | 通用 MP4/HLS/DASH | `web@1` | DOM、performance、webRequest、page hook、直接链接 | MP4/HLS、POST API、Blob iframe、MSE fixture | `no_media_found`, `manifest_probe_failed`, `media_mismatch` | 只采集用户当前页触发的证据 |
 
+## 本地 PDF
+
+文字版直接读取文本层。扫描版需要在工作台主动发起本地识别，可分批继续。
+单次最多 24 页，已完成的页面保留。可以回看原始 PDF。
+[识别依赖、上限和验收](PDF_OCR.md)
+
 ## 失败分类不变量
 
 - adapter 只负责来源身份、能力和诊断标签；下载器不因站点名称复制一套隐式分支。

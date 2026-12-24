@@ -6,7 +6,7 @@ import asyncio
 import json
 from typing import Any, AsyncIterator
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from ..observability import read_task_events_after
@@ -86,11 +86,23 @@ async def task_event_stream(task_id: str, cursor: int = 0) -> AsyncIterator[str]
         await asyncio.sleep(0.75)
 
 
+async def _paired_stream(source, check):
+    """Do not keep relaying new events after the browser grant is revoked."""
+    try:
+        async for frame in source:
+            if not await asyncio.to_thread(check):
+                break
+            yield frame
+    finally:
+        await source.aclose()
+
+
 @events_router.get("/{task_id}/events/stream")
 def api_task_event_stream(
     task_id: str,
     after: int = Query(default=0, ge=0),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    request: Request = None,
 ) -> StreamingResponse:
     try:
         get_task(task_id)
@@ -99,8 +111,10 @@ def api_task_event_stream(
     cursor = after
     if last_event_id and last_event_id.isdigit():
         cursor = max(cursor, int(last_event_id))
+    source = task_event_stream(task_id, cursor)
+    check = getattr(request.state, "check_extension", None) if request else None
     return StreamingResponse(
-        task_event_stream(task_id, cursor),
+        _paired_stream(source, check) if check else source,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

@@ -144,7 +144,16 @@ async function runInstalledFeatures(page, { origin, taskId, fixture, read, captu
       state.outline.push({ repeat, ...geometry });
       await capture(`installed-outline-h4-${repeat}.png`);
     }
-    await page.locator(`.note-claim-marker[data-claim-id="${reading.claim_id}"]`).click();
+    const locations = page.locator('#toggleClaimLinks');
+    const marker = page.locator(`.note-claim-marker[data-claim-id="${reading.claim_id}"]`);
+    if (await locations.count()) {
+      await locations.waitFor();
+      assert.equal(await locations.getAttribute("aria-pressed"), "false");
+      assert(await marker.isHidden(), "The initial AI reading view keeps automatic references out of the prose");
+      await locations.click();
+      assert.equal(await locations.getAttribute("aria-pressed"), "true");
+    }
+    await marker.click();
     await page.waitForFunction(taskId => {
       const player = document.querySelector('#player'), source = document.querySelector('#sourcePanel');
       return player.readyState >= 1 && player.dataset.sourceTaskId === taskId && !player.hidden &&
