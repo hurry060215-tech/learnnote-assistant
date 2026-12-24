@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 import hashlib
 import json
 import re
@@ -128,13 +128,19 @@ def _edition_state(kind: str, source_id: str):
     return {"text": original, "revision": hashlib.sha256(original.encode()).hexdigest(), "edited": False}
 
 @notes_router.get("/editions/{kind}/{source_id}")
-def get_edition(kind: str, source_id: str):
+def get_edition(kind: str, source_id: str, request: Request = None, response: Response = None):
+    # Only the reader needs the optional display text and source offsets.
+    # Existing API clients compare the saved edition byte-for-byte on upgrade.
+    reading = request is not None and request.headers.get("x-learnnote-view") == "reading"
+    if response is not None:
+        response.headers["Vary"] = "X-LearnNote-View"
+        response.headers["Cache-Control"] = "no-store"
     try:
         with _edition_lock:
             edition = _edition_state(kind, source_id)
             # Keep the exact persisted revision for edits, recovery and source
             # validation. Old automatic hints do not belong in the reading text.
-            if kind == "task" and "**【" in edition["text"]:
+            if reading and kind == "task" and "**【" in edition["text"]:
                 from ..review_prose import clean_review_prose
                 from ..summary_outcome import has_generated_summary
                 if has_generated_summary(get_task(source_id).summary_source):

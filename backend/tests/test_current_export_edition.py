@@ -73,6 +73,40 @@ class CurrentExportEditionTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200, result.text[:100])
         return result.json()["revision"]
 
+    def test_legacy_edition_bytes_are_stable_when_the_reader_requests_a_projection(self):
+        kind, key, _ = self.sources[0]
+        task = notes.get_task(key).model_copy(update={"summary_source": "text-llm"})
+        source = Path(task.note_path)
+        marker = "**【待核对：仅定位到来源】** "
+        text = f"# Test\n\n{marker}问“为什么？”时再对照原话。\n"
+        source.write_text(text, encoding="utf-8")
+        route = f"/api/tasks/editions/{kind}/{key}"
+        headers = {"X-LearnNote-View": "reading"}
+        with patch.object(notes, "get_task", return_value=task):
+            for edited in (False, True):
+                if edited:
+                    self.save(kind, key, text + "\nPersonal revision.\n")
+                original = self.client.get(route)
+                self.assertEqual(original.status_code, 200)
+                saved = original.json()
+                self.assertEqual(saved["edited"], edited)
+                self.assertIn(marker, saved["text"])
+                self.assertNotIn("reading_text", saved)
+                self.assertNotIn("review_cuts", saved)
+                self.assertEqual(notes.get_edition(kind, key), saved)
+                self.assertEqual(self.client.get(route, headers={"X-LearnNote-View": "other"}).content, original.content)
+                response = self.client.get(route, headers=headers)
+                self.assertIn("X-LearnNote-View", response.headers["vary"])
+                self.assertIn("no-store", response.headers["cache-control"])
+                reading = response.json()
+                self.assertEqual(reading.pop("reading_text"), saved["text"].replace(marker, ""))
+                self.assertEqual(reading.pop("review_cuts"), [[8, 8 + len(marker)]])
+                self.assertEqual(reading, saved)
+                self.assertEqual(self.client.get(route).content, original.content)
+        self.assertEqual(source.read_text(encoding="utf-8"), text)
+        material = f"/api/tasks/editions/material/{self.sources[1][1]}"
+        self.assertEqual(self.client.get(material).content, self.client.get(material, headers=headers).content)
+
     def test_selected_version_and_annotation_opt_out_in_each_actual_file(self):
         for kind, key, url in self.sources:
             revision = self.save(kind, key, self.revised)
