@@ -602,5 +602,307 @@
         ]
       }
     }
+  },
+  "candidate": {
+    "0.2.25": {
+      "document_anchors": 1000,
+      "transcripts": [
+        {
+          "cues": 360,
+          "seconds": 540,
+          "characters": 79732,
+          "sha256": "6ce1ccafa1fd06918cef9135c87bf3fdc4b49daa9f61b0e5307e7a108da53e43",
+          "decoding": {
+            "first_ms": 29.813,
+            "median_ms": 29.118,
+            "times_ms": [
+              29.194,
+              29.051,
+              29.118,
+              29.127,
+              28.878
+            ]
+          },
+          "republication": {
+            "first_ms": 83.4,
+            "median_ms": 62.762,
+            "times_ms": [
+              64.334,
+              64.748,
+              62.762,
+              60.239,
+              62.417
+            ]
+          },
+          "unchanged": {
+            "first_ms": 4.453,
+            "median_ms": 1.719,
+            "times_ms": [
+              1.772,
+              1.702,
+              1.738,
+              1.719,
+              1.693
+            ]
+          },
+          "evidence_count": 360,
+          "last_cue_found": true
+        },
+        {
+          "cues": 4320,
+          "seconds": 6480,
+          "characters": 972801,
+          "sha256": "82cd11343c4c6f3e9ebdf64ffc5a9d4b37490b822c2fb7aebd1d7b14dd8baaef",
+          "decoding": {
+            "first_ms": 368.263,
+            "median_ms": 368.235,
+            "times_ms": [
+              366.778,
+              368.235,
+              369.832,
+              368.489,
+              367.554
+            ]
+          },
+          "republication": {
+            "first_ms": 531.693,
+            "median_ms": 596.455,
+            "times_ms": [
+              585.425,
+              601.406,
+              578.866,
+              596.455,
+              600.24
+            ]
+          },
+          "unchanged": {
+            "first_ms": 5.576,
+            "median_ms": 3.547,
+            "times_ms": [
+              3.751,
+              3.647,
+              3.547,
+              3.526,
+              3.517
+            ]
+          },
+          "evidence_count": 4320,
+          "last_cue_found": true
+        },
+        {
+          "cues": 7200,
+          "seconds": 10800,
+          "characters": 1624748,
+          "sha256": "2a946cbd16b744a8001d21abea96a6ad63e611c8edd56815a9b74ccbfb4ff4d5",
+          "decoding": {
+            "first_ms": 618.677,
+            "median_ms": 615.874,
+            "times_ms": [
+              616.799,
+              617.866,
+              615.702,
+              615.874,
+              615.013
+            ]
+          },
+          "republication": {
+            "first_ms": 687.916,
+            "median_ms": 731.858,
+            "times_ms": [
+              732.126,
+              726.55,
+              731.152,
+              732.054,
+              731.858
+            ]
+          },
+          "unchanged": {
+            "first_ms": 4.988,
+            "median_ms": 3.587,
+            "times_ms": [
+              3.678,
+              3.587,
+              3.562,
+              3.547,
+              3.625
+            ]
+          },
+          "evidence_count": 1,
+          "last_cue_found": false
+        }
+      ],
+      "document_import": {
+        "first_ms": 2576.175,
+        "median_ms": 4345.091,
+        "times_ms": [
+          2912.117,
+          3185.729,
+          4345.091,
+          4923.156,
+          4838.749
+        ]
+      },
+      "document_remove": {
+        "first_ms": 4743.539,
+        "median_ms": 4564.32,
+        "times_ms": [
+          4935.088,
+          4564.32,
+          4699.429,
+          4534.509,
+          3289.95
+        ]
+      }
+    },
+    "0.2.26": {
+      "document_anchors": 1000,
+      "transcripts": [
+        {
+          "cues": 360,
+          "seconds": 540,
+          "characters": 79732,
+          "sha256": "6ce1ccafa1fd06918cef9135c87bf3fdc4b49daa9f61b0e5307e7a108da53e43",
+          "decoding": {
+            "first_ms": 0.803,
+            "median_ms": 0.746,
+            "times_ms": [
+              0.804,
+              0.746,
+              0.775,
+              0.733,
+              0.734
+            ]
+          },
+          "republication": {
+            "first_ms": 31.704,
+            "median_ms": 25.247,
+            "times_ms": [
+              28.452,
+              28.503,
+              25.247,
+              24.788,
+              25.073
+            ]
+          },
+          "unchanged": {
+            "first_ms": 1.631,
+            "median_ms": 1.071,
+            "times_ms": [
+              1.095,
+              1.065,
+              1.077,
+              1.071,
+              1.06
+            ]
+          },
+          "evidence_count": 360,
+          "last_cue_found": true
+        },
+        {
+          "cues": 4320,
+          "seconds": 6480,
+          "characters": 972801,
+          "sha256": "82cd11343c4c6f3e9ebdf64ffc5a9d4b37490b822c2fb7aebd1d7b14dd8baaef",
+          "decoding": {
+            "first_ms": 9.257,
+            "median_ms": 9.405,
+            "times_ms": [
+              9.683,
+              9.405,
+              9.783,
+              9.398,
+              9.284
+            ]
+          },
+          "republication": {
+            "first_ms": 123.685,
+            "median_ms": 170.581,
+            "times_ms": [
+              160.908,
+              177.191,
+              159.791,
+              170.581,
+              173.265
+            ]
+          },
+          "unchanged": {
+            "first_ms": 5.61,
+            "median_ms": 2.645,
+            "times_ms": [
+              2.732,
+              2.68,
+              2.645,
+              2.639,
+              2.633
+            ]
+          },
+          "evidence_count": 4320,
+          "last_cue_found": true
+        },
+        {
+          "cues": 7200,
+          "seconds": 10800,
+          "characters": 1624748,
+          "sha256": "2a946cbd16b744a8001d21abea96a6ad63e611c8edd56815a9b74ccbfb4ff4d5",
+          "decoding": {
+            "first_ms": 15.492,
+            "median_ms": 15.887,
+            "times_ms": [
+              15.543,
+              16.277,
+              15.887,
+              15.513,
+              16.154
+            ]
+          },
+          "republication": {
+            "first_ms": 178.83,
+            "median_ms": 249.427,
+            "times_ms": [
+              248.432,
+              251.175,
+              239.492,
+              249.427,
+              264.854
+            ]
+          },
+          "unchanged": {
+            "first_ms": 5.266,
+            "median_ms": 2.178,
+            "times_ms": [
+              2.293,
+              2.178,
+              2.142,
+              2.211,
+              2.167
+            ]
+          },
+          "evidence_count": 7200,
+          "last_cue_found": true
+        }
+      ],
+      "document_import": {
+        "first_ms": 31.972,
+        "median_ms": 23.264,
+        "times_ms": [
+          23.264,
+          22.518,
+          24.167,
+          24.079,
+          22.499
+        ]
+      },
+      "document_remove": {
+        "first_ms": 24.138,
+        "median_ms": 16.358,
+        "times_ms": [
+          16.358,
+          17.431,
+          15.889,
+          17.235,
+          13.72
+        ]
+      }
+    }
   }
 }
