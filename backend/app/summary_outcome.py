@@ -41,7 +41,7 @@ def safe_summary_warning(value: str) -> str:
         part = part.strip()
         if not part:
             continue
-        if part in _INTERNAL_WARNING_PARTS or re.fullmatch(r"[0-9]{1,6} 条内容待回源核对，已在正文标记", part):
+        if part in _INTERNAL_WARNING_PARTS or re.fullmatch(r"[0-9]{1,6} 条内容待回源核对，(?:已在正文标记|可在来源核对中查看)", part):
             safe = part
         elif match := re.fullmatch(r"视频直取失败（([a-z][a-z0-9_]{0,63})）：(.*)", part, re.DOTALL):
             # This internal wrapper used to append arbitrary download errors.
@@ -103,7 +103,7 @@ _EVENT_CODES = {"ok", "success", "cache_hit", "api_error", "mojibake_blocked", "
 
 
 _GROUNDING_ISSUE_CODES = {"empty_note", "duration_mismatch", "unsupported_quantity", "unsupported_terms",
-                          "unsupported_example_section", "empty_repair"}
+                          "unsupported_example_section", "spoken_negation_changed", "empty_repair"}
 _REQUEST_STAGES = {"text_summary", "vision_merge", "vision_batch", "grounding_repair"}
 _REPAIR_OUTCOMES = {"required", "repaired", "partial_recovery", "rejected", "api_error"}
 

@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 from .models import CurrentPageTaskRequest, TranscriptResult
 from .storage import task_dir, write_json
-from .claims import build_claim_evidence_map, mark_claims_for_review
+from .claims import build_claim_evidence_map
+from .review_prose import clean_review_prose, review_notice
 from .note_document import build_note_document, normalize_note_markdown
 
 
@@ -57,12 +58,9 @@ def build_page_text_artifacts(
         raise ValueError("note_quality_failed: 页面文本笔记输出检查未通过；原始输出已保留。")
     document_evidence = [{"evidence_id": f"task-{task_id}-page-text", "source_type": "webpage",
         "locator": "captured page text", "source_uri": request.page_url, "text": request.page_text}] if request.page_text.strip() else []
-    claims = build_claim_evidence_map(task_id, request.title, normalized.markdown, transcript, document_evidence=document_evidence)
-    note = mark_claims_for_review(normalized.markdown, claims)
-    if note != normalized.markdown:
-        claims = build_claim_evidence_map(task_id, request.title, note, transcript, document_evidence=document_evidence)
-        count = sum(claim["review_required"] for claim in claims["claims"])
-        summary_warning = "；".join(filter(None, [summary_warning, f"{count} 条内容待回源核对，已在正文标记"]))
+    note = clean_review_prose(normalized.markdown)
+    claims = build_claim_evidence_map(task_id, request.title, note, transcript, document_evidence=document_evidence)
+    summary_warning = "；".join(filter(None, [summary_warning, review_notice(claims)]))
     claim_path = write_json(task_id, "claim_evidence_map.json", claims)
     document_path = write_json(task_id, "note_document.json", build_note_document(request.title, note, evidence=claims["evidence"]))
     note_path = task_dir(task_id) / "note.md"

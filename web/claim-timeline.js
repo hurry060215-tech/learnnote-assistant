@@ -55,6 +55,25 @@ export function claimNoteTarget(note, claim) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// Claim offsets and hashes refer to the stored note. Old generated hints can be
+// hidden in the reader without reusing those offsets against different text.
+export function readingSpans(cuts = []) {
+  let i = 0, removed = 0;
+  const position = offset => {
+    while (i < cuts.length && cuts[i][1] <= offset) {
+      removed += cuts[i][1] - cuts[i][0]; i++;
+    }
+    return offset - removed;
+  };
+  return claim => {
+    const { start, end } = claim.source_span;
+    const anchor = position(start), last = position(end);
+    // A cut inside the claim is ambiguous. Keep it only in the source list.
+    if (last - anchor !== end - start) return null;
+    return { source_span: { start: anchor, end: last } };
+  };
+}
+
 export function createClaimTimeline({ note, container, readMap, current, onOpen, timestamp, document: doc = document }) {
   let generation = 0, model = null, source = null, entries = [], lastTime, activeKey = "", follow = false;
   let status, list, followInput;
@@ -71,6 +90,8 @@ export function createClaimTimeline({ note, container, readMap, current, onOpen,
     for (const entry of entries) entry.marker?.remove();
     entries = []; model = null; source = null; lastTime = undefined;
     container.replaceChildren(); container.hidden = true;
+    const toggle = doc.getElementById?.("toggleClaimLinks");
+    if (toggle) toggle.hidden = true;
   }
   function createButton(label, callback) {
     const button = doc.createElement("button"); button.type = "button"; button.textContent = label;
@@ -153,19 +174,35 @@ export function createClaimTimeline({ note, container, readMap, current, onOpen,
       list.setAttribute("aria-label", "当前位置关联的结论来源");
       list.onfocusout = () => queueMicrotask(() => sync(lastTime, { scroll: false }));
       container.append(label, list);
+      const project = readingSpans(snapshot.reviewCuts);
       entries = model.entries.map((entry, index) => {
-        const block = claimNoteTarget(note, entry.claim), result = { ...entry, block };
-        if (block) {
-          const marker = createButton(`结论 ${index + 1} · ${claimEvidenceStatus(entry.claim, entry.targets)}`, () => open(result, result.targets[0]));
+        const presented = project(entry.claim);
+        const block = presented && claimNoteTarget(note, presented), result = { ...entry, block };
+        if (block && entry.targets.length) {
+          const first = entry.targets[0];
+          const marker = createButton("", () => open(result, first));
           marker.className = "time-link note-claim-marker"; marker.dataset.claimId = entry.claim.claim_id;
-          marker.disabled = !entry.targets.length;
-          marker.setAttribute("aria-label", `${marker.textContent} · ${entry.targets.length ? "查看来源" : "暂无可定位来源"}`);
+          const where = first.kind === "document" ? "原文" : timestamp(first.start);
+          const statusLabel = claimEvidenceStatus(entry.claim, entry.targets);
+          marker.dataset.location = where;
+          marker.dataset.candidate = String(first.candidate);
+          marker.title = `${statusLabel} · ${where}`;
+          marker.setAttribute("aria-label", `结论 ${index + 1} · ${statusLabel} · 查看来源 ${where}`);
           block.append(marker); result.marker = marker;
         }
         return result;
       });
+      const toggle = doc.getElementById?.("toggleClaimLinks");
+      if (toggle) {
+        toggle.hidden = !entries.some(entry => entry.marker);
+        toggle.onclick = () => {
+          const show = toggle.getAttribute("aria-pressed") !== "true";
+          toggle.setAttribute("aria-pressed", String(show));
+          toggle.textContent = show ? "隐藏段落出处" : "显示段落出处";
+        };
+      }
       activeKey = "\0";
-      status.textContent = "播放或选择来源后显示关联结论；仅定位、候选来源和推断仍需核对。";
+      status.textContent = "播放或选择来源后显示关联表述。候选位置和推断仍需核对。";
       if (lastTime !== undefined) sync(lastTime, { scroll: false });
     } catch {
       if (request === generation && current(snapshot)) status.textContent = "逐条来源暂不可读取，结论联动已停用。可继续核对字幕与原视频。";

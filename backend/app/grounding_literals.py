@@ -28,7 +28,7 @@ _QUALIFIER_AFTER = re.compile(r"\s*(?:左右|上下|以上|以下|以内|以外|
 def without_editorial_headings(markdown: str) -> str:
     # Only whole structural labels. The same words in prose, code, a named
     # entity or a longer heading must still pass the ordinary source check.
-    pattern = re.compile(r" {0,3}#{1,6}\s+(?:Highlights|Part [1-9][0-9]{0,3})(?:\s+#+)?\s*", re.I)
+    pattern = re.compile(r" {0,3}#{1,6}\s+(?:Highlights|Explanation|Usage and examples|Part [1-9][0-9]{0,3})(?:\s+#+)?\s*", re.I)
     return "\n".join("" if prose and pattern.fullmatch(line) else line
                      for line, prose in structural_lines(markdown.splitlines()))
 

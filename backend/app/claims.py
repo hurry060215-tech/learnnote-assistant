@@ -10,13 +10,14 @@ from typing import Any
 from .models import TranscriptResult, VisualWindow
 from .text_cleanup import canonicalize_unicode_text, redact_sensitive_url_values
 from .markdown_structure import structural_lines
+from .claim_context import nearby_locations, sentences
+from .review_prose import REVIEW_MARKERS as _REVIEW_MARKERS
 
 
 CLAIM_SCHEMA_VERSION = 7
 _TIMESTAMP = r"\d{1,3}:\d{2}(?::\d{2})?"
 _RANGE_RE = re.compile(rf"(?P<start>{_TIMESTAMP})\s*(?:-|–|—|~|～)\s*(?P<end>{_TIMESTAMP})")
 _POINT_RE = re.compile(rf"(?<![\d:])(?P<point>{_TIMESTAMP})(?![\d:])")
-_SENTENCE_RE = re.compile(r"(?:[^。！？.!?\n]|(?<=\w)\.(?=\w))+(?:[。！？.!?]|$)")
 _INFERENCE_RE = re.compile(r"可能|推测|推断|意味着|提示|似乎|倾向于|may\b|might\b|suggest(?:s|ed)?\b|likely\b|inference\b", re.I)
 _VISUAL_RE = re.compile(r"画面|截图|图表|表格|代码|公式|演示|界面|板书|frame|visual|screen|chart|table|code|formula", re.I)
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_\u4e00-\u9fff]{2,}")
@@ -61,6 +62,36 @@ def _quotation_text(text: str, *, claim: bool = False) -> str:
     # Compare canonical Unicode spellings without changing saved text/spans.
     # Compatibility normalization would collapse meaningful units and exponents.
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip().rstrip("。.!！").strip()
+
+
+def _explicit_times(text: str):
+    # Only bracketed edge citations can constrain a quotation. A ratio or clock
+    # time in the sentence itself is part of the quotation.
+    value = text.strip().rstrip("。.!！").strip()
+    for token in dict.fromkeys([value.split(None, 1)[0], value.rsplit(None, 1)[-1]] if value else []):
+        if token.startswith("[") and token.endswith("]") and re.fullmatch(_TIMESTAMP, token[1:-1]):
+            stamp = token[1:-1]
+            if any(int(v) >= 60 for v in stamp.split(":")[1:]):
+                yield None
+            else:
+                yield (_seconds(stamp), _seconds(stamp))
+    for match in _RANGE_RE.finditer(value):
+        if ((match.start() == 1 and value.startswith("[")) or (match.end() == len(value)-1 and value.endswith("]"))):
+            left, right = match["start"], match["end"]
+            if _seconds(right) < _seconds(left) or any(int(v) >= 60 for t in (left, right) for v in t.split(":")[1:]):
+                yield None
+            else:
+                yield (_seconds(left), _seconds(right))
+
+
+def _covers_citation(item, span):
+    if not span or item["kind"] == "document":
+        return False
+    start, end = item["start"], item["end"]
+    lo, hi = span
+    if lo == hi:
+        return start <= lo < end or start == end == lo
+    return start < hi and lo < end
 
 
 def _match_claims(evidence: list[dict], spans: list[tuple[str, int, int]]):
@@ -111,14 +142,20 @@ def _match_claim_batch(evidence, spans):
                     scores[index] = 2 + shared.get(index, 0) / denominator
         # Equal scores retain input evidence order, independent of set/dict iteration order.
         ranked = nsmallest(8, scores, key=lambda index: (-scores[index], index))
-        yield text, span_start, span_end, ranges, matched, [evidence[index]["evidence_id"] for index in ranked]
+        candidates = [evidence[index]["evidence_id"] for index in ranked]
+        if ranges and matched:
+            stamps = list(_explicit_times(text))
+            if stamps:
+                # A different occurrence elsewhere cannot verify the time the
+                # learner was given. Keep genuine matches as review locations.
+                quoted = matched
+                matched = [item for item in quoted if any(_covers_citation(item, stamp) for stamp in stamps)]
+                if not all(any(_covers_citation(item, stamp) for item in matched) for stamp in stamps):
+                    matched = ()
+                    candidates = list(dict.fromkeys([*(item["evidence_id"] for item in quoted[:4]), *candidates]))[:8]
+        yield text, span_start, span_end, ranges, matched, candidates
 
 
-# Visible review markers are part of the portable note, not evidence. Rebuilds
-# strip them for matching while retaining exact source spans in the saved note.
-_REVIEW_MARKERS = {"located_only": "**【待核对：仅定位到来源】** ",
-                   "pending_review": "**【待核对：未找到支持来源】** ",
-                   "inference": "**【推断：需回源核对】** "}
 
 
 def _claim_id(task_id: str, occurrence: int, text: str) -> str:
@@ -151,11 +188,11 @@ def _claim_spans(markdown: str) -> list[tuple[str, int, int]]:
             metadata_line = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:来源|source)[:：]\s*https?://", value, re.I)
             study_action = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:回看目标|复习动作)[:：]", value)
             if not metadata_line and not study_action and not value.lstrip().startswith(("#", ">", "|", "http://", "https://")):
-                for match in _SENTENCE_RE.finditer(value):
-                    raw = match.group(0)
+                for first, last in sentences(value):
+                    raw = value[first:last]
                     prefix = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?", raw).end()
-                    start = match.start() + prefix
-                    end = match.end() - len(raw) + len(raw.rstrip())
+                    start = first + prefix
+                    end = first + len(raw.rstrip())
                     text = value[start:end]
                     if len(text) >= 4 and not text.endswith(("?", "？")) and not re.fullmatch(rf"[\[\]`\s]*{_TIMESTAMP}(?:\s*[-–—~～]\s*{_TIMESTAMP})?[\[\]`\s。.!?！？]*", text):
                         canonicalize_unicode_text(text, reject_mojibake=True)
@@ -165,11 +202,7 @@ def _claim_spans(markdown: str) -> list[tuple[str, int, int]]:
 
 
 def mark_claims_for_review(markdown: str, claim_map: dict[str, Any]) -> str:
-    """Retain paraphrases but explicitly downgrade unverified published prose.
-
-    This never rewrites evidence or calls an unverified statement false. Review
-    markers survive Markdown, Obsidian, ZIP and document export projections.
-    """
+    """Legacy opt-in rendering for existing callers. Never use for publication."""
     text = str(markdown or "")
     pieces: list[str] = []
     cursor = 0
@@ -252,9 +285,16 @@ def build_claim_evidence_map(
     evidence = transcript_items + visual_items + document_items
     claims = []
     occurrences: dict[str, int] = {}
-    matches = _match_claims(evidence, _claim_spans(markdown))
+    spans = _claim_spans(markdown)
+    context = nearby_locations(markdown, spans, transcript_items, _ranges)
+    matches = _match_claims(evidence, spans)
     for index, (text, span_start, span_end, ranges, matched, candidate_ids) in enumerate(matches):
         occurrences[text] = occurrences.get(text, 0) + 1
+        basis = None
+        if not matched and not ranges and not candidate_ids and span_start in context:
+            basis, nearby = context[span_start]
+            if nearby:
+                candidate_ids = list(nearby)
         inference = bool(_INFERENCE_RE.search(text))
         visual_intent = bool(_VISUAL_RE.search(text))
         if inference and not matched:
@@ -284,6 +324,7 @@ def build_claim_evidence_map(
             "evidence_ids": [item["evidence_id"] for item in matched[:8]],
             "candidate_evidence_ids": candidate_ids,
             "source_ranges": ranges,
+            **({"location_basis": basis} if basis and candidate_ids else {}),
             "verification": verification,
             "review_required": claim_type in {"inference", "unsupported"},
         })

@@ -479,12 +479,16 @@ def _evidence_duration_seconds(transcript: TranscriptResult, grids: list[FrameGr
 
 
 def _evidence_contract(transcript: TranscriptResult, grids: list[FrameGrid]) -> str:
+    from .asr_wording import ASR_SOURCES
     duration = _evidence_duration_seconds(transcript, grids)
     ocr_boundary = "来源为画面字幕 OCR（screen-ocr），尚未人工核验，不是已确认的讲者原话或事实。保留专有名词、公式和低置信度文字的不确定性，不擅自纠正或补写。抽样可能漏字，引用时间仅为观察估计。" if transcript.source == "screen-ocr" else ""
     return (
         f"证据边界：视频有效时长约 {_format_ts(duration)}（{duration:.1f} 秒），"
         f"字幕 {len(transcript.segments)} 段，画面窗口 {len(grids)} 个。"
         "不得把窗口数量、页数或模板编号误写成课程时长。"
+        + ("自动转写可能有错词。结合相邻原句、画面和重复出现的术语还原语意。不要照抄疑似错词，"
+           "有歧义的原话标出真实时间供回听，不要把推测写成原话或更改结论的正反方向。"
+           if transcript.source in ASR_SOURCES else "")
         + ocr_boundary
     )
 
@@ -538,6 +542,9 @@ def note_grounding_issues(
     missing_quantities = unsupported_quantity_labels(text, evidence)
     if missing_quantities:
         issues.append("unsupported_quantity:" + ",".join(missing_quantities))
+    from .asr_wording import ASR_SOURCES, asr_variants, speech_conflicts, spoken_text
+    if transcript.source in ASR_SOURCES:
+        evidence = spoken_text(evidence)
     evidence_tokens = {
         token.lower().strip("._-")
         for token in re.findall(r"[A-Za-z][A-Za-z0-9+_.-]{2,}", evidence)
@@ -545,6 +552,9 @@ def note_grounding_issues(
     note_without_urls = re.sub(r"https?://\S+", " ", without_editorial_headings(str(note or "")))
     # TL;DR is a formatting label, not an invented term from the video.
     note_without_urls = re.sub(r"\btl\s*[;:/]\s*dr\b", " ", note_without_urls, flags=re.I)
+    if transcript.source in ASR_SOURCES:
+        note_without_urls = spoken_text(note_without_urls)
+    issues.extend(speech_conflicts(note_without_urls, transcript))
     unsupported_tokens = sorted({
         token
         for token in (
@@ -556,9 +566,12 @@ def note_grounding_issues(
         and not re.fullmatch(r"w\d{3}", token)
     })
     if unsupported_tokens:
+        alternatives = asr_variants(note_without_urls, transcript, set(unsupported_tokens))
+        unsupported_tokens = [word for word in unsupported_tokens if word not in alternatives]
+    if unsupported_tokens:
         issues.append("unsupported_terms:" + ",".join(unsupported_tokens[:12]))
 
-    source_has_example = bool(re.search(r"例题|示例|例子|案例|演示", evidence))
+    source_has_example = bool(re.search(r"例题|示例|例子|案例|演示|\b(?:for example|for instance)\b", evidence))
     has_claimed_example_section = bool(re.search(r"(?m)^#{2,4}\s*(?:例题|示例|案例)", text))
     if has_claimed_example_section and not source_has_example:
         issues.append("unsupported_example_section")
@@ -589,7 +602,8 @@ def _repair_grounded_note(
                     "外文专有名称只能使用证据原文，禁止自行补写英文译名。"
                     "对检测问题 unsupported_terms 中逐个列出的外文项，必须删除该外文写法（包括括号译名和标题），"
                     "保留材料支持的对应中文解释；不得因为你知道某个酒店、品牌或人名的英文名称就继续保留。"
-                    "字幕可能有识别错字；即使某个缩写像熟悉的名称，也不能擅自纠正。无法确认时改用原文支持的普通描述，或省略该句。"
+                    "自动转写可能有同音错字。保留与上下文、画面或其他字幕相符的合理表达，不要把疑似转写错词强行写回笔记。"
+                    "不要编造专有名词、数值、肯定或否定关系。证据冲突时明确写出不确定性，给出已有时间点供核对。"
                     "可以保留自测题，但必须明确写“自测题”，且答案可由证据直接推出。\n"
                     f"{_evidence_contract(transcript, grids)}\n"
                     f"标题：{title}\n"

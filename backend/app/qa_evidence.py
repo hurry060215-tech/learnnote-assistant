@@ -10,18 +10,18 @@ import re
 from collections.abc import Callable
 
 from .models import TaskRecord
-
-def clip_text(value: str, limit: int) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    if len(text) <= limit:
-        return text
-    return text[:limit].rstrip() + "..."
+from .qa_passages import (
+    clean_note_citation, clip_text, note_chunks, overview_citations, topic_phrases, whole_document_request,
+)
 
 
 def question_terms(question: str) -> set[str]:
+    if whole_document_request(question):
+        return set()
     text = str(question or "").lower()
     focus_text = re.split(r"(?:不要|别再?|无需|不必|避免|排除|不讨论)", text, maxsplit=1)[0].strip() or text
     terms = {item for item in re.findall(r"[a-z0-9_]{2,}", focus_text, re.I) if item.strip()}
+    terms.update(topic_phrases(focus_text))
     for phrase in re.findall(r"[\u4e00-\u9fff]+", focus_text):
         if len(phrase) <= 8:
             terms.add(phrase)
@@ -81,35 +81,12 @@ def sanitize_note_markdown_for_qa(note: str) -> str:
 
 
 def note_evidence_chunks(note: str, limit: int = 80, source_id: str = "") -> list[dict]:
-    chunks: list[dict] = []
-    heading = ""
-    clean_note = sanitize_note_markdown_for_qa(note)
-    for raw_block in re.split(r"\n{2,}|(?=^#{1,6}\s)", clean_note, flags=re.M):
-        block = raw_block.strip()
-        if not block:
-            continue
-        heading_match = re.match(r"^#{1,6}\s+(.+)", block)
-        if heading_match:
-            heading = clip_text(heading_match.group(1), 100)
-            if "\n" not in block:
-                continue
-        text = clip_text(block, 900)
-        if len(text) < 2:
-            continue
-        chunks.append({
-            "source": "note",
-            "source_kind": "task" if source_id else "",
-            "source_id": source_id,
-            "label": heading or f"笔记片段 {len(chunks) + 1}",
-            "text": text,
-            "target_tab": "note",
-        })
-        if len(chunks) >= limit:
-            break
-    return chunks
+    return note_chunks(sanitize_note_markdown_for_qa(note), limit, source_id)
 
 
 def is_broad_summary_question(question: str) -> bool:
+    if whole_document_request(question):
+        return False  # Preserve the selected document's headings alongside timed excerpts.
     text = re.sub(r"\s+", "", str(question or "").lower())
     return bool(re.search(
         r"总结|概括|核心内容|主要内容|主要讲|讲了(?:什么|啥)|内容是什么|"
@@ -119,6 +96,8 @@ def is_broad_summary_question(question: str) -> bool:
 
 
 def is_follow_up_question(question: str) -> bool:
+    if whole_document_request(question):
+        return False
     text = re.sub(r"\s+", "", str(question or "").lower())
     return bool(re.search(
         r"^继续[吧呢。？！?!]*$|^(那|那么|所以|然后|还有|另外|刚才|前面|上面)|"
@@ -147,7 +126,8 @@ def qa_history_messages(history: list[dict]) -> list[dict]:
 
 
 def qa_evidence_prompt(citations: list[dict]) -> str:
-    lines = []
+    outline = citations[0].get("section_outline") if citations else ""
+    lines = [f"目录节选（仅供定位） {outline}"] if outline else []
     for index, citation in enumerate(citations, start=1):
         metadata = " · ".join(
             str(citation.get(key) or "") for key in ("window_id", "time_range") if citation.get(key)
@@ -174,16 +154,23 @@ def local_task_answer(question: str, citations: list[dict]) -> tuple[str, list[d
         return "现有笔记、字幕和画面索引中没有找到与这个问题相关的内容。", []
     excerpts = []
     terms = sorted(question_terms(question), key=lambda term: (-len(term), term))
-    for citation in citations[:3]:
+    overview = whole_document_request(question)
+    for citation in citations[:6 if overview else 3]:
         body = " ".join(str(citation.get("text") or "").split())
         lowered = body.lower()
         term = next((word for word in terms if word in lowered), "")
         start, piece = matched_excerpt(body, term, 360)
         text = ("…" if start else "") + piece + ("…" if start + len(piece) < len(body) else "")
         if text:
-            excerpts.append(f"- {text}")
+            label = str(citation.get("label") or "")
+            prefix = f"{label} · " if label and (overview or " > " in label) else ""
+            excerpts.append(f"- {prefix}{text}")
     if not excerpts:
         return "现有证据不足，暂时无法回答这个问题。", citations
+    if overview:
+        outline = citations[0].get("section_outline")
+        intro = f"目录节选\n\n{outline}\n\n" if outline else ""
+        return intro + "原文摘录\n\n" + "\n".join(excerpts), citations
     return "根据现有内容：\n" + "\n".join(excerpts), citations
 
 
@@ -251,7 +238,7 @@ def citation_is_trusted(citation: dict, *, is_player_ui: Callable[[str], bool]) 
 
 
 def sanitize_citations(citations: list[dict], *, is_trusted: Callable[[dict], bool]) -> list[dict]:
-    return [citation for citation in citations if is_trusted(citation)]
+    return [row for row in map(clean_note_citation, citations) if is_trusted(row)]
 
 
 def transcript_window_chunks(
@@ -300,9 +287,18 @@ def rank_citations_for_question(
     *,
     sanitize_citations: Callable[[list[dict]], list[dict]],
 ) -> list[dict]:
-    ranked = []
+    ranked, definitions = [], []
     related_terms = related_terms or set()
     citations = sanitize_citations(citations)
+    if not terms and not related_terms:
+        return overview_citations(citations, limit)
+    phrases = [term for term in terms if " " in term]
+    focus_topic = phrases and not {"__source_transcript__", "__source_visual__"}.intersection(terms)
+    if focus_topic:
+        exact = [item for item in citations if isinstance(item, dict) and any(
+            phrase in str(item.get("label") or "").lower() or phrase in str(item.get("text") or "").lower()
+            for phrase in phrases)]
+        citations = exact or citations
     for index, citation in enumerate(citations):
         if not isinstance(citation, dict):
             continue
@@ -315,6 +311,12 @@ def rank_citations_for_question(
         history_score = score_excerpt(text, related_terms)
         score = current_score * 6 + history_score
         source = str(citation.get("source") or "")
+        if source == "note" and focus_topic and terms.intersection({"意思", "含义", "解释", "定义", "mean", "means", "meaning"}):
+            # Repeating the phrase in examples must not crowd out the definition.
+            path = str(citation.get("label") or "").lower()
+            if path.rpartition(" > ")[2] in {"定义", "解释", "结论", "含义", "用法", "definition", "meaning"} and any(p in path for p in phrases):
+                definitions.append(citation)
+                continue
         if "__source_transcript__" in terms and source == "transcript":
             score += 10000
         if "__source_visual__" in terms and source.startswith("visual"):
@@ -323,7 +325,7 @@ def rank_citations_for_question(
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     top_score = ranked[0][0] if ranked else 0
     relevance_floor = max(1, int(top_score * 0.2))
-    relevant = [citation for score, _index, citation in ranked if score >= relevance_floor][:limit]
+    relevant = (definitions + [citation for score, _index, citation in ranked if score >= relevance_floor])[:limit]
     if relevant:
         if "__source_transcript__" in terms:
             windows = sorted(

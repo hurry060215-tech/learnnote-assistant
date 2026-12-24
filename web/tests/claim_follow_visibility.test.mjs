@@ -19,9 +19,9 @@ test("active-claim margin is scoped, preserves heading clearance, and ships fres
   }
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const entry = readFileSync(new URL("../desk.js", import.meta.url), "utf8");
-  assert(html.includes('desk.js?v=reading-20261219'));
-  assert(html.includes('desk.css?v=reading-20261219'));
-  assert(entry.includes('from "/web/claim-timeline.js?v=claim-follow-visible-20261018"'));
+  assert(html.includes('desk.js?v=reading-20261224'));
+  assert(html.includes('desk.css?v=reading-20261224'));
+  assert(entry.includes('from "/web/claim-timeline.js?v=claim-follow-visible-20261224"'));
   assert(!entry.includes('from "/web/claim-timeline.js"'));
 });
 

@@ -664,7 +664,16 @@ uvicorn.run('app.main:app', host='127.0.0.1', port=int(os.environ['LEARNNOTE_BAC
                             old_reading = runner.features.seed_reading(api, old_media, endpoint)
                             self.assertEqual(len(calls), 1)
                         timelines['ambiguous'] = timeline_fixture(old_reading)
-                    self.assertEqual(timelines['ambiguous']['edition']['revision'],
+                    # Retain the exact old bytes as a compatibility oracle, and
+                    # also freeze the current body without inline labels.
+                    from app.claims import mark_claims_for_review
+                    current = timelines['ambiguous']
+                    stored = current['edition']['text']
+                    self.assertNotIn("【待核对", stored)
+                    self.assertEqual(current['edition']['revision'],
+                                     '65e7e28210ba923370c91e6ef6d28e756e320e5c04f8ad37f02d15143807c8aa')
+                    legacy = mark_claims_for_review(stored, current['mapped'])
+                    self.assertEqual(hashlib.sha256(legacy.encode('utf8')).hexdigest(),
                                      '399a0afcdb36a8bf0ab8f91c76a6e8d90930f27f52dc3c30d885075807cc47d9')
                     selector = subprocess.run(['node', str(ROOT / 'scripts/tests/installed-feature-targets.mjs')],
                         input=json.dumps(timelines), text=True, capture_output=True, check=False, timeout=15,
