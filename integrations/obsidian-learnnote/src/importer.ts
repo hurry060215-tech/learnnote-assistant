@@ -2,6 +2,7 @@ import { App, normalizePath, parseYaml, stringifyYaml, TFile, TFolder } from "ob
 import { strFromU8, unzipSync } from "fflate";
 import { annotationSnapshot } from "./annotations";
 import {
+  MAX_ARCHIVE_COMPRESSED_BYTES,
   formatTimestamp,
   importedTaskId,
   mergeGeneratedNote,
@@ -14,7 +15,6 @@ import type { LearnNoteApi } from "./api";
 import type { ImportResult, LearnNoteSettings, LearnNoteTask } from "./types";
 
 const MAX_ARCHIVE_FILES = 240;
-const MAX_ARCHIVE_COMPRESSED_BYTES = 60 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 120 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES = 30 * 1024 * 1024;
 const MAX_ANNOTATION_BYTES = 8 * 1024 * 1024;

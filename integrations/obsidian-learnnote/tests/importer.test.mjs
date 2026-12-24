@@ -1,5 +1,7 @@
 /** Exercises the real importer with synthetic ZIP bytes and an in-memory vault. */
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +32,6 @@ await esbuild.build({
       export class TFile { constructor(path, content = "") { this.path = path; this.content = content; } }
       export class TFolder { constructor(path) { this.path = path; } }
       export const normalizePath = value => String(value).replace(/\\\\/g, "/").replace(/\\/{2,}/g, "/");
-      export const requestUrl = init => globalThis.learnNoteRequestFixture(init);
     ` }));
   } }]
 });
@@ -79,15 +80,50 @@ function fixture(initial = payload()) {
   return { files, writes, app, state, importer, snapshots, latest };
 }
 
-test("actual API opts in to personal mapping on the existing local bundle route", async () => {
+test("desktop API uses only direct loopback transport for task reads, QA and annotated bundles", async t => {
   const calls = [];
-  globalThis.learnNoteRequestFixture = async init => { calls.push(init); return { status: 200, arrayBuffer: new ArrayBuffer(0) }; };
-  try {
-    await new LearnNoteApi(() => "http://127.0.0.1:8765").bundle("synthetic task");
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "http://127.0.0.1:8765/api/tasks/synthetic%20task/exports/bundle?include_annotations=true");
-    assert.equal(calls[0].method, "GET");
-  } finally { delete globalThis.learnNoteRequestFixture; }
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    calls.push({ url: req.url, method: req.method, headers: req.headers, body });
+    if (req.url.includes("/redirect")) {
+      res.writeHead(307, { Location: "/other" });
+      return res.end();
+    }
+    if (req.url.includes("/large")) {
+      res.writeHead(200, { "Content-Length": 60 * 1024 * 1024 + 1 });
+      return res.end();
+    }
+    if (req.url.includes("/error")) {
+      res.writeHead(409);
+      return res.end(JSON.stringify({ detail: { message: "请先打开原笔记" } }));
+    }
+    if (req.url.includes("exports/bundle")) return res.end(Buffer.from([0, 80, 75, 255]));
+    res.end(JSON.stringify({ task: { id: "课" }, answer: "回答" }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const api = new LearnNoteApi(() => "http://localhost:" + server.address().port);
+  assert.equal((await api.task("课")).id, "课");
+  assert.equal((await api.question("课", "下一步？")).answer, "回答");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[1].headers["content-type"], "application/json");
+  assert.deepEqual(JSON.parse(calls[1].body), { question: "下一步？" });
+  assert.deepEqual([...new Uint8Array(await api.bundle("synthetic task"))], [0, 80, 75, 255]);
+  assert.equal(calls[2].url, "/api/tasks/synthetic%20task/exports/bundle?include_annotations=true");
+  assert.equal(calls[2].method, "GET");
+  await assert.rejects(api.task("error"), /请先打开原笔记/);
+  await assert.rejects(api.task("redirect"), /跳转/);
+  await assert.rejects(api.bundle("large"), /60 MiB/);
+  assert.equal(calls.length, 6);
+  assert(!calls.some(call => call.url === "/other"));
+  for (const { headers } of calls) {
+    for (const name of ["authorization", "cookie", "origin", "x-learnnote-pairing", "x-learnnote-extension"])
+      assert.equal(headers[name], undefined);
+  }
+  await assert.rejects(new LearnNoteApi(() => "https://example.com").tasks(), /本机/);
+  await assert.rejects(new LearnNoteApi(() => "http://user@localhost").tasks(), /账号或密码/);
 });
 
 test("actual importer preserves exact personal content and ID mapping through regeneration and retry", async () => {

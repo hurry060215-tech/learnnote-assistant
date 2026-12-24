@@ -1,6 +1,6 @@
 {
   "name": "learnnote-obsidian",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Obsidian integration for the local-first LearnNote Assistant",
   "main": "main.js",
   "type": "module",

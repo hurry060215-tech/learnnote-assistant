@@ -16,6 +16,9 @@ test("backend URL only accepts the local LearnNote service", () => {
   assert.equal(normalizeBackendUrl("http://127.0.0.1:8765/"), "http://127.0.0.1:8765");
   assert.equal(normalizeBackendUrl("http://localhost:8765"), "http://localhost:8765");
   assert.throws(() => normalizeBackendUrl("https://example.com"), /本机/);
+  assert.equal(normalizeBackendUrl("http://[::1]:8765/"), "http://[::1]:8765");
+  assert.throws(() => normalizeBackendUrl("http://localhost.example.com"), /本机/);
+  assert.throws(() => normalizeBackendUrl("http://user@127.0.0.1"), /账号或密码/);
 });
 
 test("vault paths are stable and remove unsafe characters", () => {

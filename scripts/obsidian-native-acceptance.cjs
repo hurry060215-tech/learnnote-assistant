@@ -103,6 +103,15 @@ async function main() {
     ], {encoding: 'utf8'}).trim();
     assert.ok(report.obsidian_installer_version, 'Official app bundle version required');
     report.checks.push('official_native_app_and_real_plugin_loaded');
+    const connection = await page.evaluate(async taskId => {
+      const plugin = app.plugins.plugins['learnnote-assistant'];
+      const health = await plugin.api.health();
+      const tasks = await plugin.api.tasks();
+      const history = await plugin.api.questionHistory(taskId);
+      return { ready: health.ok, available: tasks.some(task => task.id === taskId), history: Array.isArray(history) };
+    }, fixture.task_id);
+    assert.deepEqual(connection, { ready: true, available: true, history: true });
+    report.checks.push('desktop_loopback_health_tasks_and_history');
     const imported = await page.evaluate(async taskId => {
       const plugin = app.plugins.plugins['learnnote-assistant'];
       return plugin.importer.importTask(await plugin.api.task(taskId));
@@ -139,6 +148,10 @@ async function main() {
       const leaf = app.workspace.getMostRecentLeaf();
       await leaf.setViewState({...leaf.getViewState(), state: {...leaf.getViewState().state, mode: 'preview'}});
     });
+    // Some desktop builds open Community plugins asynchronously, after plugin
+    // activation. Close only the host settings and require an unobstructed link.
+    await page.evaluate(() => app.setting.close());
+    await page.locator('.modal-container .vertical-tab-content').first().waitFor({ state: 'hidden' });
     const preview = page.locator('.workspace-leaf.mod-active .markdown-preview-view');
     // Obsidian virtualizes reading view sections; reveal the related-materials
     // section before locating its internal link (which has no HTML href).
