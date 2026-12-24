@@ -62,8 +62,18 @@ Use the packaging interpreter for the SBOM. Its Python entries describe the
 build environment, and separate files identify the media binaries and matching
 archives. Verify the shipped README, help, source checksums and PDFium notices.
 The installer retirement list is limited to exact digests of older files absent
-from the new installation. Keep unknown installations and changed files intact.
-The updater must leave the user's data and connection settings alone.
+from the new installation. Compare every previous portable ZIP with the incoming
+tree, including versioned Python metadata. Verify both the published ZIP hash
+and the packaged executable hash before recording any old file digest. A
+version can have several valid RECORD files from different builds.
+
+A 0.2.23–0.2.25 installation upgraded to 0.2.26 can retain 36 old metadata files,
+one runtime DLL and empty directories. Starting with the next installer build,
+include those known files and recognize 0.2.26 for later upgrades. Remove only
+empty directories derived from the verified list, deepest first. Preserve
+directories still in the incoming package, links, changed files and unknown
+contents. Never recursively delete an install tree. The updater must leave the
+user's data and connection settings alone.
 
 ## Windows signing
 

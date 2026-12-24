@@ -54,7 +54,7 @@ var
 function LearnNoteAttributes(FileName: String): Cardinal;
   external 'GetFileAttributesW@kernel32.dll stdcall';
 
-function PlainLocalFile(const FileName: String): Boolean;
+function PlainLocalPath(const FileName: String; WantDirectory: Boolean): Boolean;
 var
   I: Integer;
   Attributes: Cardinal;
@@ -70,7 +70,13 @@ begin
       if ((Attributes and $400) <> 0) or ((Attributes and $10) = 0) then Exit;
     end;
   Attributes := LearnNoteAttributes(FileName);
-  Result := (Attributes and ($400 or $10)) = 0;
+  if (Attributes and $400) <> 0 then Exit;
+  Result := ((Attributes and $10) <> 0) = WantDirectory;
+end;
+
+function PlainLocalFile(const FileName: String): Boolean;
+begin
+  Result := PlainLocalPath(FileName, False);
 end;
 
 function MatchesKnownFile(const RelativeName, Digest: String): Boolean;
@@ -95,6 +101,16 @@ begin
   Path := AddBackslash(ExpandConstant('{app}')) + RelativeName;
   if PlainLocalFile(Path) then
     if not DeleteFile(Path) then Log('Left an unavailable legacy component in place.');
+end;
+
+procedure RetireEmptyDirectory(const RelativeName: String);
+var
+  Path: String;
+begin
+  Path := AddBackslash(ExpandConstant('{app}')) + RelativeName;
+  { RemoveDir only removes an empty directory. Unknown contents stay put. }
+  if PlainLocalPath(Path, True) then
+    if not RemoveDir(Path) then Log('Preserved a nonempty or busy legacy directory.');
 end;
 
 { Generated after all runtime files have been staged. Paths in the incoming
