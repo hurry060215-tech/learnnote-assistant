@@ -14,6 +14,13 @@ MOJIBAKE_BLOCK_THRESHOLD = 4
 _CJK_ARTIFACTS = ("锟斤拷", "鏂囧", "浣犲ソ", "瀛︿", "璇轰")
 _REVERSIBLE_UTF8_MARKERS = ("â€", "ðŸ", "ï»¿", "è¯", "ç¨", "æ€", "ç»", "涓\ue15f")
 _UTF8_MOJIBAKE_RE = re.compile(r"(?:Ã[\u0080-\u00bf]|Â(?:[\u0080-\u00bf]|\s)|â(?:€|™|œ|“|”|…)|ðŸ)")
+# Masking code may introduce whitespace but never the first character of an
+# artifact. Skip the Markdown walk only when no marker can possibly start.
+_MARKER_START = re.compile(
+    r"[\x00\x80-\x9f\ufffdÃÂâð"
+    + re.escape("".join(item[0] for item in _CJK_ARTIFACTS + _REVERSIBLE_UTF8_MARKERS))
+    + "]"
+)
 
 
 def corruption_prose(value: str) -> str:
@@ -49,7 +56,10 @@ def corruption_prose(value: str) -> str:
 
 
 def mojibake_score(value: str) -> int:
-    text = corruption_prose(value)
+    raw = str(value or "")
+    if not _MARKER_START.search(raw):
+        return 0
+    text = corruption_prose(raw)
     score = text.count("\ufffd") * 10
     score += sum(text.count(marker) * 4 for marker in _CJK_ARTIFACTS)
     score += sum(text.count(marker) * (4 if marker == "涓\ue15f" else 2) for marker in _REVERSIBLE_UTF8_MARKERS)

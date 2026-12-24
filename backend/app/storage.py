@@ -23,7 +23,8 @@ from .summary_outcome import safe_summary_diagnostics, safe_summary_warning, sum
 from .activation import record_status
 from . import assistant_operation_store as assistant_records
 from .worker_lease import worker_lease
-from .task_paths import TaskArtifactUnavailable, task_manifest_path, validate_task_directory
+from .task_paths import TaskArtifactUnavailable, native_task_artifact, task_manifest_path, validate_task_directory
+from .attempt_status import project_attempts, project_diagnostics
 
 _lock = threading.RLock()
 # Keep ordinary Windows read handles closed before replacing/deleting their
@@ -173,7 +174,62 @@ def get_task(task_id: str) -> TaskRecord:
     record = TaskRecord.model_validate(migrate_task_payload(payload))
     if record.id != task_id:
         raise TaskArtifactUnavailable("task_identity_mismatch")
+    if record.summary_diagnostics:
+        record.summary_diagnostics = project_diagnostics(record.summary_diagnostics, record.status, record.retry_count)
     return record
+
+
+def publish_attempt_diagnostics(task_id: str, metrics: dict) -> None:
+    """Refresh only a matching post-publication snapshot, never an earlier retry."""
+    try:
+        with task_state_transaction():
+            task = get_task(task_id)
+            snapshot = task.summary_diagnostics.get("pipeline_metrics")
+            if task.status not in {"success", "failed", "cancelled"} or not isinstance(snapshot, dict):
+                return
+            current = metrics.get("current_attempt_id")
+            if not current or current != snapshot.get("current_attempt_id"):
+                return
+            active = metrics["attempts"][-1]
+            if (active.get("attempt_id") != current or active.get("retry_count", task.retry_count) != task.retry_count
+                    or active.get("status") != {"success": "completed"}.get(task.status, task.status)):
+                return
+            directory = TASK_DIR / task_id
+            target = native_task_artifact(directory, task_id, task.summary_diagnostics_path)
+            if target != directory / "summary_diagnostics.json":
+                return
+            diagnostics = {**task.summary_diagnostics, "pipeline_metrics": metrics}
+            task.summary_diagnostics = safe_summary_diagnostics(project_diagnostics(
+                diagnostics, task.status, task.retry_count))
+            write_json(task_id, "summary_diagnostics.json", task.summary_diagnostics)
+            save_task(task)
+    except Exception:
+        # Metrics cannot turn a completed note into a failed task.
+        return
+
+
+def _finish_aborted_attempt(task: TaskRecord) -> None:
+    """A failure before summary generation can leave no recorder to close the attempt."""
+    try:
+        directory = TASK_DIR / task.id
+        path = native_task_artifact(directory, task.id, str(directory / "pipeline_metrics.json"))
+        if path.stat().st_size > 256 * 1024:
+            return
+        metrics = json.loads(path.read_text(encoding="utf-8"))
+        payload = project_attempts(metrics, task.status, task.retry_count)
+        if not isinstance(payload, dict) or not payload.get("attempts"):
+            return
+        current = payload["attempts"][-1]
+        if (current.get("retry_count") != task.retry_count
+                or current.get("attempt_id") != payload.get("current_attempt_id")):
+            return
+        if metrics != payload and metrics["attempts"][-1].get("status") == "running":
+            current["finished_at_unix_ms"] = round(time.time() * 1000)
+            write_json(task.id, "pipeline_metrics.json", payload)
+        if task.summary_diagnostics:
+            publish_attempt_diagnostics(task.id, payload)
+    except Exception:
+        return  # Keep the durable error even when timing data is unavailable.
 
 
 def update_task(task_id: str, **changes: Any) -> TaskRecord:
@@ -201,8 +257,12 @@ def update_task(task_id: str, **changes: Any) -> TaskRecord:
                     changes[key] = summary_failure_message(changes[key])
         for key, value in changes.items():
             setattr(record, key, value)
+        if record.summary_diagnostics and ("summary_diagnostics" in changes or previous_status != record.status):
+            record.summary_diagnostics = project_diagnostics(record.summary_diagnostics, record.status, record.retry_count)
         save_task(record)
         if record.status != previous_status:
+            if record.status in {"failed", "cancelled"}:
+                _finish_aborted_attempt(record)
             record_status(TASK_DIR.parent, record.status, record.error_code)
         if (
             record.phase != previous_phase
@@ -484,7 +544,7 @@ def write_json(task_id: str, filename: str, data: Any) -> Path:
     with _lock:
         path = task_dir(task_id) / filename
         if filename == "summary_diagnostics.json":
-            data = safe_summary_diagnostics(data)
+            data = project_diagnostics(safe_summary_diagnostics(data), "", 0)
         atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
         return path
 

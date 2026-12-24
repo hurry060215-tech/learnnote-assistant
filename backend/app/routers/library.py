@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sqlite3
 from types import SimpleNamespace
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
@@ -70,6 +71,26 @@ def api_library_status() -> dict:
 @library_router.get("/search")
 def api_library_search(q: str = "", limit: int = 50) -> dict:
     return {"query": q, "results": search_library(q, limit)}
+
+
+class PassageSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    query: str = Field(min_length=1, max_length=160)
+    scope: Literal["all", "material", "task"] = "all"
+    before: int | None = Field(default=None, gt=0, le=2**53 - 1)
+
+
+@library_router.post("/passages/search")
+def api_search_passages(request: PassageSearch) -> dict:
+    # Keep personal search text out of URL history and HTTP access logs.
+    from ..passage_search import search_passages
+    try:
+        return search_passages(DATA_DIR, request.query, request.scope, request.before)
+    except ValueError as exc:
+        raise HTTPException(422, "请输入要查找的原文。") from exc
+    except (sqlite3.Error, OSError) as exc:
+        raise HTTPException(409, detail={"code": "passage_catalog_unavailable",
+                                        "message": "暂时无法读取资料索引。请稍后重试，或检查资料库状态。"}) from exc
 
 
 @library_router.get("/duplicates")
@@ -334,6 +355,7 @@ def _material_unified_export_inputs(material_id: str, request: MaterialUnifiedEx
 
     annotations = request.annotations
     options = normalize_export_options(request.options)
+    options.pop("include_claim_details", None)  # Per-claim links belong to video notes only.
     if not annotations and options["include_annotations"]:
         annotations = annotation_markdown("material", material_id)
     practice = list(request.practice or [])

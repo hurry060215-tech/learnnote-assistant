@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
@@ -190,22 +190,24 @@ def _fts_query(value: str) -> str:
 
 
 def _prepare_evidence(evidence: SourceEvidence) -> SourceEvidence:
-    item = evidence.model_copy(update={
-        "schema_version": KNOWLEDGE_SCHEMA_VERSION,
-        "evidence_id": evidence.evidence_id or uuid4().hex,
-    })
     # Search projections may collapse whitespace, but canonical evidence must
     # retain code fences, paragraphs, tables and indentation for reading/export.
-    text = str(item.text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = str(evidence.text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         raise ValueError("evidence_text_required")
-    item = item.model_copy(update={"text": text[:2_000_000]})
-    return item
+    return evidence.model_copy(update={
+        "schema_version": KNOWLEDGE_SCHEMA_VERSION,
+        "evidence_id": evidence.evidence_id or uuid4().hex,
+        "text": text[:2_000_000],
+    })
 
 
 def _write_evidence(connection, item: SourceEvidence, fts_available: bool, *, replace_existing: bool = True):
+    # A new document or a task whose previous rows were removed must never
+    # overwrite another owner's evidence, even if an id collides.
+    insert = "INSERT OR REPLACE" if replace_existing else "INSERT"
     connection.execute(
-        """INSERT OR REPLACE INTO source_evidence
+        insert + """ INTO source_evidence
            (evidence_id, schema_version, source_type, title, source_uri, locator, text,
             task_id, metadata_json, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -244,6 +246,37 @@ def add_evidence(evidence: SourceEvidence) -> SourceEvidence:
     finally:
         connection.close()
     return item
+
+
+def insert_material_evidence_in_transaction(connection, material_id: str, evidence: Iterable[SourceEvidence]) -> list[str]:
+    """Add a new document's anchors inside the caller's catalog transaction."""
+    fts = _fts_available(connection)
+    ids = []
+    for entry in evidence:
+        item = _prepare_evidence(entry)
+        if item.task_id or not material_id or item.metadata.get("material_id") != material_id:
+            raise ValueError("evidence_material_mismatch")
+        _write_evidence(connection, item, fts, replace_existing=False)
+        ids.append(item.evidence_id)
+    return ids
+
+
+def remove_material_evidence_in_transaction(connection, material_id: str, evidence_ids: list[str]) -> int:
+    """Delete just this document's anchors, including indexed text, in batches."""
+    fts = _fts_available(connection)
+    count = 0
+    # Keep below the host parameter limit on older SQLite builds.
+    for start in range(0, len(evidence_ids), 500):
+        ids = evidence_ids[start:start + 500]
+        where = "WHERE evidence_id IN (" + ",".join("?" for _ in ids) + ")"
+        for owner, encoded in connection.execute("SELECT task_id, metadata_json FROM source_evidence " + where, ids):
+            meta = json.loads(encoded)
+            if owner or not isinstance(meta, dict) or meta.get("material_id") != material_id:
+                raise ValueError("evidence_material_mismatch")
+        if fts:
+            connection.execute("DELETE FROM source_evidence_fts " + where, ids)
+        count += connection.execute("DELETE FROM source_evidence " + where, ids).rowcount
+    return count
 
 
 def replace_task_evidence_in_transaction(connection, task_id: str, evidence: list[SourceEvidence]) -> None:
@@ -285,12 +318,15 @@ def remove_task_evidence(task_id: str) -> None:
         return
     connection = _connect()
     try:
-        ids = [row[0] for row in connection.execute("SELECT evidence_id FROM source_evidence WHERE task_id = ?", (task_id,))]
+        connection.execute("BEGIN IMMEDIATE")
+        # The FTS id is UNINDEXED. Remove a task in one pass, while the
+        # authoritative rows still identify exactly which ids it owns.
+        if _fts_available(connection):
+            connection.execute(
+                "DELETE FROM source_evidence_fts WHERE evidence_id IN "
+                "(SELECT evidence_id FROM source_evidence WHERE task_id=?)", (task_id,))
         connection.execute("DELETE FROM source_evidence WHERE task_id = ?", (task_id,))
         connection.execute("DELETE FROM task_projection_revisions WHERE task_id=?", (task_id,))
-        if _fts_available(connection):
-            for evidence_id in ids:
-                connection.execute("DELETE FROM source_evidence_fts WHERE evidence_id = ?", (evidence_id,))
         connection.commit()
     finally:
         connection.close()
@@ -299,12 +335,13 @@ def remove_task_evidence(task_id: str) -> None:
 def clear_task_evidence() -> None:
     connection = _connect()
     try:
-        ids = [row[0] for row in connection.execute("SELECT evidence_id FROM source_evidence WHERE task_id != ''")]
+        connection.execute("BEGIN IMMEDIATE")
+        if _fts_available(connection):
+            connection.execute(
+                "DELETE FROM source_evidence_fts WHERE evidence_id IN "
+                "(SELECT evidence_id FROM source_evidence WHERE task_id != '')")
         connection.execute("DELETE FROM source_evidence WHERE task_id != ''")
         connection.execute("DELETE FROM task_projection_revisions")
-        if _fts_available(connection):
-            for evidence_id in ids:
-                connection.execute("DELETE FROM source_evidence_fts WHERE evidence_id = ?", (evidence_id,))
         connection.commit()
     finally:
         connection.close()

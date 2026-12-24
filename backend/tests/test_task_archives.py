@@ -59,6 +59,22 @@ def public_contract():
     # The library read model adds only one summary route and opt-in document
     # paging. Freeze the original full task/detail/export and default list API.
     schema["paths"].pop("/api/tasks/catalog")
+    # The read-only source search has a separate request/response regression.
+    # All older library operations and exported representations stay frozen.
+    schema["paths"].pop("/api/library/passages/search")
+    schema["components"]["schemas"].pop("PassageSearch")
+    # Explicit, per-client pairing replaces the old automatic token issue.
+    # Retain the previous route shape and test the new responses separately.
+    for action in ("challenge", "confirm", "clients", "revoke", "cancel"):
+        schema["paths"].pop(f"/api/pairing/{action}")
+    retired = schema["paths"]["/api/pairing/issue"]["get"]
+    if retired["description"] != "Retired. Use the workspace to start a user-approved pairing.":
+        raise AssertionError("Unexpected pairing contract")
+    retired["description"] = "Issue a short-lived token to a local extension during pairing."
+    # The explicitly confirmed per-task workspace cleanup has separate tests.
+    schema["paths"].pop("/api/tasks/{task_id}/storage/preview")
+    schema["paths"].pop("/api/tasks/{task_id}/storage/reclaim")
+    schema["components"]["schemas"].pop("ReclaimTaskStorage")
     material_list = schema["paths"]["/api/library/materials"]["get"]
     material_list["parameters"] = [p for p in material_list["parameters"]
                                    if p["name"] not in {"standalone", "q", "cursor"}]

@@ -19,6 +19,7 @@ from .text_corruption import (
 
 
 TEXT_NORMALIZATION_VERSION = "nfc-newlines-controls-v1"
+_NON_WHITESPACE_C0 = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 # Only exact, high-confidence Chinese ASR confusions belong here. This avoids
@@ -133,9 +134,8 @@ def canonicalize_unicode_text(value: str, *, reject_mojibake: bool = True) -> st
     text, _repaired = _repair_utf8_mojibake(text)
     text = unicodedata.normalize("NFC", text)
     # NUL and non-whitespace C0 controls cannot be meaningful subtitle/note text.
-    text = "".join(char for char in text if char in "\n\t" or ord(char) >= 0x20)
-    score = mojibake_score(text)
-    if reject_mojibake and score >= MOJIBAKE_BLOCK_THRESHOLD:
+    text = _NON_WHITESPACE_C0.sub("", text)
+    if reject_mojibake and mojibake_score(text) >= MOJIBAKE_BLOCK_THRESHOLD:
         raise TextDecodingError("text_mojibake_detected")
     return text
 
@@ -319,7 +319,7 @@ def decode_text_bytes(
         # encoding. Apply the heuristic only to inferred legacy candidates.
         inferred = encoding_source in {"charset-normalizer", "fallback"}
         raw_penalty = (_decode_quality_penalty(raw_text) if inferred else 0) + sum(
-            8 for char in raw_text if ord(char) < 0x20 and char not in "\n\r\t"
+            8 for _ in _NON_WHITESPACE_C0.finditer(raw_text)
         )
         decoded.append(
             (priority, raw_penalty, DecodedText(
@@ -344,7 +344,9 @@ def decode_text_bytes(
     if not decoded:
         label = f" ({source})" if source else ""
         raise TextDecodingError(f"text_encoding_unsupported{label}")
-    _priority, quality_penalty, best = min(
+    # The normalized-text penalty only ranks alternatives. Strict UTF-8,
+    # BOM and explicitly selected encodings have no other candidate to rank.
+    _priority, quality_penalty, best = decoded[0] if len(decoded) == 1 else min(
         decoded,
         key=lambda item: (item[2].mojibake_score + item[1] + _decode_quality_penalty(item[2].text), item[0]),
     )
