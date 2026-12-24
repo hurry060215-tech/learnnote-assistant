@@ -5,12 +5,12 @@ from pathlib import Path
 
 from architecture_graph import dependency_cycles, python_import_edges
 from classic_styles import classic_style_violations
-from javascript_graph import javascript_violations
+from javascript_graph import javascript_violations, js_tokens
 
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "backend" / "app"
-BOUNDARY_MODULES = {"library", "knowledge", "study", "integrations", "observability", "media_kinds", "summary_diagnostics", "media_candidate_ranking", "media_transport", "asr_pipeline", "local_video_task", "visual_pipeline", "page_text_pipeline", "transcript_pipeline", "note_pipeline", "task_artifacts", "media_source_context", "media_url_parsing", "media_json_discovery", "media_discovery", "media_manifests", "qa_evidence", "qa_history", "task_archives", "task_recovery_guidance", "task_catalog_recovery", "model_data_consent", "deferred_task_consent", "task_projection_evidence", "selected_opinion_sources", "selected_opinion_qa"}
+BOUNDARY_MODULES = {"library", "knowledge", "study", "integrations", "observability", "media_kinds", "summary_diagnostics", "media_candidate_ranking", "media_transport", "asr_pipeline", "local_video_task", "visual_pipeline", "page_text_pipeline", "transcript_pipeline", "note_pipeline", "task_artifacts", "media_source_context", "media_url_parsing", "media_json_discovery", "media_discovery", "media_manifests", "qa_evidence", "qa_passages", "qa_history", "task_archives", "task_recovery_guidance", "task_catalog_recovery", "model_data_consent", "deferred_task_consent", "task_projection_evidence", "selected_opinion_sources", "selected_opinion_qa"}
 ROUTER_MODULES = {
     path.stem
     for path in (APP / "routers").glob("*.py")
@@ -76,6 +76,9 @@ MODULE_SIZE_LIMITS = {
     "extension/backend-transport.js": 125,
     "extension/content-media-hints.js": 405,
     "extension/sidepanel.js": 1523,
+    "web/extension-pairing.js": 160,
+    "backend/app/browser_access.py": 175,
+    "backend/app/extension_pairing.py": 200,
     "extension/sidepanel-progress.js": 220,
     "extension/capture-classification.js": 290,
     "extension/capture-ranking.js": 320,
@@ -133,7 +136,8 @@ PURE_MODULE_DEPENDENCIES = {
     "media_manifests": set(),
     "media_json_discovery": {"models", "media_kinds", "media_candidate_ranking", "media_url_parsing"},
     "media_discovery": {"models", "media_kinds", "media_candidate_ranking", "media_json_discovery", "media_url_parsing"},
-    "qa_evidence": {"models", "transcript_passages"},
+    "qa_evidence": {"models", "transcript_passages", "qa_passages"},
+    "qa_passages": {"markdown_structure", "review_prose"},
     "qa_history": {"models", "qa_evidence"},
     "task_recovery_guidance": {"models"},
     "task_archives": {"models", "export_privacy"},
@@ -174,7 +178,7 @@ def import_violations(app_root: Path = APP) -> list[str]:
 EXTRACTED_BACKEND_BUDGET = 9300
 EXTRACTED_BACKEND_MODULES = (
     "main", "downloader", "media_source_context", "media_url_parsing", "media_json_discovery",
-    "media_discovery", "media_manifests", "qa_evidence", "qa_history", "task_archives", "task_recovery_guidance",
+    "media_discovery", "media_manifests", "qa_evidence", "qa_passages", "qa_history", "task_archives", "task_recovery_guidance",
     "deferred_task_consent",
 )
 # #139 adds independently reviewed seek identity checks; see ISSUE_TIMELINE_SYNC_20261009.md.
@@ -206,11 +210,45 @@ def aggregate_size_violations() -> list[str]:
     return violations
 
 
+# The 0.2.25 updater checks an exact asset list. Keep pairing in the side
+# panel bundle while measuring its actual function body separately. No new
+# capture code, worker bundle allowance or larger general UI allowance.
+# Includes manual address validation and explicit choice between local libraries.
+PAIRING_CONTROLLER_LIMIT = 235
+
+
+def panel_pairing_lines(source: str) -> int:
+    tokens = js_tokens(source)
+    declarations = [index for index, item in enumerate(tokens)
+                    if item.kind == "identifier" and item.value == "function"
+                    and [t.value for t in tokens[index + 1:index + 5]] == ["createPanelPairing", "(", ")", "{"]]
+    if len(declarations) != 1:
+        return 0
+    start = declarations[0]
+    depth = 1
+    for item in tokens[start + 5:]:
+        if item.kind != "punctuation":
+            continue
+        if item.value == "{":
+            depth += 1
+        if item.value == "}":
+            depth -= 1
+            if not depth:
+                return item.line - tokens[start].line + 1
+    return 0
+
+
 def module_size_violations() -> list[str]:
     violations: list[str] = []
     for relative, limit in sorted(MODULE_SIZE_LIMITS.items()):
         path = ROOT / relative
-        lines = len(path.read_text(encoding="utf-8").splitlines())
+        source = path.read_text(encoding="utf-8")
+        lines = len(source.splitlines())
+        if relative == "extension/sidepanel.js":
+            pairing_lines = panel_pairing_lines(source)
+            if not 0 < pairing_lines <= PAIRING_CONTROLLER_LIMIT:
+                violations.append(f"Side panel pairing must be a single function of at most {PAIRING_CONTROLLER_LIMIT} lines")
+            lines -= pairing_lines
         if lines > limit:
             violations.append(f"{relative} has {lines} lines; limit is {limit}")
     # The shipped entry point and historical regression fixtures have separate budgets.

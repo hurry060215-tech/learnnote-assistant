@@ -1,12 +1,12 @@
 import { installReaderFind } from "/web/reader-find.js";
 import { installReaderActions, renderAnswer } from "/web/reader-actions.js";
 import { executionLabel, openSkillShelf } from "/web/skill-shelf.js";
-import { installHome } from "/web/desk-home.js?v=reading-20261219";
+import { installHome } from "/web/desk-home.js?v=reading-20261224";
 import { assistantStream } from "/web/desk-chat-stream.js";
 import { createDraftStore } from "/web/desk-drafts.js?v=study-20261214";
 import { createAssistantConversations } from "/web/assistant-session.js";
 import { installSummaryVersions } from "/web/desk-summary-versions.js";
-import { createOutlineControls } from "/web/desk-note-controls.js?v=reading-20261219";
+import { createOutlineControls } from "/web/desk-note-controls.js?v=reading-20261224";
 import { installAssistantOperations } from "/web/assistant-operations.js";
 import { installAssistantRuns } from "/web/assistant-runs.js";
 import { api, escapeHtml as esc, timestamp, taskAsset } from "/web/desk-api.js";
@@ -473,7 +473,45 @@ export function installProductWorkspace(ctx) {
     }
     return block;
   }
-  async function loadHistory() {
+  function revealTurn(history, turn) {
+    if (!turn || !history.clientHeight) return;
+    // Only move the history pane. Keep the question in sight as the answer
+    // grows, or leave space for the opening answer after an unusually long ask.
+    const top = history.getBoundingClientRect().top;
+    const inset = parseFloat(getComputedStyle(history).paddingTop) || 0;
+    const question = turn.getBoundingClientRect().top;
+    const answer = turn.querySelector(".assistant-answer").getBoundingClientRect().top;
+    history.scrollTop += Math.max(question - inset, answer - history.clientHeight * .55) - top;
+  }
+  let historyPosition = null;
+  function rememberHistory() {
+    const history = $("assistantHistory");
+    const top = history.getBoundingClientRect().top;
+    const turns = [...history.querySelectorAll(".assistant-turn")];
+    // Closed details can still return cached descendant rectangles in Edge.
+    const index = turns.findIndex(turn => !turn.closest(".assistant-older:not([open])")
+      && turn.getBoundingClientRect().bottom > top);
+    if (index < 0) return null;
+    // Reloading a turn inserts its timestamp between question and answer.
+    const answer = turns[index].querySelector(".assistant-answer");
+    const insideAnswer = answer.getBoundingClientRect().top <= top;
+    return { scope: visibleSource, count: turns.length, index, insideAnswer,
+      offset: (insideAnswer ? answer : turns[index]).getBoundingClientRect().top - top,
+      expanded: !!history.querySelector(".assistant-older")?.open };
+  }
+  function restoreHistory(scope, position) {
+    const history = $("assistantHistory");
+    const turns = history.querySelectorAll(".assistant-turn");
+    if (position?.scope !== scope || turns.length !== position.count) {
+      revealTurn(history, turns[turns.length - 1]);
+      return;
+    }
+    const turn = turns[position.index], older = history.querySelector(".assistant-older");
+    if (older && (position.expanded || older.contains(turn))) older.open = true;
+    const anchor = position.insideAnswer ? turn.querySelector(".assistant-answer") : turn;
+    history.scrollTop += anchor.getBoundingClientRect().top - history.getBoundingClientRect().top - position.offset;
+  }
+  async function loadHistory(position = null) {
     activeRequest?.abort();
     activeRequest = null;
     $("aiStop").hidden = true;
@@ -525,7 +563,7 @@ export function installProductWorkspace(ctx) {
         $("assistantHistory").innerHTML =
           '<div class="assistant-empty"><strong>有什么想问的？</strong><p>直接提问，或输入 / 选择学习技能。</p></div>';
       renderPromptVisibility(items.length);
-      $("assistantHistory").scrollTop = $("assistantHistory").scrollHeight;
+      restoreHistory(nextScope, position);
     } catch (e) {
       if (epoch === assistantEpoch) {
         $("aiStatus").textContent = e.message;
@@ -540,6 +578,7 @@ export function installProductWorkspace(ctx) {
     }
   }
   function toggleAssistant(open, answerButton = null) {
+    if (!open && !pane.hidden) historyPosition = pending ? null : rememberHistory();
     pane.hidden = !open;
     document.body.classList.toggle("assistant-visible", open);
     launch.setAttribute("aria-expanded", String(open));
@@ -556,7 +595,8 @@ export function installProductWorkspace(ctx) {
       const scope = state.selected
         ? `${state.selected.kind}:${state.selected.id}`
         : "global";
-      if (!pending || visibleSource !== scope) loadHistory();
+      if (!pending || visibleSource !== scope) loadHistory(historyPosition);
+      historyPosition = null;
       $("aiQuestion").focus();
     } else if (pane.contains(document.activeElement)) launch.focus();
   }
@@ -632,30 +672,37 @@ export function installProductWorkspace(ctx) {
     streamBlock.setAttribute("aria-live", "off");
     streamBlock.innerHTML = `<div class="assistant-question">${esc(question)}</div><div class="assistant-thinking"><span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>正在判断问题范围…</span></div><div class="assistant-answer"></div>`;
     $("assistantHistory").querySelector(".assistant-empty")?.remove();
-    $("assistantHistory").append(streamBlock);
+    const history = $("assistantHistory");
+    history.append(streamBlock);
     renderPromptVisibility(1);
-    $("assistantHistory").scrollTop = $("assistantHistory").scrollHeight;
+    revealTurn(history, streamBlock);
+    let alignedTop = history.scrollTop, following = true, completedTurn = null;
+    const checkPosition = () => {
+      const expected = Math.min(alignedTop, Math.max(0, history.scrollHeight - history.clientHeight));
+      if (Math.abs(history.scrollTop - expected) > 2) following = false;
+    };
     let streamedText = "",
       paintTimer = 0;
     const paint = () => {
       paintTimer = 0;
       if (epoch !== assistantEpoch) return;
-      const history = $("assistantHistory");
-      const following =
-        history.scrollHeight - history.scrollTop - history.clientHeight < 100;
+      checkPosition();
+      streamBlock.querySelector(".assistant-thinking").hidden = true;
       LearnNoteMarkdown.configure({
         safeNoteMediaUrl: (value) =>
           s?.kind === "task" ? taskAsset(value, s.id) : "",
       });
       renderAnswer(streamBlock.querySelector(".assistant-answer"), streamedText, previousSkill, LearnNoteMarkdown.markdownToHtml);
-      if (following) history.scrollTop = history.scrollHeight;
+      if (following) {
+        revealTurn(history, streamBlock);
+        alignedTop = history.scrollTop;
+      }
     };
     const streamingOptions = {
       signal: controller.signal,
       onDelta(text) {
         if (epoch !== assistantEpoch) return;
         streamedText += text;
-        streamBlock.querySelector(".assistant-thinking").hidden = true;
         $("aiStatus").textContent = "正在回答…";
         if (!paintTimer) paintTimer = setTimeout(paint, 60);
       },
@@ -743,7 +790,9 @@ export function installProductWorkspace(ctx) {
       if (epoch !== assistantEpoch) return;
       $("assistantHistory").querySelector(".assistant-empty")?.remove();
       clearTimeout(paintTimer);
-      streamBlock.replaceWith(renderMessage(question, result, s));
+      checkPosition();
+      completedTurn = renderMessage(question, result, s);
+      streamBlock.replaceWith(completedTurn);
       if (s && result.skill?.requires_source && (s.kind === "material" || plan.skill.id === "note.outline"))
         localThreads.set(`${s.kind}:${s.id}`, [
           ...(localThreads.get(`${s.kind}:${s.id}`) || []),
@@ -761,7 +810,6 @@ export function installProductWorkspace(ctx) {
         showSkill();
       }
       saveDraft();
-      $("assistantHistory").scrollTop = $("assistantHistory").scrollHeight;
       $("aiStatus").textContent = result.source === "llm"
         ? (result.citations?.length ? "回答已保存，可查看出处" : "回答已保存")
         : result.execution?.state === "needs_source" ? "请选择来源" : "";
@@ -789,6 +837,7 @@ export function installProductWorkspace(ctx) {
       if (activeRequest === controller) activeRequest = null;
       if (epoch === assistantEpoch) {
         $("aiStop").hidden = true;
+        if (following && completedTurn) revealTurn(history, completedTurn);
         pending = false;
         $("aiSend").disabled = $("askThisSource").disabled = false;
       }
@@ -884,15 +933,19 @@ export function installProductWorkspace(ctx) {
               : stateLabel
                 ? (s.artifact_status?.draft_available ? "草稿已保留" : "")
                 : "正在准备内容";
-    $("readerMetadata").textContent =
-      s.kind === "material"
-        ? (state.edition ? (state.edition.edited ? "我的修订" : "原始资料") : "资料笔记")
-        : `${[stateLabel, contentType].filter(Boolean).join(" · ")}${s.media_integrity?.duration ? " · " + timestamp(s.media_integrity.duration) : ""}`;
+    const fullLabel = s.kind === "material"
+      ? (state.edition ? (state.edition.edited ? "我的修订" : "原始资料") : "资料笔记")
+      : [stateLabel, contentType, s.media_integrity?.duration ? timestamp(s.media_integrity.duration) : ""].filter(Boolean).join(" · ");
+    const narrow = window.matchMedia?.("(max-width: 760px)")?.matches;
+    $("readerMetadata").textContent = narrow && s.kind === "task" && s.status === "success" && contentType === "AI 整理笔记"
+      ? (state.edition?.edited ? "我的修订" : "AI 笔记") : fullLabel;
+    $("readerMetadata").title = fullLabel;
     $("sourceFrames").hidden =
       s.kind !== "task" || !(s.frame_grids || []).length;
   }
+  window.matchMedia?.("(max-width: 760px)")?.addEventListener("change", updateReadingContext);
   window.addEventListener("learnnote:document", () => {
-    if (state.selected?.kind === "material") updateReadingContext();
+    if (state.selected) updateReadingContext();
   });
   window.addEventListener("learnnote:metadata", event => {
     const source = event.detail;

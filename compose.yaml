@@ -1,6 +1,6 @@
 services:
   learnnote:
-    image: ghcr.io/hurry060215-tech/learnnote-assistant:${LEARNNOTE_IMAGE_TAG:-0.2.25}
+    image: ghcr.io/hurry060215-tech/learnnote-assistant:${LEARNNOTE_IMAGE_TAG:-0.2.26}
     build:
       context: .
       dockerfile: Dockerfile
@@ -10,6 +10,7 @@ services:
       - "${LEARNNOTE_PORT:-8765}:8765"
     environment:
       LEARNNOTE_DEPLOYMENT_MODE: server
+      LEARNNOTE_PUBLIC_ORIGIN: "${LEARNNOTE_PUBLIC_ORIGIN:-}"
       LEARNNOTE_DATA_DIR: /app/data
       LEARNNOTE_BACKEND_ORIGIN: "${LEARNNOTE_PUBLIC_ORIGIN:-http://localhost:8765}"
       LEARNNOTE_PUBLIC_USERNAME: "${LEARNNOTE_PUBLIC_USERNAME:-ln}"

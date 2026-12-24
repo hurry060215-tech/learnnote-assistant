@@ -1,6 +1,6 @@
 services:
   learnnote:
-    image: ghcr.io/hurry060215-tech/learnnote-assistant:${LEARNNOTE_IMAGE_TAG:-0.2.25}
+    image: ghcr.io/hurry060215-tech/learnnote-assistant:${LEARNNOTE_IMAGE_TAG:-0.2.26}
     build:
       context: .
       dockerfile: Dockerfile
@@ -10,6 +10,8 @@ services:
       - "127.0.0.1:${LEARNNOTE_PORT:-8876}:8765"
     environment:
       LEARNNOTE_DEPLOYMENT_MODE: local
+      # Only the host loopback mapping above can approve a browser pairing.
+      LEARNNOTE_LOCAL_BRIDGE_ORIGIN: "http://127.0.0.1:${LEARNNOTE_PORT:-8876}"
       LEARNNOTE_DATA_DIR: /app/data
       LEARNNOTE_BACKEND_ORIGIN: "http://127.0.0.1:${LEARNNOTE_PORT:-8876}"
       LEARNNOTE_WHISPER_MODEL: "${LEARNNOTE_WHISPER_MODEL:-small}"

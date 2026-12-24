@@ -2,6 +2,16 @@
 
 All notable changes to LearnNote are documented here. The project follows semantic versioning while the `0.x` series is under active development.
 
+## 0.2.26 - Reading and source review
+
+- Search original passages and timed subtitles across the library and return from the exact highlighted source. Preserve title search, personal edits and in-note find.
+- Keep review status outside generated prose. Respect paired quotes and questions, locate relevant section cues without upgrading their verification, and preserve supported speech-recognition variants.
+- Answer workspace and pairing questions locally. Include the parent topic when looking up a nested section.
+- Pair each Chrome or Edge profile explicitly. Update the desktop client and extension together. Accept timecodes in the clip controls.
+- Make offline HTML responsive and keep navigation inside the preview. Use pypdf 7.2.0 and render scanned pages with PDFium in an isolated worker.
+- Improve large-caption indexing, catalog transactions, terminal diagnostics and opt-in cleanup of reproducible intermediates.
+- Build one shared Windows media stack with matching sources. Verify upgrade files and release help links against the staged installation.
+
 ## 0.2.25 - Paste, find and resume
 
 - Start from pasted Markdown or text and resume by title. Keep the passage in view when switching between search, edits, quotations and personal supplements.

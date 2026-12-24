@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>LearnNote · 我的笔记</title>
     <link rel="icon" href="/web/learnnote-mark-32.png" />
-    <link rel="stylesheet" href="/web/desk.css?v=reading-20261219" />
+    <link rel="stylesheet" href="/web/desk.css?v=reading-20261224" />
     <link rel="stylesheet" href="/web/task-diagnostic-export.css" />
   </head>
   <body>
@@ -18,8 +18,10 @@
         ><input id="search" type="search" placeholder="按标题搜索…" maxlength="200"
       /></label>
       <div class="list-heading">
-        <span>我的笔记</span
-        ><button id="refresh" aria-label="刷新笔记列表">↻</button>
+        <button type="button" id="findPassages" aria-haspopup="dialog" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" title="搜索原文和字幕 (Ctrl / ⌘ + Shift + F)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜原文和字幕
+        </button>
+        <button id="refresh" aria-label="刷新笔记列表">↻</button>
       </div>
       <nav id="notes" aria-label="笔记列表"></nav>
       <footer>
@@ -150,11 +152,29 @@
     <aside id="sourcePanel" class="source-panel" hidden>
       <header>
         <strong>原始来源</strong
-        ><button type="button" id="backToAnswer" hidden>返回问答</button><button id="closeSource" aria-label="关闭来源">×</button>
+        ><button type="button" id="backToAnswer" hidden>返回问答</button><button type="button" id="backToPassages" hidden>返回搜索</button><button id="closeSource" aria-label="关闭来源">×</button>
       </header>
       <video id="player" controls preload="metadata" hidden></video>
       <div id="sourceContent"></div>
     </aside>
+    <dialog id="passageDialog" aria-labelledby="passageHeading">
+      <header>
+        <h2 id="passageHeading">搜索原文和字幕</h2>
+        <button type="button" data-close aria-label="关闭原文搜索">×</button>
+      </header>
+      <form id="passageForm" role="search" aria-label="搜索资料库原文">
+        <input id="passageQuery" type="search" autocomplete="off" required maxlength="160" placeholder="输入关键词或一句原话" aria-label="要找的原话" autofocus />
+        <select id="passageScope" aria-label="搜索范围">
+          <option value="all">全部来源</option>
+          <option value="material">文档原文</option>
+          <option value="task">视频字幕</option>
+        </select>
+        <button type="submit" id="passageSubmit" class="primary" disabled>搜索</button>
+      </form>
+      <p id="passageStatus" role="status"></p>
+      <div id="passageResults" role="region" aria-label="原文搜索结果"></div>
+      <button id="passageMore" type="button" hidden>加载更多结果</button>
+    </dialog>
     <dialog id="pasteMaterialDialog" aria-labelledby="pasteHeading">
       <form id="pasteMaterialForm">
         <header>
@@ -234,10 +254,8 @@
           </section>
         </div>
         <div id="browserInput" hidden>
-          <p>
-            在电脑浏览器的视频页面打开 LearnNote 扩展，点击“发送到 LearnNote”。
-          </p>
-          <p class="muted">接收到的内容会出现在左侧列表，确认后开始处理。</p>
+          <p>在视频页打开 LearnNote 扩展。首次使用或从旧版升级时，点「打开配对页」，在工作台生成配对码，回到侧栏输入。</p>
+          <p>核对视频、分 P 和片段后再发送。已有完整字幕时可直接整理，其他任务按工作台提示确认。</p>
           <a
             href="https://github.com/hurry060215-tech/learnnote-assistant/releases/latest"
             target="_blank"
@@ -361,6 +379,6 @@
     <script src="/web/markdown.js?v=20260906-v0156"></script>
     <script src="/web/learning-spaces.js?v=0.2.15"></script>
     <script src="/web/task-diagnostic-export.js"></script>
-    <script type="module" src="/web/desk.js?v=reading-20261219"></script>
+    <script type="module" src="/web/desk.js?v=reading-20261224"></script>
   </body>
 </html>

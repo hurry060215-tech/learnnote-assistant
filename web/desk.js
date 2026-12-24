@@ -1,28 +1,29 @@
 import { canOcrMaterial, mountMaterialOcr } from "/web/material-ocr.js";
 import { mountQueueControls } from "/web/queue-controls.js";
 import { collapseSourceReviews } from "/web/source-review.js";
-import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-20261219";
+import { bindReadingPlace, preserveReaderPosition, renderEditionStable } from "/web/reader-progress.js?v=reading-20261224";
 import { createSectionReader } from "/web/reader-sections.js?v=source-preview-20261017";
 import {
   installConnections,
   loadModelConnection,
-} from "/web/desk-connections.js?v=reading-20261219";
+} from "/web/desk-connections.js?v=reading-20261224";
 import { timelineHtml, taskExplanation } from "/web/desk-progress.js?v=source-preview-20261017";
-import { installInteractions } from "/web/desk-interactions.js?v=reading-20261219";
+import { installInteractions } from "/web/desk-interactions.js?v=reading-20261224";
 import { installLayout } from "/web/desk-layout.js";
-import { installNoteEditor } from "/web/desk-note-controls.js?v=reading-20261219";
+import { installNoteEditor } from "/web/desk-note-controls.js?v=reading-20261224";
 import { installProfile } from "/web/desk-profile.js?v=architecture-0217-20261026";
 import { createTaskEventHub } from "/web/desk-events.js";
 import { createMaterialListing } from "/web/material-listing.js?v=post-release-20261029";
 import { sourceVideoEmbed, sourcePageNavigation } from "/web/source-video.js?v=timeline-navigation-20261016";
 import { createLocalPlayer, localMediaSource } from "/web/local-player.js?v=media-revision-20261016";
-import { createTranscriptWindow } from "/web/transcript-window.js?v=timeline-focus-20261016";
+import { createTranscriptWindow } from "/web/transcript-window.js?v=reading-20261224";
+import { installPassageSearch, cueMatches, markCue } from "/web/passage-search.js?v=reading-20261224";
 import { evidenceAnchor, claimEvidenceAnchor, citationAnchor } from "/web/evidence-anchor.js";
-import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSourceLabel, claimMapVersion } from "/web/claim-timeline.js?v=claim-follow-visible-20261018";
-import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=reading-20261219";
-import { installSettings } from "/web/desk-settings.js?v=reading-20261219";
-import { installProductWorkspace } from "/web/desk-product.js?v=reading-20261219";
-import { installTools } from "/web/desk-tools.js?v=export-20261219";
+import { createClaimTimeline, claimTimelineModel, claimEvidenceStatus, claimSourceLabel, claimMapVersion } from "/web/claim-timeline.js?v=claim-follow-visible-20261224";
+import { createSourceWindowView, createSourcePageView, renderMaterialSource, highlightMaterialSource } from "/web/evidence-source-view.js?v=reading-20261224";
+import { installSettings } from "/web/desk-settings.js?v=reading-20261224";
+import { installProductWorkspace } from "/web/desk-product.js?v=reading-20261224";
+import { installTools } from "/web/desk-tools.js?v=export-20261224";
 import { installMaterialBatch } from "/web/desk-material-batch.js?v=study-20261214";
 import { batchVideoRoute } from "/web/material-batch.js";
 import { reviewTaskModelData } from "/web/model-data-consent.js?v=initial-focus-20261016";
@@ -109,7 +110,8 @@ function loadClaimTimeline() {
   if (!selected) { claimTimeline.reset(); return; }
   return claimTimeline.load({ kind: selected.kind, taskId: selected.id, epoch: state.epoch,
     taskVersion: claimMapVersion(selected),
-    revision: state.revision, text: state.text, hasMap: Boolean(selected.claim_evidence?.path) });
+    revision: state.revision, text: state.edition?.text ?? state.text, reviewCuts: state.edition?.review_cuts,
+    hasMap: Boolean(selected.claim_evidence?.path) });
 }
 const presets = {
   deepseek: ["https://api.deepseek.com", "deepseek-flash"],
@@ -237,7 +239,10 @@ function updateContentMode() {
   $("vision").closest("label").hidden = true;
   if ($("localOcr")) $("localOcr").disabled = mode !== "visual";
   const configure = $("configureCreateModel");
-  if (configure) configure.hidden = mode === "subtitles" || state.modelConnectionReady || $("contentModeChoices").hidden;
+  if (configure) {
+    configure.hidden = mode === "subtitles" || state.modelConnectionReady || $("contentModeChoices").hidden;
+    configure.textContent = mode === "visual" ? "配置视觉模型" : "配置文字模型";
+  }
   $("routeDetails").hidden = mode === "subtitles" || Boolean($("contentModeChoices").hidden);
   $("pageDataLimits").hidden = state.input === "file";
   $("contentModeExplanation").textContent = batchVideoRoute({
@@ -728,7 +733,7 @@ async function loadEdition(epoch) {
   }
   if (!current()) return;
   if (sectionReader.retainableSnapshot(projection, selected, edition)) return "projection_conflict";
-  state.text = edition.text;
+  state.text = edition.reading_text ?? edition.text;
   state.revision = edition.revision;
   state.edition = edition;
   $("document").dataset.sourceRevision = state.revision || "";
@@ -790,7 +795,7 @@ function renderNote() {
   $("document").innerHTML =
     (warnBeforeReading ? decodeNotice : "") +
     (state.selected.kind === "task" && /llm/i.test(state.selected.summary_source || "")
-      ? '<p class="muted" role="status">AI 笔记生成完成不代表逐条事实已验证。<button id="reviewNoteSources" type="button">查看字幕与原视频</button></p>'
+      ? '<p class="reading-evidence">AI 笔记生成完成不代表逐条事实已验证。<button id="reviewNoteSources" type="button">查看字幕与原视频</button><button type="button" hidden id="toggleClaimLinks" aria-pressed="false">显示段落出处</button></p>'
       : "") +
     heading +
     (state.text.trim()
@@ -800,7 +805,7 @@ function renderNote() {
       : canOcrMaterial(state.selected)
         ? '<p class="muted">扫描 PDF 尚无可读的文字。可在上方查看 OCR 状态，并打开原始 PDF 核对。</p>'
         : '<p class="muted">笔记准备好后会显示在这里，你可以先查看处理进度。</p>') +
-    (warnBeforeReading ? "" : decodeNotice);
+    (!warnBeforeReading && decodeNotice ? `<details class="document-origin"><summary>原始文件与编码</summary>${decodeNotice}</details>` : "");
   const ocrSelection = state.selected, ocrEpoch = state.epoch;
   mountMaterialOcr($("document"), {
     material: ocrSelection, api,
@@ -1007,17 +1012,16 @@ function renderTaskStatus(reload) {
     const locatedOnlyCount = Number(quality.located_only_count || 0);
     const inferenceCount = Number(quality.inference_count || 0);
     const pendingReviewCount = Number(quality.pending_review_count || 0);
-    summary.textContent = `逐条来源映射 · ${Number(quality.claim_count || 0)} 条 · ${t.mode === "screen_subtitles" ? "逐字匹配（OCR 未人工核验）" : "直接支持"} ${Number(quality.direct_count || 0)} · 仅定位 ${locatedOnlyCount} · 推断 ${inferenceCount} · 待核对 ${pendingReviewCount}`;
-    if (locatedOnlyCount || inferenceCount || pendingReviewCount || quality.unsupported_count) {
-      const warning = document.createElement("p");
-      warning.className = "muted";
-      warning.textContent = "逐条状态中的“仅定位”“推断”“待核对”均需要人工检查。时间戳只用于定位，不代表结论已经验证。";
-      panel.append(warning);
-    }
+    const directCount = Number(quality.direct_count || 0);
+    const total = Number(quality.claim_count || 0);
+    summary.textContent = `来源核对 · ${total} 条表述${t.mode === "screen_subtitles" ? "（OCR 未人工核验）" : ""}`;
     details.append(summary);
+    const explanation = document.createElement("p");
+    explanation.textContent = `原文直接支持 ${directCount} 条，仅定位到相关位置 ${locatedOnlyCount} 条，推断 ${inferenceCount} 条，待核对 ${pendingReviewCount} 条。翻译、改写和语音识别差异都可能影响匹配。时间点只用于回看。`;
+    details.append(explanation);
     const body = document.createElement("div");
     body.className = "claim-evidence-body";
-    body.textContent = "展开后读取本地映射；这里的支持表示可定位来源，不代表课程事实已经被外部验证。";
+    body.textContent = "正在读取来源…";
     details.append(body);
     details.addEventListener("toggle", async () => {
       if (!details.open || details.dataset.loaded) return;
@@ -1026,13 +1030,14 @@ function renderTaskStatus(reload) {
         const epoch = state.epoch, revision = state.revision;
         const mapped = await api("/api/tasks/" + t.id + "/claims");
         if (!details.isConnected || epoch !== state.epoch || revision !== state.revision || state.editing) return;
-        const model = claimTimelineModel(mapped, { taskId: t.id, revision, text: state.text });
+        const model = claimTimelineModel(mapped, { taskId: t.id, revision, text: state.edition?.text ?? state.text });
         if (!model) { body.textContent = "来源映射与当前笔记版本不一致，已停用旧定位。"; return; }
         const list = document.createElement("ol");
         for (const { claim, targets } of model.entries) {
           const item = document.createElement("li");
           const text = document.createElement("span");
-          text.textContent = `${claimEvidenceStatus(claim, targets)} · ${claim.text}`;
+          const context = ({section_phrase:"同一主题", section_time:"章节时间", paragraph_time:"段落时间"})[claim.location_basis];
+          text.textContent = `${claimEvidenceStatus(claim, targets)}${context ? " · " + context : ""} · ${claim.text}`;
           item.append(text);
           for (const candidate of targets) {
             const locate = document.createElement("button");
@@ -1048,7 +1053,8 @@ function renderTaskStatus(reload) {
         }
         body.replaceChildren(list);
       } catch (error) {
-        body.textContent = error.message || "逐条来源暂时无法读取。";
+        delete details.dataset.loaded;
+        body.textContent = "暂时无法读取来源。折叠后重新展开即可重试。";
       }
     });
     panel.append(details);
@@ -1127,6 +1133,7 @@ function closeSource({ cancelEvidence = true } = {}) {
   $("sourcePanel").hidden = true;
   const back = $("backToAnswer");
   if (back) { back.hidden = true; back.onclick = null; }
+  if ($("backToPassages")) $("backToPassages").hidden = true;
   document.body.classList.remove("source-open");
   $("player").pause();
   $("onlinePlayer")?.removeAttribute("src");
@@ -1226,7 +1233,8 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
     player = $("player"),
     transcript = $("sourceTranscript"),
     media = localMediaSource(s),
-    sourceKey = `${s.kind}:${s.id}:${s.updated_at || ""}:${JSON.stringify(media)}`;
+    sourceKey = `${s.kind}:${s.id}:${s.updated_at || ""}:${JSON.stringify(media)}` + (target.passage ? ":local" : "");
+  if (!target.passage && $("backToPassages")) $("backToPassages").hidden = true;
   localPlayer.cancelSeek();
   panel.hidden = false;
   panel.dataset.sourceTaskId = s.kind === "task" ? s.id : "";
@@ -1245,11 +1253,11 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
     if (seconds === undefined) return;
     if (transcript) transcript.open = true;
     if (sourceCueRender) {
-      sourceCueRender(seconds);
+      sourceCueRender(seconds, undefined, { targetIndex: target.passage?.cue_index });
       return;
     }
     if (renderedCues.length) {
-      const cue =
+      const cue = renderedCues[target.passage?.cue_index] ||
         renderedCues.findLast((item) => Number(item.dataset.time) <= seconds) ||
         renderedCues[0];
       renderedCues.forEach((item) => {
@@ -1305,13 +1313,14 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
     online.referrerPolicy = "strict-origin-when-cross-origin";
     player.after(online);
   }
-  const embedUrl = !hasMedia && s.kind === "task" && !Object.keys(s.learning_range || {}).length ? sourceVideoEmbed(s.page_url, Number(seconds || 0), 0) : "";
+  // A library lookup reads local captions. External playback remains a separate action.
+  const embedUrl = !target.passage && !hasMedia && s.kind === "task" && !Object.keys(s.learning_range || {}).length ? sourceVideoEmbed(s.page_url, Number(seconds || 0), 0) : "";
   online.hidden = !embedUrl;
   if (embedUrl) online.src = embedUrl;
   else online.removeAttribute("src");
   player.hidden = !hasMedia;
   localPlayer.setSource(media?.id || null, media?.revision || "");
-  if (hasMedia && seconds !== undefined) localPlayer.seek(seconds);
+  if (hasMedia && seconds !== undefined && !target.passage) localPlayer.seek(seconds);
   try {
     if (s.kind === "material") {
       const [data, anchored] = await Promise.all([api(`/api/library/materials/${s.id}/content`), api(`/api/library/materials/${s.id}/anchors?limit=1000`)]);
@@ -1326,6 +1335,14 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
     const data = await api(`/api/tasks/${s.id}/transcript`);
     if (epoch !== state.epoch || request !== sourceRequest) return;
     const cues = data.segments || [];
+    if (target.passage) {
+      if (!cueMatches(target.passage, cues[target.passage.cue_index])) {
+        $("sourceContent").textContent = "字幕已变化，请返回搜索，重新查找这段原话。";
+        sourcePageRender?.();
+        return;
+      }
+      if (hasMedia) localPlayer.seek(seconds);
+    }
     sourceWindowRender = createSourceWindowView({ container: windowContainer, source: s, asset: taskAsset, timestamp,
       onSeek: time => openSource(time, s).catch(failure) });
     sourceCueRender = null;
@@ -1338,7 +1355,11 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
       const cueWindow = createTranscriptWindow({
         content, viewport, cues, timestamp,
         followEnabled: () => Boolean($("followTranscript")?.checked),
-        onRender: (buttons) => { renderedCues = buttons; activeCueIndex = -1; },
+        onRender: (buttons) => {
+          renderedCues = buttons;
+          activeCueIndex = -1;
+          if (target.passage) markCue(buttons.find(b => Number(b.dataset.cueIndex) === target.passage.cue_index), target.passage);
+        },
       });
       sourceCueRender = cueWindow.render;
       sourceCueCleanup = cueWindow.destroy;
@@ -1360,6 +1381,7 @@ async function openSource(seconds, sourceOverride = null, target = {}) {
         )
         .join("");
     renderedCues = [...$("sourceContent").querySelectorAll(".cue")];
+    if (target.passage) markCue(renderedCues[target.passage.cue_index], target.passage);
     activeCueIndex = -1;
     if (!cues.length)
       $("sourceContent").append(document.createTextNode(data.full_text?.trim()
@@ -1610,12 +1632,21 @@ $("newNote").onclick = create;
 $("welcomeNew").onclick = create;
 for (const button of document.querySelectorAll("[data-close]"))
   button.onclick = () => button.closest("dialog").close();
+let returnToCreation = false;
 $("configureCreateModel").onclick = () => {
   $("settings").click();
+  returnToCreation = $("settingsDialog").open && $("createDialog").open;
   document.querySelector('[data-settings-section="model"]')?.click();
 };
+$("createDialog").addEventListener("close", () => { returnToCreation = false; });
 $("settingsDialog").addEventListener("close", () => {
-  if ($("createDialog").open) updateCreateInputPresentation();
+  if ($("settingsDialog").open || !$("createDialog").open) return;
+  updateCreateInputPresentation();
+  if (!returnToCreation) return;
+  returnToCreation = false;
+  const next = $("configureCreateModel").hidden ? $("createSubmit") : $("configureCreateModel");
+  next.scrollIntoView({ block: "nearest", behavior: "instant" });
+  if (!next.disabled) next.focus({ preventScroll: true });
 });
 function updateCreateInputPresentation() {
   const files = materialBatch.items;
@@ -2200,6 +2231,7 @@ async function applyRoute({ initial = false } = {}) {
       $("settingsDialog")
         .querySelector("[data-settings-section][aria-pressed=true]")
         ?.focus();
+    if (route.tab === "extension" && $("settingsDialog").open) window.LearnNotePairing?.open();
   } else if (route.view === "diagnostics" || route.tab === "diagnostics") {
     if (state.selected?.kind === "task") await workspaceTools.diagnostics();
     else await workspaceTools.storage();
@@ -2249,6 +2281,7 @@ window.addEventListener("learnnote:annotations", () =>
 );
 
 installInteractions({ state, drawList, showHome, navigateBack });
+installPassageSearch({ state, api, timestamp, openItem, closeSource, openSource });
 installLayout();
 installProfile({state, notice, startReview});
 const personalAnchorPicker = installAnnotationAnchors({ state, api, notice });

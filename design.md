@@ -133,6 +133,12 @@ component rather than making a new general spacing scale from every literal.
   44px "加载更多资料" action below the list. Title search covers the full catalog;
   total counts include unloaded documents. Unchanged refreshes preserve list focus,
   status disclosures and the number of pages already opened.
+- Keep the title filter and its Enter action distinct from original-text search.
+  The latter is a local dialog opened by the labeled sidebar button or
+  Ctrl/Cmd+Shift+F. Search only on explicit action. Show the matching words,
+  their document section or caption time, and offer a return to the same
+  result. Keep source titles and excerpts out of persistent search history.
+  Narrow layouts put source information and snippets on separate rows.
 - Sidebar padding: 22px top, 14px inline, 12px bottom. Footer controls size to their
   content and can wrap; the theme control sits at the trailing edge. Hidden
   controls must not leave fixed empty grid tracks.
@@ -242,9 +248,34 @@ unsaved typing is excluded. Keep format, inclusion controls, preview and downloa
 visible before the advanced layout controls. An old preview cannot authorize a
 silent change of edition. Existing clients without an edition selection keep
 their original behavior.
+
+On generated video notes, keep the review status in the structured source
+list. Complete sentences, bracketed questions and quotations stay together.
+Explicit timestamps remain visible at 16px. Automatically linked passages
+are off by default in the AI reader and can be shown in place. An adjacent
+timestamp or section topic provides navigation only. Never imply that a
+translation, an inference or unreviewed OCR text has been verified. Preserve
+the original file revision when reading an older note with automatic hints.
+
+The default workspace export keeps the reading copy free of machine IDs.
+Full references require an explicit checkbox and remain available in the
+previous format. Never save that choice in a layout preset. The preview
+follows section links within its own document. Changes to the edition or
+included material invalidate pending previews and downloads. Screen HTML
+uses local fonts, at least 17px body text and 16px source, caption and footer
+text. Use responsive margins, light and dark paper, keyboard-scrollable tables
+and code. A4 print respects the selected type size, margins and orientation.
+
+A finished video's processing record can show a file-specific storage preview.
+Display the affected intermediate files and byte counts, what will be retained,
+and separate cancellation and confirmation actions. Never reclaim by opening
+the panel. A changed task or file invalidates the confirmation.
 The assistant's empty explanation and dismissible suggestions share the history
 surface. Sending begins a regular history; hidden/dismissed preference state is
 preserved. The composer has one 2px focus ring, never competing inner/outer rings.
+A new answer starts with its question and opening lines visible. User scrolling
+takes precedence over new output. Reopening the same source keeps the visible
+answer and the collapsed state of older messages.
 For Step Plan, offer the full model ID beside a missing or abbreviated
 selection. Correcting the ID is local. Only an explicit test sends a request.
 Clear test feedback when the endpoint, credentials or model change. Entered
@@ -328,6 +359,18 @@ names to wrap. Show a selected clip range even when the controls are folded.
 Changing clip bounds prepares a new handoff. A new video or part clears the
 previous search, playback position and handoff feedback. Reject late responses
 from an earlier source. Keep the mode buttons usable with a keyboard.
+
+The optional range accepts seconds, minute and hour timecodes, decimal
+fractions and both colon forms. Provide both a start and an end action for
+the current playback position. Keep a failed handoff bound to the reviewed
+source and range. Show actionable input errors next to the relevant control.
+
+The desktop workspace initiates pairing with one 8-digit code. The user
+enters it in the extension after checking the address. Give the lifetime,
+the authorized operations, and a way to cancel or revoke a single profile.
+Keep the pairing panel legible at phone widths, using 16px text and 44px
+actions. Multiple eligible workspaces require an explicit choice. Opening
+a browser panel alone cannot authorize a workspace connection.
 
 ## Public website
 
