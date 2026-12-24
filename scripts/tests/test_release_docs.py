@@ -30,6 +30,14 @@ class ReleaseDocsTests(unittest.TestCase):
         notes.parent.mkdir(parents=True)
         notes.write_text(json.dumps({"current": version}), encoding="utf-8")
 
+    def test_pdf_parser_pin_matches_release_docs_and_windows_lock(self):
+        pin, = re.findall(r"(?m)^pypdf==(\d+\.\d+\.\d+)$",
+                          (ROOT / "backend/requirements.txt").read_text(encoding="utf-8"))
+        self.assertIn(f"pypdf=={pin}", (ROOT / "backend/requirements.windows-py312.lock.txt")
+                      .read_text(encoding="utf-8").splitlines())
+        for name in ("THIRD_PARTY_NOTICES.md", "docs/PDF_OCR.md"):
+            self.assertIn(f"pypdf {pin}", (ROOT / name).read_text(encoding="utf-8"))
+
     def test_both_platforms_have_current_links_and_byte_identical_local_notices(self):
         for platform in ("windows", "macos"):
             target = self.tmp / platform / "staging tree"

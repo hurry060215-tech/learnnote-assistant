@@ -106,7 +106,7 @@ psutil even though it was not a declared runtime dependency. [Official release](
 | PyWebView | Windows desktop application shell | <https://github.com/r0x0r/pywebview> | BSD 3-Clause |
 | python-docx | Editable Word `.docx` note export | <https://github.com/python-openxml/python-docx> | MIT |
 | ReportLab | Print-ready local PDF note export | <https://www.reportlab.com/opensource/> | BSD 3-Clause |
-| pypdf 7.2.0 | Local text extraction from text-based PDF learning materials | [Release](https://pypi.org/project/pypdf/7.2.0/) | [BSD 3-Clause](third_party/licenses/pypdf-LICENSE.txt) |
+| pypdf 7.4.2 | Local text extraction from text-based PDF learning materials | [Release](https://pypi.org/project/pypdf/7.4.2/) | [BSD 3-Clause](third_party/licenses/pypdf-LICENSE.txt) |
 | markdown-it-py | CommonMark inline link parsing for local document exports | <https://github.com/executablebooks/markdown-it-py> | MIT; includes the upstream markdown-it MIT notice |
 | mdurl | Markdown parser URL utilities | <https://github.com/executablebooks/mdurl> | MIT; includes the upstream Node URL notice |
 | FSRS | Local spaced-repetition scheduling and review state | <https://github.com/open-spaced-repetition/py-fsrs> | MIT |
