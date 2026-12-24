@@ -3,6 +3,8 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import runpy
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -29,6 +31,26 @@ class ReleaseDocsTests(unittest.TestCase):
         notes = self.target / "_internal/web/release-notes.json"
         notes.parent.mkdir(parents=True)
         notes.write_text(json.dumps({"current": version}), encoding="utf-8")
+
+    def test_pdf_probe_reads_the_worker_own_windows_or_macos_resources(self):
+        with patch.object(sys, "path", list(sys.path)):
+            probe = runpy.run_path(str(ROOT / "scripts/test-installed-pdf.py"))["installed_parser_version"]
+        for exe, assets in (("LearnNote.exe", "_internal"),
+                            ("LearnNote.app/Contents/MacOS/LearnNote", "LearnNote.app/Contents/Resources")):
+            with self.subTest(layout=exe):
+                binary = self.target / exe
+                binary.parent.mkdir(parents=True, exist_ok=True)
+                binary.touch()
+                pin = self.target / assets / "backend/requirements.txt"
+                pin.parent.mkdir(parents=True)
+                with self.assertRaises(FileNotFoundError):
+                    probe(binary)
+                pin.write_text("pypdf==7.2.0\r\npypdfium2==5.16.0\r\n", encoding="utf-8", newline="")
+                self.assertEqual(probe(binary), "7.2.0")
+                for content in ("pypdf>=7.2.0", "pypdf==7.2.0\npypdf==7.4.2"):
+                    pin.write_text(content, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        probe(binary)
 
     def test_pdf_parser_pin_matches_release_docs_and_windows_lock(self):
         pin, = re.findall(r"(?m)^pypdf==(\d+\.\d+\.\d+)$",

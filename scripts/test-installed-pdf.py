@@ -36,7 +36,12 @@ def red_page():
 def installed_parser_version(executable: Path) -> str:
     # Retained installer checks may run from a newer checkout. Read the exact
     # pin carried by the installation whose worker we are about to execute.
-    requirements = executable.resolve().parent / "_internal/backend/requirements.txt"
+    parent = executable.resolve().parent
+    if parent.name == "MacOS" and parent.parent.name == "Contents" and parent.parent.parent.suffix == ".app":
+        assets = parent.parent / "Resources"
+    else:
+        assets = parent / "_internal"
+    requirements = assets / "backend/requirements.txt"
     pins = re.findall(r"(?m)^pypdf==([0-9]+\.[0-9]+\.[0-9]+)$", requirements.read_text(encoding="utf-8"))
     if len(pins) != 1:
         raise ValueError("Expected one exact pypdf pin in the packaged requirements")
