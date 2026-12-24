@@ -70,6 +70,9 @@ REQUIRED_BUNDLED_FILES = {
     Path("_internal/web/material-batch.js"),
 
     Path("_internal/web/material-ocr.js"),
+    Path("_internal/pypdfium2_raw/pdfium.dll"),
+    Path("_internal/pypdfium2_raw/version.json"),
+    Path("_internal/pypdfium2/version.json"),
     Path("_internal/web/material-catalog-recovery.js"),
     Path("_internal/backend/app/skill_cards.py"),
     *(Path("_internal/backend/app/skills") / slug / "SKILL.md" for slug in (
@@ -81,6 +84,9 @@ REQUIRED_BUNDLED_FILES = {
     Path("_internal/web/paste-material.js"),
     Path("_internal/web/reader-actions.js"),
     Path("_internal/web/reader-find.js"),
+    Path("_internal/web/passage-search.js"),
+    Path("_internal/web/extension-pairing.js"),
+    Path("_internal/web/task-space.js"),
     Path("_internal/web/skill-shelf.js"),
     Path("_internal/web/personal-skills.js"),
     Path("_internal/web/sample-lesson.js"),
@@ -107,6 +113,27 @@ GPL_LICENSE_PATH = Path("third_party/licenses/GPL-3.0.txt")
 FFMPEG_SOURCE_PATH = Path("third_party/FFMPEG_SOURCE.md")
 
 
+PDFIUM_LICENSES = Path("third_party/licenses/pypdfium2")
+
+
+def pdf_release_errors(root: Path, files: list[Path]) -> list[str]:
+    expected = Path(__file__).resolve().parents[1] / PDFIUM_LICENSES
+    notices = [path for path in expected.rglob("*") if path.is_file()]
+    errors = [] if len(notices) == 37 else ["Incomplete PDFium license inventory"]
+    for notice in notices:
+        target = PDFIUM_LICENSES / notice.relative_to(expected)
+        distributed = root / target
+        if not distributed.is_file() or distributed.read_bytes() != notice.read_bytes():
+            errors.append(f"Missing or altered PDFium notice: {target.as_posix()}")
+    for path in files:
+        relative = path.relative_to(root)
+        names = [part.casefold() for part in relative.parts]
+        if (any(part in {"fitz", "pymupdf", "pymupdfb"} or part.startswith(("pymupdf-", "pymupdfb-", "fitz-"))
+                for part in names) or path.name.casefold().startswith(("mupdfcpp", "libmupdf", "_mupdf", "mupdf."))):
+            errors.append(f"Legacy PDF renderer in release: {relative.as_posix()}")
+    return errors
+
+
 def audit_release_tree(root: Path) -> dict:
     root = root.resolve()
     files = [path for path in root.rglob("*") if path.is_file()]
@@ -126,7 +153,7 @@ def audit_release_tree(root: Path) -> dict:
     missing_root = sorted(REQUIRED_ROOT_FILES - root_files)
     missing_bundled = sorted(path.as_posix() for path in REQUIRED_BUNDLED_FILES if not (root / path).is_file())
     legacy_ui = [str(path.relative_to(root)) for path in files if path.parent == root / "_internal/web" and path.name in {'model-setup.js', 'experience.css', 'editorial.js', 'product.css', 'app.js', 'personal-notes.js', 'learning.js', 'styles.css', 'classic-workbench-overrides.css', 'platform-signals.js', 'visual-window-evidence.js', 'visual-study.js', 'classic-workbench.css', 'classic-interactions.css', 'classic-study.css', 'courses.js', 'workspace.css', 'editorial.css', 'i18n.js', 'task-links.js', 'task-format.js', 'task-display.js', 'task-list.js', 'classic.html', 'mature.css'}]
-    license_errors: list[str] = []
+    license_errors: list[str] = pdf_release_errors(root, files)
     ffmpeg_builds: list[dict] = []
     for executable in files:
         if not executable.name.lower().startswith("ffmpeg") or executable.suffix.lower() != ".exe":

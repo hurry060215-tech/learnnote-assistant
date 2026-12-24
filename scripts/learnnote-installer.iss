@@ -1,6 +1,6 @@
 #define MyAppName "LearnNote"
 #ifndef MyAppVersion
-#define MyAppVersion "0.2.25"
+#define MyAppVersion "0.2.26"
 #endif
 
 [Setup]
@@ -30,17 +30,8 @@ RestartApplications=no
 UninstallDisplayIcon={app}\LearnNote.exe
 
 [Files]
+; The staged tree already contains the audited unpacked MV3 package.
 Source: "..\dist\LearnNote\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "data\*"
-; Keep the unpacked MV3 extension at a stable, user-visible path.
-Source: "..\extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recursesubdirs; Excludes: "tests\*"
-
-[InstallDelete]
-; Remove development artifacts shipped by older builds without touching user data.
-Type: filesandordirs; Name: "{app}\_internal\backend\app\__pycache__"
-Type: filesandordirs; Name: "{app}\_internal\extension\tests"
-Type: filesandordirs; Name: "{app}\_internal\web\tests"
-Type: filesandordirs; Name: "{app}\_internal\backend\.venv"
-Type: filesandordirs; Name: "{app}\extension\tests"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\learnnote"; ValueType: string; ValueData: "URL:LearnNote"; Flags: uninsdeletekey
@@ -56,6 +47,79 @@ Name: "{autodesktop}\LearnNote"; Filename: "{app}\LearnNote.exe"; Tasks: desktop
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts"
 
 [Code]
+var
+  VerifiedUpgrade: Boolean;
+
+function LearnNoteAttributes(FileName: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function PlainLocalFile(const FileName: String): Boolean;
+var
+  I: Integer;
+  Attributes: Cardinal;
+begin
+  Result := False;
+  if (Length(FileName) < 4) or (Copy(FileName, 2, 2) <> ':\') then Exit;
+  { Check every parent before opening a file. Never enter a junction,
+    a symlink or a different reparse target under the selected folder. }
+  for I := 4 to Length(FileName) do
+    if FileName[I] = '\' then
+    begin
+      Attributes := LearnNoteAttributes(Copy(FileName, 1, I - 1));
+      if ((Attributes and $400) <> 0) or ((Attributes and $10) = 0) then Exit;
+    end;
+  Attributes := LearnNoteAttributes(FileName);
+  Result := (Attributes and ($400 or $10)) = 0;
+end;
+
+function MatchesKnownFile(const RelativeName, Digest: String): Boolean;
+var
+  Path: String;
+begin
+  Result := False;
+  try
+    Path := AddBackslash(ExpandConstant('{app}')) + RelativeName;
+    if not PlainLocalFile(Path) then Exit;
+    Result := CompareText(GetSHA256OfFile(Path), Digest) = 0;
+  except
+    Result := False;
+  end;
+end;
+
+procedure RetireKnownFile(const RelativeName, Digest: String);
+var
+  Path: String;
+begin
+  if not MatchesKnownFile(RelativeName, Digest) then Exit;
+  Path := AddBackslash(ExpandConstant('{app}')) + RelativeName;
+  if PlainLocalFile(Path) then
+    if not DeleteFile(Path) then Log('Left an unavailable legacy component in place.');
+end;
+
+{ Generated after all runtime files have been staged. Paths in the incoming
+  release are never added to this exact-path and exact-hash inventory. }
+#include "..\build\learnnote-retired.iss"
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Base: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    VerifiedUpgrade := False;
+    Base := AddBackslash(ExpandConstant('{app}'));
+    try
+      if PlainLocalFile(Base + 'LearnNote.exe') and
+         PlainLocalFile(Base + 'unins000.exe') and PlainLocalFile(Base + 'unins000.dat') then
+        VerifiedUpgrade := KnownEarlierRelease(GetSHA256OfFile(Base + 'LearnNote.exe'));
+    except
+      VerifiedUpgrade := False;
+    end;
+  end;
+  { ssDone is reached only after successful installation. }
+  if (CurStep = ssDone) and VerifiedUpgrade then RetireKnownFiles;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;

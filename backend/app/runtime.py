@@ -4,13 +4,29 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+
+def bundled_media_tool(name: str) -> str | None:
+    root = getattr(sys, "_MEIPASS", None)
+    if sys.platform == "win32" and root and name in {"ffmpeg", "ffprobe"}:
+        binary = Path(root) / (name + ".exe")
+        if binary.is_file():
+            return str(binary)
+    return None
+
+
+def h264_encoder(ffmpeg: str) -> list[str]:
+    if ffmpeg and ffmpeg == bundled_media_tool("ffmpeg"):
+        return ["-c:v", "libopenh264", "-b:v", "4M"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]
 
 
 def ffmpeg_bin() -> str | None:
     env_path = os.getenv("FFMPEG_BIN_PATH")
     if env_path:
         return env_path
-    found = shutil.which("ffmpeg")
+    found = bundled_media_tool("ffmpeg") or shutil.which("ffmpeg")
     if found:
         return found
     try:
@@ -25,7 +41,7 @@ def ffprobe_bin() -> str | None:
     env_path = os.getenv("FFPROBE_BIN_PATH")
     if env_path:
         return env_path
-    return shutil.which("ffprobe")
+    return bundled_media_tool("ffprobe") or shutil.which("ffprobe")
 
 
 def hidden_subprocess_kwargs() -> dict:

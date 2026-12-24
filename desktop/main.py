@@ -5,6 +5,9 @@ import sys
 if __name__ == "__main__" and sys.argv[1:2] == ["--pdf-worker"]:
     from app.pdf_worker import main as pdf_worker_main
     raise SystemExit(pdf_worker_main(sys.argv[2:]))
+if __name__ == "__main__" and sys.argv[1:] == ["--check-media-runtime"]:
+    from app.media_check import check_media_runtime
+    raise SystemExit(check_media_runtime())
 
 import argparse
 import hashlib

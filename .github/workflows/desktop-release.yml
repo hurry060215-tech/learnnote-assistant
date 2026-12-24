@@ -58,9 +58,16 @@ jobs:
       APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
       APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  shared-media:
+    if: ${{ !inputs.candidate_artifact_id }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows-media.yml
+    with:
+      build_ref: ${{ inputs.release_commit || inputs.release_tag || github.sha }}
   build-windows:
-    needs: signed-macos
-    if: ${{ !cancelled() && (needs.signed-macos.result == 'success' || needs.signed-macos.result == 'skipped') }}
+    needs: [signed-macos, shared-media]
+    if: ${{ !cancelled() && (needs.signed-macos.result == 'success' || needs.signed-macos.result == 'skipped') && (needs.shared-media.result == 'success' || (inputs.candidate_artifact_id && needs.shared-media.result == 'skipped')) }}
     runs-on: windows-latest
     env:
       PYINSTALLER_CONFIG_DIR: D:\LearnNoteBuildCache\pyinstaller
@@ -111,7 +118,7 @@ jobs:
         run: |
           python -m pip install -r backend/requirements.windows-py312.lock.txt
           if ($LASTEXITCODE -ne 0) { throw "Pinned Windows dependency installation failed" }
-          python -c "import faster_whisper, ctranslate2, av, rapidocr_onnxruntime, webview"
+          python -c "import faster_whisper, ctranslate2, av, rapidocr_onnxruntime, pypdfium2, pypdfium2_raw, webview"
           if ($LASTEXITCODE -ne 0) { throw "Desktop ASR/OCR runtime import failed" }
           npm ci
           if ($LASTEXITCODE -ne 0) { throw "Pinned installed-UI dependencies failed" }
@@ -187,26 +194,42 @@ jobs:
             build/release/reliability/**/report.json
             build/release/reliability/*.log
           if-no-files-found: warn
+      - name: Receive the matching Windows media SDK
+        if: env.CANDIDATE_ARTIFACT_ID == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: learnnote-windows-media-${{ github.run_id }}
+          path: build/windows-media
+      - name: Bind the desktop decoder to the CLI libraries
+        if: env.CANDIDATE_ARTIFACT_ID == ''
+        shell: pwsh
+        run: |
+          python -m venv build/desktop-builder
+          if ($LASTEXITCODE) { throw "Packaging environment creation failed" }
+          $python = "$PWD/build/desktop-builder/Scripts/python.exe"
+          & $python -m pip install -r backend/requirements.windows-py312.lock.txt -r scripts/media-runtime/build-requirements.txt
+          if ($LASTEXITCODE) { throw "Packaging dependency install failed" }
+          & $python scripts/media-runtime/windows_media.py bind
+          if ($LASTEXITCODE) { throw "PyAV media binding failed" }
+          & $python -m pip check
+          if ($LASTEXITCODE) { throw "Packaging dependency validation failed" }
       - name: Build portable desktop client
         if: env.CANDIDATE_ARTIFACT_ID == ''
         shell: pwsh
         run: |
           python scripts/generate-version-file.py build/learnnote-version.txt
           if ($LASTEXITCODE -ne 0) { throw "Release build or signing command failed" }
+          $env:PATH = "$PWD/build/desktop-builder/Scripts;" + $env:PATH
           pyinstaller --noconfirm --clean LearnNote.spec
           if ($LASTEXITCODE -ne 0) { throw "Release build or signing command failed" }
-          @(
-            "README.md",
-            "LICENSE",
-            "NOTICE",
-            "THIRD_PARTY_NOTICES.md",
-            "PRIVACY.md",
-            "SECURITY.md",
-            "SUPPORT.md"
-          ) | ForEach-Object { Copy-Item $_ "dist/LearnNote/$_" }
-          Copy-Item third_party dist/LearnNote/third_party -Recurse
+          python scripts/media-runtime/windows_media.py stage
+          if ($LASTEXITCODE) { throw "Media sources, shared libraries or licenses are incomplete" }
           ./scripts/package-extension.ps1 -OutputPath build/LearnNote-Browser-Extension.zip
           Expand-Archive -LiteralPath build/LearnNote-Browser-Extension.zip -DestinationPath dist/LearnNote/extension -Force
+          python scripts/prepare-release-docs.py dist/LearnNote --installer-include build/learnnote-retired.iss
+          if ($LASTEXITCODE) { throw "Packaged documentation or upgrade manifest failed" }
+          python scripts/media-runtime/windows_media.py audit
+          if ($LASTEXITCODE) { throw "Media release and codec runtime checks failed" }
           python scripts/audit-release-tree.py dist/LearnNote --output build/release-tree-audit.json
           if ($LASTEXITCODE -ne 0) { throw "Release build or signing command failed" }
       - name: Sign Windows executable
@@ -356,7 +379,7 @@ jobs:
           }
           $extensionAsset = "LearnNote-Browser-Extension-v$($manifest.version).zip"
           ./scripts/package-extension.ps1 -OutputPath "$PWD/$extensionAsset"
-          python scripts/build-provenance.py
+          & "$PWD/build/desktop-builder/Scripts/python.exe" scripts/build-provenance.py --staged dist/LearnNote
           if ($LASTEXITCODE -ne 0) { throw "Build inventory failed" }
           $assets = @("LearnNote-Windows-x64.zip", "LearnNote-Setup-x64.exe", $extensionAsset, "LearnNote-SBOM.json", "LearnNote-Build-Source.json", "LearnNote-Resolved-Requirements.txt")
           if ($env:MACOS_ARTIFACT_ID) {

@@ -63,7 +63,9 @@ class MacosFinalArchiveTests(unittest.TestCase):
         mac = desktop['jobs']['signed-macos']
         self.assertEqual(mac['uses'], './.github/workflows/macos-release.yml')
         windows = desktop['jobs']['build-windows']
-        self.assertEqual(windows['needs'], 'signed-macos')
+        self.assertEqual(windows['needs'], ['signed-macos', 'shared-media'])
+        self.assertEqual(desktop['jobs']['shared-media']['uses'], './.github/workflows/windows-media.yml')
+        self.assertIn("needs.shared-media.result == 'success'", windows['if'])
         steps = {step['name']: step for step in windows['steps'] if 'name' in step}
         self.assertIn('signed_artifact_id', steps['Retrieve signed macOS archive']['with']['artifact-ids'])
         package = steps['Package browser extension']['run']
