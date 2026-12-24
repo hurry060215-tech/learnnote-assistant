@@ -795,7 +795,7 @@ function renderNote() {
   $("document").innerHTML =
     (warnBeforeReading ? decodeNotice : "") +
     (state.selected.kind === "task" && /llm/i.test(state.selected.summary_source || "")
-      ? '<p class="reading-evidence">AI 笔记生成完成不代表逐条事实已验证。<button id="reviewNoteSources" type="button">查看字幕与原视频</button><button type="button" hidden id="toggleClaimLinks" aria-pressed="false">显示段落出处</button></p>'
+      ? '<p class="reading-evidence"><span role="status">AI 笔记生成完成不代表逐条事实已验证。</span><button id="reviewNoteSources" type="button">查看字幕与原视频</button><button type="button" hidden id="toggleClaimLinks" aria-pressed="false">显示段落出处</button></p>'
       : "") +
     heading +
     (state.text.trim()

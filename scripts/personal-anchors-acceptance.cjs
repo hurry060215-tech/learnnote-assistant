@@ -44,14 +44,29 @@ const path = require("node:path");
     await page.goto(`${base}/#task/${fixture.task_id}`);
     const generatedClaim = page.locator("#document p[data-note-start]").filter({ hasText: "An exact generated claim." });
     await generatedClaim.waitFor();
-    await generatedClaim.locator(".note-claim-marker").waitFor();
+    const cited = page.locator("#document p[data-note-start]").filter({ hasText: "First overlapping caption." });
+    const marker = cited.locator(".note-claim-marker");
+    const locations = page.locator("#toggleClaimLinks");
+    await marker.waitFor({ state: "attached" });
+    assert.equal(await marker.isVisible(), false);
+    assert.equal(await locations.getAttribute("aria-pressed"), "false");
+    await locations.focus();
+    await page.keyboard.press("Enter");
+    await marker.waitFor({ state: "visible" });
+    assert.equal(await locations.getAttribute("aria-pressed"), "true");
     // Source controls are appended to the paragraph; the authored prose must stay exact.
-    assert.equal(await generatedClaim.evaluate(node => {
+    assert.equal(await generatedClaim.locator(".note-claim-marker").count(), 0);
+    assert.equal(await generatedClaim.innerText(), "An exact generated claim.");
+    assert.equal(await cited.evaluate(node => {
       const prose = node.cloneNode(true);
       prose.querySelectorAll(".note-claim-marker").forEach(marker => marker.remove());
       return prose.textContent;
-    }), "An exact generated claim.");
+    }), "First overlapping caption.");
     assert.deepEqual(fs.readFileSync(notePath), originalNote, "Adding claim controls must not rewrite the note");
+    await locations.click();
+    assert.equal(await marker.isVisible(), false);
+    assert.equal(await cited.innerText(), "First overlapping caption.");
+    assert.equal(await generatedClaim.innerText(), "An exact generated claim.");
     const literal = '\n\n  const cafe\u0301 = "🧭";\n\treturn x;\n\n';
     await choose("claim");
     await page.locator("#annotationText").fill(literal); await save();

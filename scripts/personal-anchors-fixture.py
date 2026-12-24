@@ -25,7 +25,9 @@ def main():
     atomic_write_text(DATA / "config/update-preferences.json", json.dumps({"auto_check": False, "auto_download": False}))
     task = create_task("local", "个人批注来源验收 Synthetic")
     root = task_dir(task.id)
-    note = "# Synthetic annotation acceptance\n\nAn exact generated claim.\n"
+    # Only the second statement has a target. Both can receive a personal
+    # annotation, but the reader must never invent a link for the first.
+    note = "# Synthetic annotation acceptance\n\nAn exact generated claim.\n\nFirst overlapping caption.\n"
     transcript = {"segments": [{"start": 1, "end": 5, "text": "First overlapping caption."},
                                {"start": 3, "end": 7, "text": "Second overlapping caption."}]}
     grid = root / "grids" / "synthetic.png"
