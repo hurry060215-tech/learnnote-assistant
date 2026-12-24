@@ -39,18 +39,18 @@ import sqlite3
 import shutil
 import threading
 import time
-from secrets import token_urlsafe
 from uuid import uuid4
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from . import API_VERSION, APP_VERSION, TASK_SCHEMA_VERSION, UX_PROTOCOL_VERSION
+from . import browser_access, extension_pairing
+from .config import LOCAL_BRIDGE_ORIGIN, PUBLIC_ORIGIN
 from .adapters import MEDIA_ADAPTER_CONTRACT_VERSION, media_adapter_descriptors
 from .config import BACKEND_ORIGIN, DATA_DIR, DEPLOYMENT_MODE, LLM_API_KEY, LLM_BASE_URL, LLM_MAX_RETRIES, LLM_MODEL, LLM_REQUEST_TIMEOUT_SECONDS, MODEL_CACHE_DIR, PUBLIC_DEPLOYMENT, PUBLIC_PASSWORD, PUBLIC_USERNAME, STATIC_DIR, TASK_DIR, TEMP_DIR, UPLOAD_DIR, WEB_DIR, ensure_dirs
 from .downloader import effective_resource_kind, media_file_video_signature, preflight_media_resource
@@ -125,29 +125,14 @@ app.include_router(range_router)
 app.include_router(support_router)
 app.include_router(queue_router)
 app.include_router(screen_subtitle_router)
-_extension_heartbeat_at = 0.0
-_extension_version = ""
-_extension_protocol_version = 0
 _deferred_handoffs: dict[str, CurrentPageTaskRequest] = {}
 _handoff_task_ids: dict[str, str] = {}
 _deferred_handoffs_lock = threading.RLock()
 # The MV3 background heartbeat runs every two minutes. Allow one delayed tick
 # while distinguishing a recent connection from an active capture session.
 EXTENSION_HEARTBEAT_TTL_SECONDS = 300.0
-PAIRING_TTL_SECONDS = 10 * 60
-_pairing_token = ""
-_pairing_expires_at = 0.0
-TRUSTED_BROWSER_ORIGIN_RE = re.compile(r"^(chrome-extension://[a-z]+|moz-extension://[a-z0-9-]+|https?://(localhost|127\.0\.0\.1)(:\d+)?)$")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 MAX_STRUCTURED_WRITE_BYTES = 2 * 1024 * 1024
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=TRUSTED_BROWSER_ORIGIN_RE.pattern,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 @app.middleware("http")
@@ -175,11 +160,13 @@ async def enforce_structured_write_budget(request: Request, call_next):
 
 @app.middleware("http")
 async def enforce_public_access(request: Request, call_next):
-    if not PUBLIC_DEPLOYMENT or request.url.path == "/health":
+    if not PUBLIC_DEPLOYMENT:
         return await call_next(request)
     authorization = (request.headers.get("authorization") or "").strip()
     expected = base64.b64encode(f"{PUBLIC_USERNAME}:{PUBLIC_PASSWORD}".encode("utf-8")).decode("ascii")
     valid = authorization.lower().startswith("basic ") and hmac.compare_digest(authorization[6:].strip(), expected)
+    if not valid and request.url.path == "/health":
+        return JSONResponse(browser_access.public_health(), headers={"Cache-Control": "no-store"})
     if not valid:
         return Response(
             "Authentication required",
@@ -190,38 +177,29 @@ async def enforce_public_access(request: Request, call_next):
 
 
 def request_origin_matches_host(request: Request, origin: str) -> bool:
-    try:
-        parsed = urlsplit(origin)
-    except ValueError:
-        return False
-    forwarded_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",", 1)[0].strip()
-    forwarded_proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").split(",", 1)[0].strip().lower()
-    return bool(parsed.netloc and parsed.netloc.lower() == forwarded_host.lower() and parsed.scheme.lower() == forwarded_proto)
+    return browser_access.matches(request, origin, PUBLIC_DEPLOYMENT, PUBLIC_ORIGIN)
+
+
+def _extension_model_status() -> dict:
+    connection = selected_connection_status()
+    selected = connection["model"] or {}
+    base = selected.get("base_url") or LLM_BASE_URL
+    name = selected.get("model") or LLM_MODEL
+    return {
+        "llm_model_configured": connection["configured"] if selected else bool(LLM_API_KEY),
+        "default_llm_model": name,
+        "default_llm_base_host": llm_base_host(base),
+        "default_llm_supports_vision": llm_model_supports_vision(base, name),
+    }
 
 
 @app.middleware("http")
 async def enforce_trusted_write_origin(request: Request, call_next):
-    origin = (request.headers.get("origin") or "").strip()
-    trusted_origin = bool(TRUSTED_BROWSER_ORIGIN_RE.fullmatch(origin) or request_origin_matches_host(request, origin))
-    if request.method.upper() in WRITE_METHODS and request.url.path.startswith("/api/") and origin and not trusted_origin:
-        return Response("Forbidden origin", status_code=403)
-    if (
-        request.method.upper() in WRITE_METHODS
-        and request.url.path.startswith("/api/")
-        and origin.startswith(("chrome-extension://", "moz-extension://"))
-        and request.url.path not in {"/api/pairing/issue", "/api/extension/heartbeat"}
-        and not _pairing_token_valid(request.headers.get("x-learnnote-pairing", ""))
-    ):
-        return Response("Extension pairing required", status_code=401)
-    return await call_next(request)
+    return await browser_access.enforce(
+        request, call_next, public=PUBLIC_DEPLOYMENT, bridge_origin=LOCAL_BRIDGE_ORIGIN, data=DATA_DIR,
+        same_origin=request_origin_matches_host, model_status=_extension_model_status, read_task=get_task,
+    )
 
-
-def _pairing_token_valid(value: str) -> bool:
-    global _pairing_token, _pairing_expires_at
-    candidate = str(value or "").strip()
-    if not candidate:
-        return False
-    return _pairing_expires_at > time.time() and hmac.compare_digest(candidate, _pairing_token)
 
 # Windows installations do not consistently register the bundled WebP artwork.
 mimetypes.add_type("image/webp", ".webp")
@@ -1969,6 +1947,7 @@ ASSISTANT_CAPABILITIES = {
 
 
 def health_payload() -> dict:
+    heartbeat, extension_version, extension_protocol = extension_pairing.last_heartbeat(DATA_DIR, EXTENSION_HEARTBEAT_TTL_SECONDS)
     ffmpeg = ffmpeg_bin()
     ffprobe = ffprobe_bin()
     duration_probe = "ffprobe" if ffprobe else "ffmpeg" if ffmpeg else ""
@@ -1988,9 +1967,9 @@ def health_payload() -> dict:
         "api_version": API_VERSION,
         "protocol_version": UX_PROTOCOL_VERSION,
         "task_schema_version": TASK_SCHEMA_VERSION,
-        "extension_version": _extension_version,
-        "extension_protocol_version": _extension_protocol_version,
-        "extension_compatible": not _extension_protocol_version or _extension_protocol_version == UX_PROTOCOL_VERSION,
+        "extension_version": extension_version,
+        "extension_protocol_version": extension_protocol,
+        "extension_compatible": not extension_protocol or extension_protocol == UX_PROTOCOL_VERSION,
         "ffmpeg": bool(ffmpeg),
         "ffmpeg_path": ffmpeg or "",
         "ffprobe": bool(ffprobe),
@@ -2001,7 +1980,8 @@ def health_payload() -> dict:
         "backend_origin": BACKEND_ORIGIN,
         "deployment_mode": DEPLOYMENT_MODE,
         "public_access_protected": bool(PUBLIC_DEPLOYMENT and PUBLIC_PASSWORD),
-        "extension_connected": bool(_extension_heartbeat_at and time.monotonic() - _extension_heartbeat_at <= EXTENSION_HEARTBEAT_TTL_SECONDS),
+        "extension_connected": bool(heartbeat),
+        "extension_pairing": None if PUBLIC_DEPLOYMENT else extension_pairing.CAPABILITY,
         "local_asr_available": local_asr_available,
         "local_asr_package": "faster-whisper",
         "local_asr_install_hint": "python -m pip install -r backend/requirements.asr.txt" if not local_asr_available else "",
@@ -2520,35 +2500,79 @@ def api_health() -> dict:
 
 @app.get("/api/pairing/issue")
 def api_pairing_issue(request: Request) -> dict:
-    """Issue a short-lived token to a local extension during pairing."""
-    global _pairing_token, _pairing_expires_at
-    client_host = str(getattr(request.client, "host", "") or "")
-    if client_host not in {"127.0.0.1", "::1", "localhost", "testclient"}:
-        raise HTTPException(status_code=403, detail={"code": "pairing_local_only", "message": "配对只能在本机完成。"})
-    _pairing_token = token_urlsafe(32)
-    _pairing_expires_at = time.time() + PAIRING_TTL_SECONDS
-    payload = {"token": _pairing_token, "issued_at": time.time(), "expires_at": _pairing_expires_at}
-    return {"ok": True, "token": payload["token"], "expires_at": payload["expires_at"], "ttl_seconds": PAIRING_TTL_SECONDS}
+    """Retired. Use the workspace to start a user-approved pairing."""
+    raise HTTPException(410, detail={"code": "pairing_upgrade_required", "message": "请更新浏览器扩展并在工作台重新配对。"})
+
+
+async def _pairing_values(request: Request, *fields: str) -> dict:
+    # Reject unexpected properties and malformed payloads without echoing an
+    # input code, token or arbitrary user values in validation errors.
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "JSON required")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 1024:
+            raise HTTPException(413, "Pairing request too large")
+        body.extend(chunk)
+    try:
+        value = json.loads(body)
+        if isinstance(value, dict) and set(value).issubset(fields) and all(isinstance(v, str) for v in value.values()):
+            return value
+    except (ValueError, RecursionError):
+        pass
+    raise HTTPException(400, "Invalid pairing request")
+
+
+@app.post("/api/pairing/challenge")
+async def pairing_challenge(request: Request) -> dict:
+    await _pairing_values(request)
+    return await asyncio.to_thread(extension_pairing.challenge, DATA_DIR, request.state.workbench)
+
+
+@app.post("/api/pairing/cancel")
+async def pairing_cancel(request: Request) -> dict:
+    data = await _pairing_values(request, "id")
+    return extension_pairing.cancel(DATA_DIR, data.get("id", ""))
+
+
+@app.post("/api/pairing/confirm")
+async def pairing_confirm(request: Request) -> dict:
+    data = await _pairing_values(request, "code", "browser")
+    return await asyncio.to_thread(
+        extension_pairing.confirm, DATA_DIR, request.headers.get("origin", ""), data.get("code", ""),
+        data.get("browser", "Chrome"), request.state.workbench, request.headers.get("x-learnnote-pairing", ""),
+    )
+
+
+@app.post("/api/pairing/clients")
+async def pairing_clients(request: Request) -> dict:
+    data = await _pairing_values(request, "id")
+    return await asyncio.to_thread(extension_pairing.clients, DATA_DIR, data.get("id", ""))
+
+
+@app.post("/api/pairing/revoke")
+async def pairing_revoke(request: Request) -> dict:
+    data = await _pairing_values(request, "id")
+    return await asyncio.to_thread(extension_pairing.revoke, DATA_DIR, data.get("id", ""))
 
 
 @app.post("/api/extension/heartbeat")
-def extension_heartbeat(payload: dict | None = Body(default=None)) -> dict:
-    global _extension_heartbeat_at, _extension_version, _extension_protocol_version
+def extension_heartbeat(request: Request, payload: dict | None = Body(default=None)) -> dict:
     record_activation(DATA_DIR, "desktop_connected")
-    _extension_heartbeat_at = time.monotonic()
     body = payload or {}
-    _extension_version = str(body.get("extension_version") or _extension_version or "")[:32]
+    raw = str(body.get("extension_version", ""))
+    version = raw if re.fullmatch(r"[0-9.]{1,32}", raw) else ""
     try:
-        _extension_protocol_version = int(body.get("protocol_version") or _extension_protocol_version or 0)
-    except (TypeError, ValueError):
-        _extension_protocol_version = 0
-    compatible = not _extension_protocol_version or _extension_protocol_version == UX_PROTOCOL_VERSION
+        protocol = int(body.get("protocol_version") or 0)
+    except (TypeError, ValueError, OverflowError):
+        protocol = 0
+    extension_pairing.heartbeat(DATA_DIR, request.state.extension_grant, version, protocol)
     return {
         "ok": True,
         "extension_connected": True,
-        "extension_version": _extension_version,
+        "extension_version": version,
         "protocol_version": UX_PROTOCOL_VERSION,
-        "extension_compatible": compatible,
+        "extension_compatible": not protocol or protocol == UX_PROTOCOL_VERSION,
     }
 
 
@@ -2609,7 +2633,11 @@ def _handoff_response(task: TaskRecord, *, deduplicated: bool) -> dict:
 
 
 @app.post("/api/tasks/from-current-page")
-def create_from_current_page(request: CurrentPageTaskRequest, background_tasks: BackgroundTasks, defer: bool = False) -> dict:
+def create_from_current_page(request: CurrentPageTaskRequest, background_tasks: BackgroundTasks,
+                             defer: bool = False, http_request: Request = None) -> dict:
+    grant = getattr(http_request.state, "extension_grant", None) if http_request else None
+    if grant:
+        request = request.model_copy(update={"handoff_id": extension_pairing.scoped_handoff(grant, request.handoff_id)})
     request = request.model_copy(update={"options": resolve_model_options(request.options)})
     if not defer and request.mode != "download_only":
         require_ready_note_model(request.options)

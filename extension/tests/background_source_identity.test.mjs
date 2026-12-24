@@ -53,7 +53,7 @@ const context = {
     webNavigation: { getAllFrames(_details, callback) { callback([{ frameId: 0 }]); } },
     sidePanel: { open() {} },
     scripting: { executeScript() {} },
-    storage: { local: { async get() { return {}; }, async set() {}, async remove() {} } },
+    storage: { local: { async get() { return { "workbenchGrant:http://127.0.0.1:8765": { token:"fixture-grant", expiresAt:Date.now()+600000 } }; }, async set() {}, async remove() {} } },
     cookies: { async getAll() { return []; } }
   }
 };

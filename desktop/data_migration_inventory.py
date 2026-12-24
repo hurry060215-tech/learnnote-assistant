@@ -34,6 +34,7 @@ EXCLUDED_ROOTS = {
     "installers": "旧安装包不会复制", "updates": "更新暂存不会复制",
     "extension-updates": "扩展更新缓存不会复制", "extension-staging": "扩展暂存不会复制",
     "extension-backup": "扩展安装备份不会复制",
+    "extension-pairings.json": "浏览器授权不复制，请在新资料库重新配对",
 }
 
 

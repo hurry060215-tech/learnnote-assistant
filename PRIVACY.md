@@ -6,8 +6,8 @@ leave the computer.
 
 ## Local backend and data directory
 
-The Windows `.bat` and macOS `.command` launchers start a FastAPI service on
-`127.0.0.1` by default and open the browser workspace. The browser workspace,
+The desktop app and the Windows and macOS source launchers start a FastAPI
+service on `127.0.0.1` by default. The browser workspace,
 browser extension, and processing pipeline use that local service. No LearnNote
 account or project-operated cloud backend is required for the normal workflow.
 
@@ -20,6 +20,15 @@ location; the Windows client lets the user move it to another non-system drive.
 Data is retained until the user deletes the relevant task, model/cache data, or
 the data directory. Backups and copies made by the user are outside LearnNote's
 control.
+
+Searching document passages and transcripts runs on the local service without
+a model call. Search text travels in the request body. The search feature does
+not save a history of queries. Opening a result can record reading activity.
+
+In a completed video's processing history you can inspect the temporary audio
+and redundant subtitle cache files that are safe to remove. Nothing is removed
+by previewing. After confirmation the service checks the files again. Original
+downloads, the normalized video, source transcript, notes and annotations remain.
 
 ## API keys
 
@@ -135,6 +144,15 @@ the reading tool.
 
 ## Browser extension data
 
+The local workspace issues a single-use pairing code after you request it.
+The code is valid for two minutes. Only enter it in LearnNote's Chrome or Edge
+extension. Each browser profile stores its own credential in trusted extension
+storage. The workspace retains a digest and connection metadata for validation
+and individual revocation. Pairing expires after 90 days. Moving to another
+data directory requires pairing again. You can disconnect one profile under
+**Settings → Storage and connections** without erasing stored notes. Pairing
+does not grant access to a site's video. See the [pairing guide](docs/BROWSER_PAIRING.md).
+
 The Chrome/Edge extension observes the current tab's video elements, iframe
 context, subtitles, and media-related network requests so it can build a local
 candidate list. A recovery cache of up to 120 media candidates can be kept in
@@ -219,8 +237,8 @@ issues. Follow the reporting guidance in [SECURITY.md](SECURITY.md).
 Docker/server deployments are not equivalent to the default local desktop
 boundary. The operator determines who can connect and is responsible for
 authentication, HTTPS, storage encryption, retention, backups, logging, and
-deletion. A remote deployment can receive every item that the browser extension
-or web client submits to it.
+deletion. A remote deployment can receive the content that users submit through
+its web client. Public server mode does not support extension pairing.
 
 ## Questions and privacy issues
 

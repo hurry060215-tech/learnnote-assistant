@@ -34,6 +34,7 @@ const context = {
   },
   clearTimeout() {},
   chrome: {
+    storage: { local: { async get() { return { "workbenchGrant:http://127.0.0.1:8765": { token:"fixture-grant", expiresAt:Date.now()+600000 } }; } } },
     webRequest: {
       onBeforeSendHeaders: listener(),
       onHeadersReceived: listener(),
@@ -157,3 +158,19 @@ assert.deepEqual(capturedPreflightBody.source_identity, {
 });
 assert.match(capturedPreflightBody.source_identity.resource_fingerprint, /^[0-9a-f]{8}$/);
 assert.match(capturedPreflightBody.source_identity.captured_at, /^\d{4}-\d{2}-\d{2}T/);
+
+// A local app tab, including a different library awaiting approval, is never
+// a media source. Its page could contain notes or an active approval code.
+const previousMessages = messagedTabs.length;
+for (const [url,title] of [
+  ["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sidepanel.html", "LearnNote"],
+  ["http://127.0.0.1:8765/", "Synthetic workspace"],
+  ["http://127.0.0.1:9998/#settings?tab=extension", "LearnNote · 我的笔记"],
+]) {
+  context.chrome.tabs.get = async id => ({id,url,title});
+  const current = await new Promise(resolve => listeners.runtimeMessage({
+    type:"get-current-context",targetTabId:11,backendUrl:"http://127.0.0.1:8765",
+  },{},resolve));
+  assert.deepEqual(structuredClone(current),{ tab:{id:11,url:"about:blank"} });
+}
+assert.equal(messagedTabs.length, previousMessages);

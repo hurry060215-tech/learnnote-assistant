@@ -35,7 +35,7 @@ function harness({ revokeDuringPairing = false, revokeBeforeRetry = false, grant
     cookiesForUrls: async () => [],
     resourceByTab: new Map(), pageStateByTab: new Map(), activeCaptureUntilByTab: new Map(),
     biliSubtitleCache: new Map(), biliSubtitleRequests: new Map(),
-    pairingHeaders: async () => {
+    beforeGrant: async () => {
       pairingCalls += 1;
       if (pauseFirstPairing && pairingCalls === 1) {
         await new Promise(resolve => { resumePairing = resolve; pairingStarted(); });
@@ -61,7 +61,14 @@ function harness({ revokeDuringPairing = false, revokeBeforeRetry = false, grant
     }
   };
   vm.createContext(context);
-  vm.runInContext(transportSource.slice(transportSource.indexOf("function backendErrorMessage("), transportSource.indexOf("return Object.freeze({ storedBackendUrl")), context);
+  vm.runInContext(transportSource, context);
+  Object.assign(context, context.LearnNoteBackendTransport.createBackendTransport({
+    getStorage: () => ({local: {get: async request => {
+      await context.beforeGrant();
+      return {[Object.keys(request)[0]]: {token:"synthetic",expiresAt:Date.now()+600000}};
+    }}}),
+    fetch: context.fetch, setTimeout: context.setTimeout, now: Date.now,
+  }));
   vm.runInContext(source.slice(source.indexOf("function normalizePermissionOrigin("), source.indexOf("chrome.permissions?.onRemoved")), context);
   vm.runInContext(source.slice(source.indexOf("chrome.runtime.onMessage.addListener((message, sender, sendResponse)")), context);
   return {

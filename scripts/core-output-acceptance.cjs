@@ -37,12 +37,12 @@ async function run() {
       assert(file, 'Unknown extension fixture asset');
       return route.fulfill({body:fs.readFileSync(file),contentType:file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'application/javascript'});
     });
-    await ext.route('**/health',r=>r.fulfill({json:{ok:true,service:'learnnote',app_version:'0.2.8',backend_version:'0.2.8',protocol_version:1,llm_model_configured:true,default_llm_model:'验收模型',default_llm_supports_vision:true}}));
+    await ext.route('**/health',r=>r.fulfill({json:{ok:true,service:'learnnote',extension_pairing:{method:"workspace_code"},extension_paired:true,app_version:'0.2.8',backend_version:'0.2.8',protocol_version:1,llm_model_configured:true,default_llm_model:'验收模型',default_llm_supports_vision:true}}));
     await ext.addInitScript(()=>{
       const url='https://www.bilibili.com/video/av117233128837493';
       window.testSeeks=[];
       const cues=Array.from({length:30},(_,i)=>({start:i*10,end:i*10+9,text:i===20?'关键词：音乐需要与角色的情绪相连。':`第 ${i+1} 句，来自视频的原始字幕，保留上下文和时间。`}));
-      window.chrome={storage:{local:{get:async defaults=>({...defaults,backendUrl:'http://127.0.0.1:18956'}),set:async()=>{}}},tabs:{query:async()=>[{id:12,url}],get:async()=>({id:12,url})},runtime:{onMessage:{addListener:()=>{}},sendMessage:async message=>{
+      window.chrome={storage:{local:{get:async defaults=>({...defaults,backendUrl:'http://127.0.0.1:18956','workbenchGrant:http://127.0.0.1:18956':{token:'fixture-grant',expiresAt:Date.now()+600000}}),set:async()=>{}}},tabs:{query:async()=>[{id:12,url}],get:async()=>({id:12,url})},runtime:{id:'a'.repeat(32),onMessage:{addListener:()=>{}},sendMessage:async message=>{
         if(message.type==='get-current-context')return {tab:{id:12,url,title:'验收视频 · 音乐创作'},page:{page_url:url,title:'验收视频 · 音乐创作',active_video:{current_src:'https://example.test/video.mp4',frame_id:0,frame_url:url,duration:300,paused:false},seek_token:'fixture-video-document',browser_subtitles:cues},resources:[]};
         if(message.type==='seek-current-video'){window.testSeeks.push(message);return {ok:true};}
         if(message.type==='preflight-current-page')return {report:{ok:true,ready:true}};

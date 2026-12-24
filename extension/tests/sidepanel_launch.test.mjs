@@ -46,23 +46,24 @@ assert.match(timeout.elements.get('#connectionTitle').textContent,/暂未收到/
 assert.equal(timeout.elements.get('#openClientButton').disabled,false);
 
 let focusAttempts=0;
-const restarted=await createSidepanelHarness({contexts:[videoContext()],stored:{pairingTokens:{'http://127.0.0.1:8765':{token:'stale',expiresAt:Date.now()+600000}}},fetchOverride:async(url,options)=>{
+const restarted=await createSidepanelHarness({contexts:[videoContext()],stored:{'workbenchGrant:http://127.0.0.1:8765':{token:'stale',expiresAt:Date.now()+600000}},fetchOverride:async(url,options)=>{
  if(!url.endsWith('/api/desktop/focus'))return;
  focusAttempts++;
- if(focusAttempts===1){assert.equal(options.headers['X-LearnNote-Pairing'],'stale');return {ok:false,status:401};}
- assert.equal(options.headers['X-LearnNote-Pairing'],'test-pair');
- return {ok:true,json:async()=>({ok:true,focused:true})};
+ assert.equal(options.headers['X-LearnNote-Pairing'],'stale');
+ return {ok:false,status:401,json:async()=>({})};
 }});
-await restarted.api.openClient();
-assert.equal(focusAttempts,2);
+assert.equal(await restarted.api.openClient(),false);
+assert.equal(focusAttempts,1);
 assert.equal(restarted.openedTabs.length,0);
+assert.equal(restarted.elements.get('#pairingCard').hidden,false);
+assert.equal(restarted.fetchCalls.some(c=>c.url.endsWith('/api/pairing/issue')),false);
 console.log('Cold start, bounded wait, native focus, duplicate clicks and launch failure passed');
 
 const lesson = videoContext();
 lesson.page.browser_subtitles = Array.from({ length: 12 }, (_, i) => ({ start: i * 55, end: i * 55 + 50, text: `Synthetic cue ${i}` }));
 const questionHeaders = [];
 const qa = await createSidepanelHarness({ contexts: [lesson], stored: {
-  pairingTokens: { 'http://127.0.0.1:8765': { token: 'stale', expiresAt: Date.now() + 600000 } }
+  'workbenchGrant:http://127.0.0.1:8765': { token: 'stale', expiresAt: Date.now() + 600000 }
 }, fetchOverride: async (url, options) => {
   if (!url.endsWith('/qa')) return;
   const token = options.headers['X-LearnNote-Pairing'];
@@ -73,6 +74,7 @@ const qa = await createSidepanelHarness({ contexts: [lesson], stored: {
 await qa.api.sendToClient();
 qa.elements.get('#quickAskQuestion').value = 'Fixture question';
 await qa.elements.get('#quickAskForm').dispatch('submit');
-assert.deepEqual(questionHeaders, ['stale', 'test-pair']);
-assert.equal(qa.fetchCalls.filter(call => call.url.endsWith('/api/pairing/issue')).length, 1);
-assert.match(qa.elements.get('#quickAskConversation').children.at(-1).innerHTML, /Fixture response/);
+assert.deepEqual(questionHeaders, ['stale'], "A rejected client cannot silently renew or resend a question");
+assert.equal(qa.fetchCalls.filter(call => call.url.endsWith('/api/pairing/issue')).length, 0);
+assert.equal(qa.elements.get('#pairingCard').hidden,false);
+assert.equal(qa.elements.get('#quickAskQuestion').value,'Fixture question');

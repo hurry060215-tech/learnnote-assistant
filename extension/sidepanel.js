@@ -11,7 +11,7 @@ const MEDIA_KIND_RE = /^(?:video|media|mp4|hls|dash|manifest|playlist)$/i;
 const AUDIO_KIND_RE = /audio/i;
 const SUBTITLE_KIND_RE = /subtitle|caption|vtt|srt/i;
 const t = (key, values) => globalThis.LearnNoteI18n.message(key, values);
-const productMessage = value => globalThis.LearnNoteI18n.productMessage(value);
+const { productMessage, parseVideoTime, clockTime: formatCueTime } = globalThis.LearnNoteI18n;
 
 const HAS_EXTENSION_API = typeof chrome !== "undefined" && Boolean(chrome.runtime?.sendMessage && chrome.storage?.local);
 
@@ -23,33 +23,26 @@ const els = Object.fromEntries([
   "quickResultCard", "quickResultStatus", "quickDeepButton", "quickSummaryPanel", "quickTranscriptPanel", "quickAskPanel",
   "quickAskConversation", "quickAskForm", "quickAskQuestion", "permissionDetails", "permissionList", "permissionStatus",
   "subtitleSearch", "sourcePreviewCard", "sourcePreviewContent", "sourcePreviewCount", "sourceSeekStatus",
-  "learningRangeOptions", "learningRangeSummary", "learningRangeStatus", "learningChapterHint", "useCurrentPositionAsRangeEnd",
+  "learningRangeOptions", "learningRangeSummary", "learningRangeStatus", "learningChapterHint", "useCurrentPositionAsRangeStart", "useCurrentPositionAsRangeEnd",
 ].map(id => [id, document.querySelector("#" + id)]));
 
 let backendUrl = DEFAULT_BACKEND_URL;
 let clientConnected = false;
 let modelReadiness = { configured: null, model: "", supportsVision: null };
-let currentContext = null;
-let displayedIdentity = null;
-let preflightReport = null;
-let preflightIdentity = null;
-let currentTaskId = "";
+let currentContext = null, displayedIdentity = null;
+let preflightReport = null, preflightIdentity = null;
+let currentTaskId = "", currentTaskMode = "", currentTaskContentMode = "";
 let sending = false;
 let refreshTimer = 0;
-let contextGeneration = 0;
-let collectRequest = null;
+let contextGeneration = 0, collectRequest = null;
 let sitePermissionEpoch = 0;
 let preflightRequest = null;
-let preflightAt = 0;
-let preflightFingerprint = "";
+let preflightAt = 0, preflightFingerprint = "";
 let activeHandoff = null;
 let suppressTabActivationUntil = 0;
-let currentTaskMode = "";
 let quickTranscript = [];
 let selectedProcessingMode = "study";
-let currentTaskContentMode = "";
-let connectionRequest = null;
-let clientOpenRequest = null;
+let connectionRequest = null, clientOpenRequest = null;
 let quickQuestionPending = false;
 let activationGeneration = 0;
 
@@ -122,8 +115,8 @@ function escapeQuickHtml(value = "") {
 
 function quickInline(text) {
   return escapeQuickHtml(text).replace(/`?(\b\d{1,3}:\d{2}(?::\d{2})?\b)`?/g,(match,time)=>{
-    const parts=time.split(":").map(Number);if(parts.at(-1)>59||(parts.length===3&&parts[1]>59))return match;
-    const seconds=parts.reduce((total,part)=>total*60+part,0);
+    const seconds = parseVideoTime(time);
+    if (!Number.isFinite(seconds)) return match;
     return `<button type="button" class="summary-time" data-seek-time="${seconds}">${time}</button>`;
   });
 }
@@ -218,12 +211,6 @@ function renderQuickMarkdown(markdown = "") {
   return html.join("") || `<p>${escapeQuickHtml(t("ui_waiting_for_the_result"))}</p>`;
 }
 
-function formatCueTime(seconds) {
-  const total = Math.max(0, Math.round(Number(seconds || 0)));
-  const minutes = Math.floor(total / 60);
-  return `${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
 function showQuickResult(status = t("ui_processing_subtitles")) {
   if (!els.quickResultCard) return;
   els.quickResultCard.hidden = false;
@@ -256,7 +243,7 @@ function setQuickTab(tabName = "summary") {
 
 async function loadQuickArtifacts(task, reader) {
   const extractedOnly = (task.options?.content_mode || currentTaskContentMode) === "subtitles";
-  const read = path => fetch(reader.base + path, { signal: reader.signal, redirect: "error", cache: "no-store" });
+  const read = path => pairing.read(reader.base + path, { signal: reader.signal, redirect: "error", cache: "no-store" });
   const [note, transcript] = await Promise.allSettled([
     extractedOnly ? null : read("/note").then(r => r.ok && r.text()),
     read("/transcript").then(r => r.ok && r.json())
@@ -281,14 +268,16 @@ async function loadQuickArtifacts(task, reader) {
   if (extractedOnly) setQuickTab("transcript");
 }
 
+const pairing = createPanelPairing();
 const progressiveReader = globalThis.LearnNoteProgressive.create({
+  fetch: pairing.read, connect: pairing.connect,
   card: document.querySelector("#progressiveCard"), status: document.querySelector("#progressiveStatus"),
   sections: document.querySelector("#progressiveSections"), retry: document.querySelector("#progressiveRetry"), document, t,
   onProgress: task => { if (currentTaskMode === "subtitle_only") showQuickResult(productMessage(task.message) || t("ui_reading_subtitles")); },
   onStop: async (state, reader) => {
     if (currentTaskMode !== "subtitle_only" || state === "success") return;
     showQuickResult(t(state === "cancelling" ? "progress_cancelling" : state === "cancelled" ? "progress_cancelled" : "progress_failed"));
-    const response = await fetch(`${reader.base}/transcript`, { signal: reader.signal, redirect: "error" });
+    const response = await pairing.read(`${reader.base}/transcript`, { signal: reader.signal, redirect: "error" });
     if (!response.ok) return;
     const transcript = await response.json();
     if (reader.isCurrent() && Array.isArray(transcript.segments)) { quickTranscript = transcript.segments; renderQuickTranscript(); renderSourcePreview(); }
@@ -531,15 +520,6 @@ function mediaCandidates(context = currentContext) {
   });
 }
 
-function formatDuration(seconds) {
-  const total = Math.round(Number(seconds || 0));
-  if (!Number.isFinite(total) || total <= 0) return "--";
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remain = total % 60;
-  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remain).padStart(2, "0")}` : `${minutes}:${String(remain).padStart(2, "0")}`;
-}
-
 function explicitIntegrity(report = preflightReport) {
   const raw = report?.integrity || report?.media_integrity || report?.stream_integrity || {};
   const explicit = key => typeof raw[key] === "boolean" ? raw[key] : null;
@@ -606,7 +586,7 @@ function renderContext(message = "") {
   els.videoMeta.textContent = [part ? "P" + part : platform.platform === "bilibili" ? t("part_unconfirmed") : "", identity?.platform_video_id, subtitleReady ? "" : t("ui_subtitles") + " · " + captionState].filter(Boolean).join(" · ");
   els.playingBadge.hidden = !playing;
   els.candidateCount.textContent = String(candidates.length);
-  els.durationValue.textContent = formatDuration(duration);
+  els.durationValue.textContent = duration > 0 ? formatCueTime(duration) : "--";
   els.estimateValue.textContent = subtitleReady ? t("ui_player_subtitles") : t("ui_platform_lookup_pending");
   setIntegrityItem("video", evidence.video);
   setIntegrityItem("audio", evidence.audio);
@@ -631,7 +611,7 @@ function renderContext(message = "") {
       : modelReadiness.configured ? t("model_ready", { model: modelReadiness.model || t("ui_configured") }) : t("ui_model_status_is_unconfirmed_check_the_connection_in_the_worksp");
     document.querySelector("#configureModelButton").hidden = !modelMissing && !visionUnavailable;
   }
-  els.sendButton.disabled = sending || alreadySent || !clientConnected || !hasPage || !hasMediaEvidence || modelMissing || visionUnavailable;
+  els.sendButton.disabled = sending || readingPosition || alreadySent || !clientConnected || !hasPage || !hasMediaEvidence || modelMissing || visionUnavailable;
   els.sendButtonLabel.textContent = currentTaskId
     ? (currentTaskMode === "subtitle_only" ? t("ui_processing_started") : t("ui_sent_to_workspace"))
     : selectedProcessingMode === "quick" ? t("ui_extract_transcript")
@@ -717,14 +697,14 @@ async function loadBackendUrl() {
   setProcessingMode(stored.processingMode, false);
 }
 
-async function checkClient({ quiet = false } = {}) {
+async function checkClient({ quiet = false, explicit = "" } = {}) {
   if (connectionRequest) return connectionRequest;
   connectionRequest = (async () => {
     if (!clientConnected && !quiet) setConnection("checking", t("ui_connecting_to_learnnote"), t("ui_looking_for_the_local_workspace"));
     let incompatibleClient = null;
     const probe = async candidate => {
       try {
-        const response = await fetchWithTimeout(`${candidate}/health`, {}, HEALTH_TIMEOUT_MS);
+        const response = await pairing.read(`${candidate}/health`);
         if (!response.ok) return null;
         const health = await response.json();
         const isLearnNote = health.service === "learnnote" || (!health.service && health.task_schema_version && typeof health.local_asr_available === "boolean");
@@ -736,34 +716,23 @@ async function checkClient({ quiet = false } = {}) {
         return { candidate, health };
       } catch { return null; }
     };
-    let match = await probe(backendUrl);
-    // A task belongs to one local instance. Never open its id against a different library.
-    if (!match && !currentTaskId) {
-      const candidates = [DEFAULT_BACKEND_URL];
-      if (HAS_EXTENSION_API && chrome.tabs?.query) {
-        try {
-          for (const tab of await chrome.tabs.query({ url: ["http://127.0.0.1/*", "http://localhost/*"] })) {
-            try {
-              const origin = new URL(tab.url).origin;
-              if (LOCAL_BACKEND_RE.test(origin) && !candidates.includes(origin)) candidates.push(origin);
-            } catch {}
-          }
-        } catch {}
-      }
-      const results = await Promise.all(candidates.filter(value => value !== backendUrl).slice(0, 8).map(probe));
-      match = results.find(Boolean);
-    }
+    const match = await pairing.discover(probe, explicit);
+    if (match === false) return false;
     if (match) {
+      if (match.candidate !== backendUrl) resetSourceState(true);
       backendUrl = match.candidate;
-      let modelHost = "";
+      if (!pairing.display(match.health, backendUrl)) return false;
+      let modelHost = match.health.default_llm_base_host || "";
       try { modelHost = new URL(match.health.default_llm_base_url).host; } catch {}
       modelReadiness = { host: modelHost, configured: typeof match.health.llm_model_configured === "boolean" ? match.health.llm_model_configured : null, model: match.health.default_llm_model || "", supportsVision: match.health.default_llm_supports_vision === false ? false : null };
       if (HAS_EXTENSION_API) await chrome.storage.local.set({ backendUrl }).catch(() => {});
       if (els.clientInstallHelp) els.clientInstallHelp.hidden = true;
-      setConnection("connected", t("ui_local_workspace_connected"), `LearnNote ${match.health.app_version} · ${backendUrl}`);
+      const suffix = match.health.paired_browser ? " · " + t("pairing_identifier", {id:match.health.paired_browser}) : "";
+      setConnection("connected", t("ui_local_workspace_connected"), `LearnNote ${match.health.app_version} · ${backendUrl}${suffix}`);
       return true;
     }
     modelReadiness = { configured: null, model: "", supportsVision: null };
+    pairing.display(null, "");
     if (incompatibleClient) {
       const health = incompatibleClient.health;
       const detectedProtocol = health.protocol_version !== null && health.protocol_version !== undefined && health.protocol_version !== "" && Number.isFinite(Number(health.protocol_version))
@@ -801,7 +770,7 @@ async function collectContext(force = true, targetTabId = null) {
   const promise = (async () => {
    try {
     const response = await withTimeout(chrome.runtime.sendMessage({
-      type: "get-current-context",
+      type: "get-current-context", backendUrl,
       targetTabId: requestedTabId,
       useCached: !force
     }), REQUEST_TIMEOUT_MS, t("ui_reading_the_current_page"));
@@ -899,76 +868,110 @@ function pageSwitchMessage() {
   return t("ui_the_page_or_video_changed_old_preflight_results_were_discarded");
 }
 
-let rangeRevision = 0;
+let rangeRevision = 0, readingPosition = false;
 const rangeField = name => document.querySelector("#learningRange" + name);
+function clearRangeFeedback() {
+  els.learningRangeStatus.textContent = els.learningChapterHint.textContent = "";
+  for (const name of ["Start", "End", "Mode"]) rangeField(name)?.setAttribute?.("aria-invalid", "false");
+}
 function clearRange() {
   rangeRevision++;
-  const mode = rangeField("Mode");
-  if (mode) mode.value = "whole";
-  for (const field of [rangeField("Start"), rangeField("End")]) if (field) field.value = "";
-  for (const el of [els.learningRangeStatus, els.learningChapterHint]) if (el) el.textContent = "";
-  if (els.learningRangeSummary) els.learningRangeSummary.textContent = t("ui_study_a_section_optional");
+  readingPosition = false;
+  clearRangeFeedback();
+  rangeField("Mode").value = "whole";
+  rangeField("Start").value = rangeField("End").value = "";
+  els.learningRangeSummary.textContent = t("ui_study_a_section_optional");
+}
+function invalidRange(name, message) {
+  throw Object.assign(new Error(message), { rangeField: rangeField(name) });
+}
+function showRangeError(error, focus = false) {
+  els.learningRangeStatus.textContent = productMessage(error.message);
+  els.learningRangeSummary.textContent = t("range_check");
+  const field = error.rangeField || rangeField("Mode");
+  field?.setAttribute?.("aria-invalid", "true");
+  if (focus) { els.learningRangeOptions.open = true; field?.focus?.(); }
+}
+function readTime(name, fallback) {
+  const field = rangeField(name);
+  const value = field?.value?.trim() ? parseVideoTime(field.value) : fallback;
+  if (field?.validity?.badInput || !Number.isFinite(value)) invalidRange(name, name === "Start" ? t("range_start_invalid") : t("range_end_invalid"));
+  return value;
 }
 
 function learningRange(context = currentContext) {
   const mode = rangeField("Mode")?.value;
   if (mode === "whole") return {};
   const video = context?.page?.active_video;
-  const duration = Number(video?.duration || 0), current = Number(video?.current_time ?? NaN);
+  const duration = video?.duration > 0 && Number.isFinite(+video.duration) ? +video.duration : 0;
+  const current = Number(video?.current_time ?? NaN);
   if (/^current(5|15|30)$/.test(mode)) {
-    if (!Number.isFinite(current) || current < 0 || (duration > 0 && current >= duration)) throw new Error(t("range_position_unavailable"));
+    if (!Number.isFinite(current) || current < 0 || (duration > 0 && current >= duration)) invalidRange("Mode", t("range_position_unavailable"));
     return { start: current, end: Math.min(duration || Infinity, current + Number(mode.slice(7)) * 60) };
   }
   if (mode === "chapter") {
     const chapter = (context?.page?.chapters || []).filter(item => Number.isFinite(Number(item.start)) && Number.isFinite(Number(item.end))
       && Number(item.start) >= 0 && Number(item.start) <= current && current < Number(item.end)
       && (!duration || Number(item.end) <= duration + 0.1)).sort((a,b) => Number(b.start) - Number(a.start))[0];
-    if (!chapter) throw new Error(t("range_chapter_unavailable"));
+    if (!chapter) invalidRange("Mode", t("range_chapter_unavailable"));
     return {start:Number(chapter.start), end:Number(chapter.end)};
   }
+  if (!rangeField("Start")?.value?.trim() && !rangeField("End")?.value?.trim()) invalidRange("Mode", t("range_enter_bounds"));
+  const start = readTime("Start", 0), end = readTime("End", duration);
+  if (!duration && !rangeField("End").value.trim()) invalidRange("End", t("range_end_unknown"));
+  if (duration > 0 && start >= duration) invalidRange("Start", t("range_start_past_video"));
+  if (end <= start || (duration > 0 && end > duration)) invalidRange("End", t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
+  return { start, end };
+}
+
+function showRange({ start, end }, automatic = false) {
+  if (start == null) return;
   const from = rangeField("Start"), to = rangeField("End");
-  if (from?.validity?.badInput || to?.validity?.badInput) throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
-  if (!from?.value && !to?.value && mode === "custom") throw new Error(t("range_enter_bounds"));
-  if (!from?.value && !to?.value) return {};
-  const start = Number(from?.value || 0), end = Number(to?.value || duration);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || (duration > 0 && end > duration)) {
-    throw new Error(t("ui_invalid_range_the_end_time_must_be_greater_than_the_start_time"));
-  }
-  return {start,end};
+  if (automatic) { from.value = String(+start.toFixed(3)); to.value = String(+end.toFixed(3)); }
+  els.learningRangeSummary.textContent = /[:：]/.test(from.value + to.value)
+    ? t("range_clip_clock", { start: formatCueTime(start, true), end: formatCueTime(end, true) })
+    : t("range_clip", { start: +start.toFixed(3), end: +end.toFixed(3) });
 }
 
-function showRange(range, automatic = false) {
-  if (range.start == null || !els.learningRangeSummary) return;
-  const times = { start: +range.start.toFixed(3), end: +range.end.toFixed(3) };
-  if (automatic) {
-    rangeField("Start").value = String(times.start);
-    rangeField("End").value = String(times.end);
-  }
-  els.learningRangeSummary.textContent = t("range_clip", times);
+function markPosition(side, video) {
+  const seconds = +Number(video?.current_time ?? NaN).toFixed(3), duration = Number(video?.duration || 0);
+  if (!Number.isFinite(seconds) || seconds < 0 || (duration && seconds > duration)) throw new Error(t("range_position_unavailable"));
+  if (side === "End" && seconds <= readTime("Start", 0)) throw new Error(t("range_end_after_start"));
+  if (side === "Start" && seconds >= readTime("End", duration || Number.MAX_SAFE_INTEGER)) throw new Error(t("range_start_before_end"));
+  rangeField("Mode").value = "custom";
+  const time = formatCueTime(seconds, true);
+  rangeField(side).value = seconds >= 60 ? time : String(seconds);
+  els.learningRangeStatus.textContent = side === "Start" ? t("range_set_start", {time}) : t("range_set_end", {time});
 }
 
-async function updateLearningRangeMode(usePosition = false) {
+async function updateLearningRangeMode(side = "") {
   if (sending) return;
   const mode = rangeField("Mode");
   const edit = ++rangeRevision, expected = displayedIdentity;
-  const status = els.learningRangeStatus;
-  status.textContent = els.learningChapterHint.textContent = "";
-  if (usePosition || (mode.value !== "whole" && mode.value !== "custom")) {
-    if (!usePosition) {
+  clearRangeFeedback();
+  if (readingPosition) { readingPosition = false; renderContext(); }
+  if (side || (mode.value !== "whole" && mode.value !== "custom")) {
+    if (!side) {
       rangeField("Start").value = rangeField("End").value = "";
       els.learningRangeSummary.textContent = t("range_mode_label");
-    }
-    const fresh = await collectContext(true);
-    if (edit !== rangeRevision || sending || !fresh || !sameSourceIdentity(expected, buildSourceIdentity(fresh))) return;
-    if (usePosition) {
-      const seconds = +Number(fresh.page?.active_video?.current_time).toFixed(3);
-      if (!Number.isFinite(seconds) || seconds <= Number(rangeField("Start").value || 0)) {
-        status.textContent = t("range_end_after_start");
-        return;
-      }
+    } else if (mode.value === "whole") {
       mode.value = "custom";
-      rangeField("End").value = String(seconds);
-      status.textContent = t("range_end_filled", {seconds});
+      els.learningRangeSummary.textContent = t("range_check");
+    }
+    readingPosition = els.sendButton.disabled = true;
+    els.learningRangeStatus.textContent = t("range_pending");
+    const fresh = await collectContext(true);
+    if (edit !== rangeRevision) return;
+    readingPosition = false;
+    renderContext(els.preflightMessage.textContent);
+    els.learningRangeStatus.textContent = "";
+    if (!fresh || !sameSourceIdentity(expected, buildSourceIdentity(fresh))) {
+      els.learningRangeStatus.textContent = t("range_position_unavailable");
+      return;
+    }
+    if (side) {
+      try { markPosition(side, fresh.page?.active_video); }
+      catch (error) { els.learningRangeStatus.textContent = error.message; return; }
     }
   }
   if (currentTaskId || activeHandoff || !els.handoffProgress.hidden) {
@@ -978,13 +981,11 @@ async function updateLearningRangeMode(usePosition = false) {
   if (mode.value === "whole") return clearRange();
   const automatic = mode.value !== "custom";
   try {
-    const range = learningRange();
-    showRange(range, automatic);
+    showRange(learningRange(), automatic);
     if (automatic) els.learningChapterHint.textContent = t("range_recheck");
   } catch (error) {
-    if (automatic) rangeField("Start").value = rangeField("End").value = "";
-    els.learningRangeSummary.textContent = t("range_mode_label");
-    if (automatic) status.textContent = productMessage(error.message);
+    if (automatic || side) showRangeError(error);
+    else els.learningRangeSummary.textContent = t("range_check");
   }
 }
 
@@ -1133,17 +1134,15 @@ async function ensureSitePermission(pageUrl = "") {
 }
 
 async function sendToClient(modeOverride = "") {
-  if (sending || !displayedIdentity) return false;
+  if (sending || readingPosition || !displayedIdentity) return false;
   if (typeof modeOverride !== "string") modeOverride = "";
   const requestedMode = modeOverride === "video" ? "deep" : (modeOverride || selectedProcessingMode);
   const selectedOptions = processingOptions(requestedMode);
-  let selectedRange;
+  let selectedRange, rangeError;
   try {
     selectedRange = learningRange();
   } catch (error) {
-    if (els.learningRangeStatus) els.learningRangeStatus.textContent = productMessage(error.message);
-    if (els.learningRangeOptions) els.learningRangeOptions.open = true;
-    rangeField("Mode")?.focus?.();
+    showRangeError(error, true);
     return false;
   }
   const permissionEpoch = sitePermissionEpoch;
@@ -1154,13 +1153,14 @@ async function sendToClient(modeOverride = "") {
   els.sendButton.setAttribute("aria-busy", "true");
   els.sendButtonLabel.textContent = t("ui_sending");
   els.openTaskButton.hidden = true;
-  const expectedIdentity = displayedIdentity;
+  const expectedIdentity = displayedIdentity, destination = backendUrl;
   try {
     if (/^https?:\/\/(?:www\.)?bilibili\.com\/?(?:[?#].*)?$/i.test(expectedIdentity.canonical_page_url || "")) {
       throw new Error(t("ui_open_a_specific_video_first_homepage_recommendation_previews_c"));
     }
     setProgress(8, t("ui_connecting_to_learnnote_2"));
     if (!(await checkClient())) throw new Error(t("ui_the_client_is_not_running_open_learnnote_first"));
+    if (backendUrl !== destination) throw new Error(t("workspace_changed"));
     if (!sameSourceIdentity(expectedIdentity, displayedIdentity)) return false;
     if (requestedMode !== "quick" && modelReadiness.configured === false) throw new Error(t("ui_no_usable_model_is_configured_set_one_up_or_choose_transcript_"));
     if (requestedMode === "deep" && modelReadiness.supportsVision === false) throw new Error(t("ui_the_model_does_not_support_images_choose_a_vision_model_or_a_t"));
@@ -1187,82 +1187,73 @@ async function sendToClient(modeOverride = "") {
     const quick = requestedMode !== "deep" && hasReliableBrowserSubtitles(fresh);
     currentTaskContentMode = selectedOptions.content_mode;
     if (quick) {
-      currentTaskMode = "subtitle_only";
       setProgress(48, t("ui_complete_subtitles_found_skipping_media_preflight_and_video_pr"));
-      if (permissionEpoch !== sitePermissionEpoch || !(await sitePermissionGranted(expectedIdentity.canonical_page_url))) {
-        throw new Error(t("ui_site_permission_was_revoked_the_transcript_task_was_not_sent_a"));
+    } else {
+      setProgress(48, requestedMode === "quick" ? t("ui_preparing_platform_subtitle_lookup_no_video_download") : (hasFreshPreflight(freshIdentity) ? t("ui_reused_the_recent_source_check") : t("ui_checking_the_video_source")));
+      if (requestedMode !== "quick" && !hasFreshPreflight(freshIdentity)) await runPreflight(freshIdentity);
+      if (!sameSourceIdentity(freshIdentity, displayedIdentity)) {
+        setProgress(0, pageSwitchMessage(), "error");
+        return false;
       }
-      if (!canReadCreatedTask()) return false;
-      const response = await withTimeout(chrome.runtime.sendMessage({
-        type: "start-current-task",
-        backendUrl: taskBackendUrl,
-        targetTabId: freshIdentity.tab_id,
-        page: fresh.page,
-        resources: [],
-        sourceIdentity: freshIdentity,
-        handoffId: handoffId(freshIdentity, selectedRange, requestedMode),
-        defer: false,
-        mode: "subtitle_only",
-        learning_range: selectedRange,
-        options: selectedOptions
-      }), REQUEST_TIMEOUT_MS, t("ui_creating_transcript_task"));
-      if (!canReadCreatedTask()) return false;
-      if (response?.error) throw new Error(productMessage(response.error));
-      currentTaskId = String(response?.task_id || "");
-      if (!currentTaskId) throw new Error(t("ui_the_client_did_not_confirm_the_transcript_task"));
-      els.openTaskButton.hidden = false;
+    }
+    if (permissionEpoch !== sitePermissionEpoch || !(await sitePermissionGranted(expectedIdentity.canonical_page_url))) {
+      throw new Error(quick ? t("ui_site_permission_was_revoked_the_transcript_task_was_not_sent_a") : t("ui_site_permission_was_revoked_the_task_was_not_sent_authorize_an"));
+    }
+    if (!canReadCreatedTask()) return false;
+    currentTaskMode = quick ? "subtitle_only" : "video";
+    if (!quick) setProgress(76, t("ui_sending_the_video_source_to_the_client"));
+    const response = await withTimeout(chrome.runtime.sendMessage({
+      type: "start-current-task",
+      backendUrl: taskBackendUrl,
+      targetTabId: freshIdentity.tab_id,
+      page: fresh.page,
+      resources: quick || requestedMode === "quick" ? [] : mediaCandidates(fresh),
+      ...(!quick && { pagePreflightReport: sameSourceIdentity(preflightIdentity, freshIdentity) ? preflightReport : null }),
+      sourceIdentity: freshIdentity,
+      handoffId: handoffId(freshIdentity, selectedRange, requestedMode),
+      defer: !quick,
+      mode: currentTaskMode,
+      learning_range: selectedRange,
+      options: selectedOptions
+    }), REQUEST_TIMEOUT_MS, quick ? t("ui_creating_transcript_task") : t("sendToClient"));
+    if (!canReadCreatedTask()) return false;
+    if (response?.error) throw new Error(productMessage(response.error));
+    currentTaskId = String(response?.task_id || "");
+    if (!currentTaskId) throw new Error(quick ? t("ui_the_client_did_not_confirm_the_transcript_task") : t("ui_the_client_did_not_confirm_task_creation_try_again"));
+    els.openTaskButton.hidden = false;
+    if (quick) {
       showQuickResult(currentTaskContentMode === "subtitles" ? t("ui_saving_the_original_transcript") : t("ui_generating_with_the_text_model"));
       setQuickTab(currentTaskContentMode === "subtitles" ? "transcript" : "summary");
       startProgressiveReading();
       setProgress(72, currentTaskContentMode === "subtitles" ? t("ui_subtitles_sent_to_the_local_service_saving_the_original_transc") : t("ui_subtitles_sent_to_the_text_model_generating_a_note"));
       return true;
     }
-
-    setProgress(48, requestedMode === "quick" ? t("ui_preparing_platform_subtitle_lookup_no_video_download") : (hasFreshPreflight(freshIdentity) ? t("ui_reused_the_recent_source_check") : t("ui_checking_the_video_source")));
-    if (requestedMode !== "quick" && !hasFreshPreflight(freshIdentity)) await runPreflight(freshIdentity);
-    if (!sameSourceIdentity(freshIdentity, displayedIdentity)) {
-      setProgress(0, pageSwitchMessage(), "error");
-      return false;
-    }
-
-    if (permissionEpoch !== sitePermissionEpoch || !(await sitePermissionGranted(expectedIdentity.canonical_page_url))) {
-      throw new Error(t("ui_site_permission_was_revoked_the_task_was_not_sent_authorize_an"));
-    }
-
-    if (!canReadCreatedTask()) return false;
-    currentTaskMode = "video";
-    setProgress(76, t("ui_sending_the_video_source_to_the_client"));
-    const response = await withTimeout(chrome.runtime.sendMessage({
-      type: "start-current-task",
-      backendUrl: taskBackendUrl,
-      targetTabId: freshIdentity.tab_id,
-      page: fresh.page,
-      resources: requestedMode === "quick" ? [] : mediaCandidates(fresh),
-      pagePreflightReport: sameSourceIdentity(preflightIdentity, freshIdentity) ? preflightReport : null,
-      sourceIdentity: freshIdentity,
-      handoffId: handoffId(freshIdentity, selectedRange, requestedMode),
-      defer: true,
-      mode: "video",
-      learning_range: selectedRange,
-      options: selectedOptions
-    }), REQUEST_TIMEOUT_MS, t("sendToClient"));
-    if (!canReadCreatedTask()) return false;
-    if (response?.error) throw new Error(productMessage(response.error));
-    currentTaskId = String(response?.task_id || "");
-    if (!currentTaskId) throw new Error(t("ui_the_client_did_not_confirm_task_creation_try_again"));
     setProgress(92, response?.deduplicated ? t("ui_task_already_exists_opening_the_client") : t("ui_task_created_opening_the_client"));
-    els.openTaskButton.hidden = !currentTaskId;
     startProgressiveReading();
     const opened = await openClient("task", currentTaskId, "note");
     if (!canReadCreatedTask()) return false;
     setProgress(100, opened ? t("ui_sent_to_the_workspace_review_and_confirm_to_start_processing") : t("ui_task_created_use_the_button_below_to_open_it_and_confirm_proce"), "success");
     return true;
   } catch (error) {
+    if (error?.rangeField) {
+      rangeError = error;
+      els.handoffProgress.hidden = els.handoffPercent.hidden = true;
+      els.handoffStatus.textContent = "";
+      return false;
+    }
+    // If an acknowledgement was lost, a retry must not drift with playback.
+    if (activeHandoff && !currentTaskId && selectedRange.start != null && rangeField("Mode").value !== "custom") {
+      rangeField("Mode").value = "custom";
+      rangeField("Start").value = String(selectedRange.start);
+      rangeField("End").value = String(selectedRange.end);
+      els.learningChapterHint.textContent = t("range_retry_fixed");
+    }
     setProgress(Number(els.handoffProgress.getAttribute("aria-valuenow") || 0), productMessage(error?.message) || t("ui_sending_failed_try_again"), "error");
     return false;
   } finally {
     sending = false;
     controls.forEach(control => { control.disabled = false; });
+    if (rangeError) showRangeError(rangeError, true);
     if (currentTaskId && els.learningChapterHint) els.learningChapterHint.textContent = "";
     els.sendButton.setAttribute("aria-busy", "false");
     renderContext(els.preflightMessage.textContent);
@@ -1289,24 +1280,18 @@ async function openClient(view = "workspace", taskId = "", tab = "note") {
     clientOpenRequest = null;
     els.openClientButton.disabled = false;
     els.openClientButton.setAttribute("aria-busy", "false");
-    els.openClientButton.textContent = t("openClient");
+    els.openClientButton.textContent = pairing.label();
   }
 }
 
-function panelPost(url, body, timeout, beforeSend) {
-  const transport = globalThis.LearnNoteBackendTransport.createBackendTransport({
-    getStorage: () => globalThis.chrome?.storage, now: Date.now, setTimeout,
-    fetch: (target, init) => fetchWithTimeout(target, init, timeout),
-  });
-  return transport.postJsonWithRetry(url, body, "", 1, beforeSend);
-}
 function focusClientWindow(view, taskId, tab) {
-  return panelPost(`${backendUrl}/api/desktop/focus`, { view, task_id: taskId, tab }, HEALTH_TIMEOUT_MS);
+  return pairing.post(`${backendUrl}/api/desktop/focus`, { view, task_id: taskId, tab }, HEALTH_TIMEOUT_MS);
 }
 
 async function openClientNow(view, taskId, tab) {
   let launched = false;
   if (!await checkClient()) {
+    if (pairing.active()) return pairing.open();
     setConnection("launching", t("ui_starting_learnnote"), t("ui_if_prompted_by_your_browser_confirm_opening_learnnote_the_work"));
     els.openClientButton.textContent = t("ui_waiting_for_the_client_to_start");
     try {
@@ -1325,6 +1310,7 @@ async function openClientNow(view, taskId, tab) {
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       if (await checkClient({ quiet: true })) break;
+      if (pairing.active()) return pairing.open();
     }
     if (!clientConnected) {
       suppressTabActivationUntil = 0;
@@ -1337,6 +1323,7 @@ async function openClientNow(view, taskId, tab) {
   for (let attempt = 0; attempt < (launched ? 6 : 1); attempt++) {
     try {
       const result = await focusClientWindow(view, taskId, tab);
+      if (result?.status === 401) return false;
       if (result?.ok === true && result?.focused === true) {
         suppressTabActivationUntil = Date.now() + CLIENT_TAB_ACTIVATION_SUPPRESS_MS;
         return true;
@@ -1425,7 +1412,7 @@ function bindEvents() {
       els.quickAskConversation.appendChild(entry);
     }
     try {
-      const result = await panelPost(`${backendUrl}/api/tasks/${encodeURIComponent(taskId)}/qa`, { question }, REQUEST_TIMEOUT_MS,
+      const result = await pairing.post(`${backendUrl}/api/tasks/${encodeURIComponent(taskId)}/qa`, { question }, REQUEST_TIMEOUT_MS,
         () => isCurrent() ? null : { ok: false });
       if (!isCurrent()) return;
       if (result.ok === false) throw new Error(result.status ? t("question_http_failed", { status: result.status }) : result.error);
@@ -1483,7 +1470,7 @@ function bindProductActions(){
     rangeField("Mode").value = "custom";
     updateLearningRangeMode();
   });
-  els.useCurrentPositionAsRangeEnd?.addEventListener("click", () => updateLearningRangeMode(true));
+  for (const side of ["Start", "End"]) els["useCurrentPositionAsRange" + side]?.addEventListener("click", () => updateLearningRangeMode(side));
   const find=id=>document.querySelector?.("#"+id);
   els.subtitleSearch?.addEventListener("input", () => {
     seekRevision++;
@@ -1493,7 +1480,7 @@ function bindProductActions(){
   find("copyQuickSummary")?.addEventListener?.("click",async()=>{try{if(!quickNoteText)throw new Error(t("ui_the_summary_is_not_ready_yet"));await navigator.clipboard.writeText(quickNoteText);els.quickResultStatus.textContent=t("ui_summary_copied");}catch(e){els.quickResultStatus.textContent=productMessage(e.message);}});
   find("saveQuickSummary")?.addEventListener?.("click",()=>{if(quickNoteText)downloadResult(quickNoteText,"LearnNote-summary.md","text/markdown;charset=utf-8");});
   find("saveQuickSubtitles")?.addEventListener?.("click",()=>{if(quickTranscript.length)downloadResult(subtitleSrt(quickTranscript),"LearnNote-subtitles.srt","text/plain;charset=utf-8");});
-  find("useClientPreferences")?.addEventListener?.("click",async()=>{const status=find("extensionOptionsStatus");try{const response=await fetchWithTimeout(`${backendUrl}/api/preferences`);if(!response.ok)throw new Error(t("ui_connect_to_the_client_first"));const p=(await response.json()).task_options||{};for(const [id,key] of [["extensionStyle","note_style"],["extensionTemplate","note_template"]]){const el=find(id);if(el&&[...el.options].some(o=>o.value===p[key]))el.value=p[key];}if(find("extensionPrompt"))find("extensionPrompt").value=p.note_profile_prompt||"";if(status)status.textContent=t("ui_loaded_the_client_note_style_format_and_additional_instruction");}catch(e){if(status)status.textContent=productMessage(e.message);}});
+  find("useClientPreferences")?.addEventListener?.("click",async()=>{const status=find("extensionOptionsStatus");try{const response=await pairing.read(`${backendUrl}/api/preferences`);if(!response.ok)throw new Error(t("ui_connect_to_the_client_first"));const p=(await response.json()).task_options||{};for(const [id,key] of [["extensionStyle","note_style"],["extensionTemplate","note_template"]]){const el=find(id);if(el&&[...el.options].some(o=>o.value===p[key]))el.value=p[key];}if(find("extensionPrompt"))find("extensionPrompt").value=p.note_profile_prompt||"";if(status)status.textContent=t("ui_loaded_the_client_note_style_format_and_additional_instruction");}catch(e){if(status)status.textContent=productMessage(e.message);}});
 }
 async function initialize() {
   globalThis.LearnNoteI18n?.apply?.(document);
@@ -1516,3 +1503,237 @@ globalThis.__learnnoteSidepanel = {
   runPreflight, sendToClient, openClient, checkClient,
   getState: () => ({ backendUrl, clientConnected, currentContext, displayedIdentity, preflightReport, currentTaskId, currentTaskMode, currentTaskContentMode, selectedProcessingMode, sending, sitePermissionEpoch })
 };
+
+// This UI lives in the existing sidepanel asset so older desktop installers
+// can still validate and unpack the extension before the workbench is updated.
+function createPanelPairing() {
+  const card = document.querySelector("#pairingCard");
+  const code = document.querySelector("#pairingCode");
+  const submit = document.querySelector("#confirmPairing");
+  const status = document.querySelector("#pairingStatus");
+  const identity = () => chrome.runtime.id;
+  const headers = () => ({ "X-LearnNote-Extension": identity() });
+  const transport = globalThis.LearnNoteBackendTransport.createBackendTransport({
+    getStorage: () => chrome.storage, getExtensionId: identity, fetch: (...args) => fetch(...args),
+    now: Date.now, hasFetch: () => true, setTimeout, clearTimeout,
+    getExtensionVersion: () => chrome.runtime.getManifest().version,
+    createAbortController: () => new AbortController(), protocolVersion: PROTOCOL_VERSION,
+  });
+  let pending = false, origin = "", upgrade = false;
+
+  const picker = document.querySelector("#workspacePicker"), choices = document.querySelector("#workspaceChoices");
+  const address = document.querySelector("#workspaceAddress"), feedback = document.querySelector("#workspaceFeedback");
+  const supports = h => h?.extension_pairing?.method === "workspace_code" && typeof h.extension_paired === "boolean";
+  let selected = "", choosing = false;
+
+  async function select(raw) {
+    if (connectionRequest) await connectionRequest;
+    if (currentTaskId || sending || pending) return;
+    const value = String(raw).trim();
+    feedback.textContent = t("workspace_invalid");
+    if (!LOCAL_BACKEND_RE.test(value)) return;
+    let url;
+    try { url = new URL(value); } catch { return; }
+    if (url.port === "0") return;
+    feedback.textContent = t("ui_looking_for_the_local_workspace");
+    await checkClient({explicit:url.origin});
+  }
+  choices.addEventListener("change", () => select(choices.value));
+  document.querySelector("#selectWorkspace").addEventListener("click", () => select(address.value));
+  address.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); select(address.value); }
+  });
+
+  async function discover(probe, explicit) {
+    if (explicit) {
+      const match = await probe(explicit);
+      if (!supports(match?.health) || currentTaskId || sending || pending) {
+        feedback.textContent = t("workspace_unavailable");
+        return false;
+      }
+      selected = explicit;
+      feedback.textContent = address.value = "";
+      picker.open = choosing = false;
+      resetSourceState(true);
+      return match;
+    }
+    const preferred = await probe(backendUrl);
+    if (currentTaskId || pending || (activeHandoff && !sending) || (preferred && supports(preferred.health)
+        && (preferred.health.extension_paired || selected === backendUrl))) return preferred;
+    // Only the default and exact local workspaces already open in the browser.
+    const urls = new Set(preferred ? [] : [DEFAULT_BACKEND_URL]);
+    try {
+      const tabs = await chrome.tabs.query({url:["http://127.0.0.1/*", "http://localhost/*"]});
+      for (const tab of tabs) {
+        try {
+          const url = new URL(tab.url);
+          if (LOCAL_BACKEND_RE.test(url.origin) && !url.username && !url.password &&
+              ["/", "/index.html", "/web/index.html"].includes(url.pathname)) urls.add(url.origin);
+        } catch { /* A tab can disappear while probing. */ }
+      }
+    } catch { /* Still use the explicitly selected address. */ }
+    urls.delete(backendUrl);
+    const results = await Promise.all([...urls].slice(0, 8).map(probe));
+    if (currentTaskId || pending) return preferred;
+    const candidates = [preferred, ...results].filter(match => supports(match?.health));
+    if (candidates.length <= 1) return candidates[0] || preferred || results.find(Boolean);
+    display(null, "");
+    modelReadiness = { configured:null, model:"", supportsVision:null };
+    choosing = picker.open = true;
+    choices.hidden = false;
+    choices.replaceChildren();
+    for (const entry of [null, ...candidates]) {
+      const option = document.createElement("option");
+      option.value = entry?.candidate || "";
+      option.disabled = !entry;
+      option.textContent = entry ? entry.candidate + " · v" + entry.health.app_version : t("workspace_choose");
+      choices.appendChild(option);
+    }
+    choices.value = "";
+    els.openClientButton.hidden = els.clientInstallHelp.hidden = true;
+    setConnection("pairing", t("workspace_choose"), t("workspace_multiple"));
+    return false;
+  }
+
+  function display(health, url) {
+    const supported = supports(health);
+    choosing = false;
+    choices.hidden = true;
+    els.openClientButton.hidden = false;
+    picker.hidden = Boolean(currentTaskId || health?.extension_paired);
+    if (picker.hidden) picker.open = false;
+    const ready = supported && health.extension_paired === true;
+    if (health && !ready && (currentTaskId || activeHandoff)) resetSourceState(true);
+    if (origin !== url || ready) {
+      status.textContent = "";
+      code.value = "";
+    }
+    origin = ready ? "" : url;
+    upgrade = Boolean(health && !supported);
+    card.hidden = !health || ready || upgrade;
+    els.openClientButton.textContent = card.hidden ? t("openClient") : t("pairing_open");
+    if (ready || !health) return ready;
+    modelReadiness = { configured: null, model: "", supportsVision: null };
+    els.clientInstallHelp.hidden = !upgrade;
+    setConnection("pairing", upgrade ? t("pairing_upgrade") : t("pairing_required"), url);
+    return false;
+  }
+
+  async function confirm() {
+    if (pending || card.hidden || origin !== backendUrl) return;
+    const value = code.value.trim().replace(/[\s-]/g, "");
+    if (!/^[0-9]{8}$/.test(value)) {
+      status.textContent = t("pairing_check");
+      code.focus();
+      return;
+    }
+    const selected = origin;
+    pending = submit.disabled = code.disabled = true;
+    code.value = "";
+    status.textContent = t("pairing_waiting");
+    try {
+      const local = chrome.storage.local;
+      await local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
+      const requestHeaders = await transport.pairingHeaders(selected, { ...headers(), "Content-Type": "application/json" });
+      if (origin !== selected) return;
+      const response = await fetchWithTimeout(selected + "/api/pairing/confirm", {
+        method: "POST", redirect: "error", credentials: "omit", cache: "no-store", headers: requestHeaders,
+        body: JSON.stringify({ code: value, browser: /Edg\//.test(navigator.userAgent) ? "Edge" : "Chrome" })
+      });
+      const result = await response.json();
+      if (origin !== selected) return;
+      if (!response.ok || !/^[A-Za-z0-9_-]{43}$/.test(result?.token || "") || !(result.expires_at > Date.now() / 1000)) {
+        status.textContent = response.status === 403 ? t("pairing_check")
+          : result?.detail?.code === "pairing_limit" ? t("pairing_limit") : t("pairing_again");
+        return;
+      }
+      await local.set({ [transport.grantKey(selected)]: { token:result.token, expiresAt:result.expires_at * 1000 } });
+      await local.remove?.("pairingTokens");
+      await transport.sendBackendHeartbeat(selected);
+      if (connectionRequest) await connectionRequest;
+      if (selected === backendUrl && await checkClient()) await refreshAndPreflight();
+    } catch {
+      if (selected === origin) status.textContent = t("pairing_failed");
+    } finally {
+      pending = submit.disabled = code.disabled = false;
+      if (selected === origin && !card.hidden) code.focus();
+    }
+  }
+  submit?.addEventListener("click", confirm);
+  code?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); confirm(); }
+  });
+
+  async function open() {
+    if (choosing) { choices.focus(); return false; }
+    suppressTabActivationUntil = Date.now() + CLIENT_TAB_ACTIVATION_SUPPRESS_MS;
+    try {
+      await chrome.tabs.create({ url: origin + (upgrade ? "/#settings" : "/#settings?tab=extension") });
+      return true;
+    } catch {
+      status.textContent = t("pairing_manual");
+      return false;
+    }
+  }
+
+  const lost = () => display({ extension_pairing:{ method:"workspace_code" }, extension_paired:false },backendUrl);
+  async function post(url, body, timeout, beforeSend) {
+    const sender = globalThis.LearnNoteBackendTransport.createBackendTransport({
+      getStorage: () => chrome.storage, now: Date.now, setTimeout,
+      fetch: (target, init) => fetchWithTimeout(target, init, timeout),
+    });
+    const response = await sender.postJsonWithRetry(url, body, "", 1, beforeSend);
+    if (response?.status === 401 && new URL(url).origin === backendUrl) lost();
+    return response;
+  }
+
+  async function read(url, options = {}) {
+    const target = new URL(url);
+    const check = target.pathname === "/health";
+    const requestHeaders = await transport.pairingHeaders(url, headers());
+    if (!check && (target.origin !== backendUrl || !requestHeaders["X-LearnNote-Pairing"])) {
+      if (target.origin === backendUrl) lost();
+      throw new Error(t("pairing_required"));
+    }
+    const init = { ...options, redirect: "error", credentials: "omit", cache: "no-store", headers: requestHeaders };
+    const response = options.signal ? await fetch(url, init) : await fetchWithTimeout(url, init, check ? HEALTH_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+    if (response.status === 401 && !check && target.origin === backendUrl) lost();
+    return response;
+  }
+
+  // EventSource cannot attach an authorization header. Parse the workbench's
+  // bounded JSON frames using fetch, keeping the token out of URLs and logs.
+  function connect(url) {
+    const controller = new AbortController(), events = new Map();
+    const stream = {
+      addEventListener: (name, handler) => events.set(name, handler),
+      close: () => controller.abort()
+    };
+    const consume = async () => {
+      const response = await read(url, { signal: controller.signal });
+      if (!response.ok || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) return;
+      const decoder = new TextDecoder(), reader = response.body.getReader();
+      let buffer = "";
+      try {
+        while (!controller.signal.aborted) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream:true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop();
+          if (buffer.length > 524288) return;
+          for (const frame of frames) {
+            if (controller.signal.aborted || frame.length > 524288) return;
+            const event = /^event: (.+)$/m.exec(frame)?.[1];
+            const lastEventId = /^id: (\d+)$/m.exec(frame)?.[1];
+            const data = /^data: (.+)$/m.exec(frame)?.[1];
+            if (event && lastEventId && data) events.get(event)?.({ lastEventId, data });
+          }
+        }
+      } finally { await reader.cancel().catch(() => {}); }
+    };
+    consume().catch(() => {}).finally(() => { if (!controller.signal.aborted) stream.onerror?.(); });
+    return stream;
+  }
+  return { read, post, connect, display, open, discover, active: () => choosing || Boolean(origin), label: () => card?.hidden ? t("openClient") : t("pairing_open") };
+}

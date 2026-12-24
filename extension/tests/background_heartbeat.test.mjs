@@ -47,7 +47,7 @@ const context = {
     storage: {
       local: {
         async get() {
-          return { backendUrl: "http://127.0.0.1:8765" };
+          return { backendUrl: "http://127.0.0.1:8765", "workbenchGrant:http://127.0.0.1:8765": { token:"fixture-grant", expiresAt:Date.now()+600000 } };
         },
         async set() {}
       }
@@ -87,6 +87,7 @@ assert.equal(alarms.length, 1);
 assert.equal(alarms[0].name, "learnnote-backend-heartbeat");
 assert.equal(alarms[0].options.periodInMinutes, 2);
 assert.equal(requests.length, 1);
+assert.equal(requests[0].options.headers["X-LearnNote-Pairing"],"fixture-grant");
 assert.equal(requests[0].url, "http://127.0.0.1:8765/api/extension/heartbeat");
 assert.deepEqual(JSON.parse(requests[0].options.body), {
   extension_version: "9.8.7",

@@ -527,20 +527,8 @@
   "ui_study_a_section_optional": {
     "message": "Study a section (optional)"
   },
-  "ui_start_seconds": {
-    "message": "Start (seconds)"
-  },
-  "ui_end_seconds": {
-    "message": "End (seconds)"
-  },
   "ui_end_of_the_current_video": {
-    "message": "End of the current video"
-  },
-  "ui_use_current_playback_position_as_the_end": {
-    "message": "Use current playback position as the end"
-  },
-  "ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_": {
-    "message": "The range is applied when you click Send. Subtitles outside it are excluded from this task; the original video is kept."
+    "message": "Video end"
   },
   "ui_set_up_model": {
     "message": "Set up model"
@@ -710,9 +698,6 @@
   "question_http_failed": {
     "message": "Question failed (HTTP {status})"
   },
-  "range_end_filled": {
-    "message": "Current playback position filled: {seconds} seconds"
-  },
   "service_source_changed": {
     "message": "The video changed. Read the current video subtitles again."
   },
@@ -804,7 +789,7 @@
     "message": "30 minutes from current position"
   },
   "range_current_chapter": {
-    "message": "Current chapter (requires source chapter data)"
+    "message": "Current chapter"
   },
   "range_custom": {
     "message": "Custom start and end"
@@ -991,5 +976,122 @@
   },
   "range_end_after_start": {
     "message": "Play past the start of the clip before setting its end."
+  },
+  "range_start_time": {
+    "message": "Start time"
+  },
+  "range_end_time": {
+    "message": "End time"
+  },
+  "range_here_start": {
+    "message": "Start here"
+  },
+  "range_here_end": {
+    "message": "End here"
+  },
+  "range_time_format": {
+    "message": "Enter seconds or a timestamp, e.g. 65, 01:05 or 1:02:03."
+  },
+  "range_start_invalid": {
+    "message": "Check the start time. Try 65, 01:05 or 1:02:03."
+  },
+  "range_end_invalid": {
+    "message": "Check the end time. Try 86, 01:26 or 1:02:03."
+  },
+  "range_start_before_end": {
+    "message": "Move playback before the end of the clip, then set the start."
+  },
+  "range_start_past_video": {
+    "message": "The clip must start before the video ends."
+  },
+  "range_end_unknown": {
+    "message": "Video duration is unavailable. Enter an end time."
+  },
+  "range_set_start": {
+    "message": "Start set to {time}."
+  },
+  "range_set_end": {
+    "message": "End set to {time}."
+  },
+  "range_clip_clock": {
+    "message": "Clip · {start}–{end}"
+  },
+  "range_retry_fixed": {
+    "message": "Retry keeps these times. To start from the new position, choose the range again."
+  },
+  "range_pending": {
+    "message": "Reading playback position…"
+  },
+  "range_check": {
+    "message": "Check clip times"
+  },
+  "pairing_open": {
+    "message": "Pair with app"
+  },
+  "pairing_required": {
+    "message": "Pair this browser"
+  },
+  "pairing_upgrade": {
+    "message": "Update the app and extension, then pair again."
+  },
+  "pairing_intro": {
+    "message": "Choose Generate pairing code in the workspace, then return here and enter the eight digits."
+  },
+  "pairing_code": {
+    "message": "One-time pairing code"
+  },
+  "pairing_confirm": {
+    "message": "Pair"
+  },
+  "pairing_waiting": {
+    "message": "Confirming pairing…"
+  },
+  "pairing_check": {
+    "message": "Check the eight digits shown in the workspace."
+  },
+  "pairing_again": {
+    "message": "Generate a new code in the workspace."
+  },
+  "pairing_limit": {
+    "message": "Disconnect an unused browser in the workspace first."
+  },
+  "pairing_failed": {
+    "message": "Could not confirm pairing. Check the workspace connection and try again."
+  },
+  "pairing_manual": {
+    "message": "In the workspace, open Settings → Storage and connections to generate a code."
+  },
+  "service_pairing_required": {
+    "message": "Pair this browser with the local workspace first."
+  },
+  "pairing_identifier": {
+    "message": "Connection {id}"
+  },
+  "workspace_switch": {
+    "message": "Connect to another workspace"
+  },
+  "workspace_choose": {
+    "message": "Choose a workspace"
+  },
+  "workspace_address": {
+    "message": "Enter the address from Storage and connections"
+  },
+  "workspace_example": {
+    "message": "http://127.0.0.1:8766"
+  },
+  "workspace_use": {
+    "message": "Connect to this address"
+  },
+  "workspace_multiple": {
+    "message": "Select the workspace that should receive this task."
+  },
+  "workspace_invalid": {
+    "message": "Enter a local workspace address such as http://127.0.0.1:8766."
+  },
+  "workspace_unavailable": {
+    "message": "Check the address and version. Pairing is unavailable there."
+  },
+  "workspace_changed": {
+    "message": "The workspace changed. Check its address before sending again."
   }
 }

@@ -527,20 +527,8 @@
   "ui_study_a_section_optional": {
     "message": "只学习一段（可选）"
   },
-  "ui_start_seconds": {
-    "message": "开始（秒）"
-  },
-  "ui_end_seconds": {
-    "message": "结束（秒）"
-  },
   "ui_end_of_the_current_video": {
-    "message": "当前视频末尾"
-  },
-  "ui_use_current_playback_position_as_the_end": {
-    "message": "用当前播放位置填结束"
-  },
-  "ui_the_range_is_applied_when_you_click_send_subtitles_outside_it_": {
-    "message": "点击发送时应用所选范围；范围外的字幕不会进入这次任务，原视频仍保留。"
+    "message": "视频末尾"
   },
   "ui_set_up_model": {
     "message": "设置模型"
@@ -710,9 +698,6 @@
   "question_http_failed": {
     "message": "提问失败（HTTP {status}）"
   },
-  "range_end_filled": {
-    "message": "已填入当前播放位置：{seconds} 秒"
-  },
   "service_source_changed": {
     "message": "视频已切换，请重新读取当前视频字幕。"
   },
@@ -804,7 +789,7 @@
     "message": "当前位置起 30 分钟"
   },
   "range_current_chapter": {
-    "message": "当前章节（需要原始章节线索）"
+    "message": "当前章节"
   },
   "range_custom": {
     "message": "自定义起止时间"
@@ -991,5 +976,122 @@
   },
   "range_end_after_start": {
     "message": "请将视频播放到起点之后，再设置结束时间。"
+  },
+  "range_start_time": {
+    "message": "开始时间"
+  },
+  "range_end_time": {
+    "message": "结束时间"
+  },
+  "range_here_start": {
+    "message": "以当前为起点"
+  },
+  "range_here_end": {
+    "message": "以当前为终点"
+  },
+  "range_time_format": {
+    "message": "可填秒数或视频时间，如 65、01:05、1:02:03。"
+  },
+  "range_start_invalid": {
+    "message": "检查开始时间。可以填 65、01:05 或 1:02:03。"
+  },
+  "range_end_invalid": {
+    "message": "检查结束时间。可以填 86、01:26 或 1:02:03。"
+  },
+  "range_start_before_end": {
+    "message": "请把播放位置移到结束时间之前，再设置起点。"
+  },
+  "range_start_past_video": {
+    "message": "开始时间须早于视频结尾。"
+  },
+  "range_end_unknown": {
+    "message": "暂时读不到视频时长，请填结束时间。"
+  },
+  "range_set_start": {
+    "message": "已把 {time} 设为起点。"
+  },
+  "range_set_end": {
+    "message": "已把 {time} 设为终点。"
+  },
+  "range_clip_clock": {
+    "message": "片段 · {start}–{end}"
+  },
+  "range_retry_fixed": {
+    "message": "重试将使用这段时间。要从现在开始，请重新选择学习范围。"
+  },
+  "range_pending": {
+    "message": "正在读取播放位置…"
+  },
+  "range_check": {
+    "message": "请检查片段时间"
+  },
+  "pairing_open": {
+    "message": "打开配对页"
+  },
+  "pairing_required": {
+    "message": "等待配对"
+  },
+  "pairing_upgrade": {
+    "message": "请先更新工作台和扩展，再重新配对。"
+  },
+  "pairing_intro": {
+    "message": "在工作台点「生成配对码」，回到这里输入 8 位数字。"
+  },
+  "pairing_code": {
+    "message": "一次性配对码"
+  },
+  "pairing_confirm": {
+    "message": "配对"
+  },
+  "pairing_waiting": {
+    "message": "正在确认配对…"
+  },
+  "pairing_check": {
+    "message": "请核对工作台显示的 8 位数字。"
+  },
+  "pairing_again": {
+    "message": "配对码已失效，请在工作台重新生成。"
+  },
+  "pairing_limit": {
+    "message": "请在工作台先断开一个不再使用的浏览器。"
+  },
+  "pairing_failed": {
+    "message": "未能确认配对，请检查工作台连接后重试。"
+  },
+  "pairing_manual": {
+    "message": "在工作台的「设置 → 存储与连接」中生成配对码。"
+  },
+  "service_pairing_required": {
+    "message": "请在本机工作台配对浏览器扩展。"
+  },
+  "pairing_identifier": {
+    "message": "连接号 {id}"
+  },
+  "workspace_switch": {
+    "message": "连接其他工作台"
+  },
+  "workspace_choose": {
+    "message": "选择工作台"
+  },
+  "workspace_address": {
+    "message": "填写「存储与连接」中的工作台地址"
+  },
+  "workspace_example": {
+    "message": "http://127.0.0.1:8766"
+  },
+  "workspace_use": {
+    "message": "连接此地址"
+  },
+  "workspace_multiple": {
+    "message": "有多个工作台，请先选择接收资料的地址。"
+  },
+  "workspace_invalid": {
+    "message": "请填写本机工作台的完整地址，如 http://127.0.0.1:8766。"
+  },
+  "workspace_unavailable": {
+    "message": "未找到支持配对的工作台，请核对地址和版本。"
+  },
+  "workspace_changed": {
+    "message": "工作台地址已变化。本次未发送，请先核对新地址。"
   }
 }

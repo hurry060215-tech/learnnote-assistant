@@ -4,8 +4,10 @@
 
 1. Choose the workspace for your operating system on the [LearnNote download page](https://hurry060215-tech.github.io/learnnote-assistant/#download).
 2. Open a specific video page you are authorized to use and start playback.
-3. Open the LearnNote side panel. Choose **Open workspace** and accept the browser's app-launch prompt if shown. For the portable client, start the app yourself first.
-4. Wait for **Local workspace connected**. If the panel reports incompatible protocols, update the extension and client, then reconnect with the top-right button.
+3. Start the local workspace. Choose **Pair with app** in the side panel. In the workspace, select **生成配对码** to generate a code. Return to the extension and enter the eight digits within two minutes. Never share this code.
+4. Once the panel shows **Local workspace connected**, return to the video. Each browser profile has its own connection number. You can disconnect individual profiles in **设置 → 存储与连接 → 已配对的浏览器**.
+
+When upgrading from 0.2.25 or earlier, update both the extension and the workspace. For an unpacked extension, replace its original files, select **Reload** in the browser extension manager, and refresh the video page. [Pairing and privacy details](https://github.com/hurry060215-tech/learnnote-assistant/blob/main/docs/BROWSER_PAIRING.md)
 
 The extension only connects to a local LearnNote service at `127.0.0.1` or `localhost`. No LearnNote cloud account is required.
 
@@ -17,7 +19,13 @@ The extension only connects to a local LearnNote service at `127.0.0.1` or `loca
 
 The panel checks whether a model is configured; it cannot guarantee the provider's quota or availability before the actual request. Transcript-only mode does not require a model.
 
-Use **Study a section** to set start/end seconds, or fill the end from the current playback position. The range is applied when you send. Search the original transcript and select a timestamp to return to the source video. A changed source invalidates old preflight results.
+## Study a section
+
+Open **Study a section** and enter seconds or video timestamps such as `65`, `01:05` or `1:02:03.5`. Leave one field blank to use the beginning or end of the video. During playback, select **Start here** and then **End here** to mark the clip.
+
+The extension checks the current position again when you send a time window or chapter. If a submission loses its acknowledgement, retrying keeps those times. To study another clip, choose a new range or edit the times. Check the title and range after switching videos or parts.
+
+To return to the video, search the transcript preview and select a timestamp.
 
 ## Permissions and privacy
 

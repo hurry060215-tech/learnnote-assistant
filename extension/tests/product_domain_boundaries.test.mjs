@@ -34,12 +34,12 @@ const requests = [], waits = [], writes = [];
 let now = 1000, hasFetch = true, pairing = {}, responseCode = 200;
 const transport = context.LearnNoteBackendTransport.createBackendTransport({
   getStorage: () => ({ local: {
-    async get(key) { return Array.isArray(key) ? { backendUrl: "https://remote.example.test" } : { pairingTokens: pairing }; },
-    async set(value) { writes.push(value); pairing = value.pairingTokens; }
+    async get(key) { return Array.isArray(key) ? {backendUrl:"https://remote.example.test"} : pairing; },
+    async setAccessLevel(value) { assert.equal(value.accessLevel, "TRUSTED_CONTEXTS"); },
+    async set(value) { writes.push(value); }
   } }),
   fetch: async (url, options) => {
     requests.push({ url, options });
-    if (url.endsWith("/api/pairing/issue")) return { ok: true, json: async () => ({ token: "synthetic-token", expires_at: 100 }) };
     return { ok: responseCode < 400, status: responseCode, json: async () => responseCode < 400 ? { ok: true, extension_connected: true, protocol_version: 1 } : { detail: { message: "fixture rejection" } } };
   },
   hasFetch: () => hasFetch,
@@ -51,17 +51,25 @@ const transport = context.LearnNoteBackendTransport.createBackendTransport({
 });
 assert.equal(requests.length, 0, "transport construction must not pair or send a heartbeat");
 assert.equal(await transport.storedBackendUrl(), "http://127.0.0.1:8765");
-const result = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", { fixture: true }, "fallback");
+const api = "http://127.0.0.1:8765/api/tasks";
+const unpaired = await transport.postJsonWithRetry(api, {fixture:true}, "fallback");
+assert.equal(unpaired.status,401);
+assert.equal(requests.length,0, "An unpaired extension sends no task data");
+pairing = { [transport.grantKey(api)]: {token:"synthetic-token",expiresAt:100000} };
+const result = await transport.postJsonWithRetry(api, { fixture: true }, "fallback");
 assert.equal(result.ok, true);
-assert.equal(writes.length, 1);
-assert.equal(requests.length, 2);
-assert.equal(requests[1].options.headers["X-LearnNote-Pairing"], "synthetic-token");
-assert.equal(requests[1].options.body, '{"fixture":true}');
-await transport.pairingHeaders("http://127.0.0.1:8765/", {});
-assert.equal(requests.length, 2, "valid cached pairing is reused for the same backend only");
-now = 90000;
-await transport.pairingHeaders("http://127.0.0.1:8765", {});
-assert.equal(requests.length, 3, "pairing refresh retains the existing 15-second margin");
+assert.equal(writes.length, 0);
+assert.equal(requests.length, 1);
+assert.equal(requests[0].options.headers["X-LearnNote-Pairing"], "synthetic-token");
+assert.equal(requests[0].options.body, '{"fixture":true}');
+assert.equal(requests[0].options.redirect,"error");
+for (const origin of ["http://localhost:8765", "http://127.0.0.1:8989"]) {
+  assert.equal((await transport.pairingHeaders(origin))["X-LearnNote-Pairing"],undefined);
+}
+assert.throws(() => transport.grantKey("http://example.com/"), /Invalid local origin/);
+now = 100000;
+assert.equal((await transport.pairingHeaders(api))["X-LearnNote-Pairing"],undefined);
+assert.equal(requests.length,1, "Expired credentials cannot be renewed without a user code");
 now = 1000; responseCode = 503;
 let permissionChecks = 0;
 const before = requests.length;
@@ -79,13 +87,12 @@ const deniedStart = requests.length;
 const denied = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", {}, "fallback");
 assert.equal(denied.status, 401);
 assert.deepEqual(requests.slice(deniedStart).map(request => new URL(request.url).pathname),
-  ["/api/tasks", "/api/pairing/issue", "/api/tasks"], "a rejected credential can renew once per request");
-let checked = 0;
+  ["/api/tasks"], "A denied request cannot request another credential");
 const revokeStart = requests.length;
 const revoked = await transport.postJsonWithRetry("http://127.0.0.1:8765/api/tasks", {}, "fallback", 1,
-  () => ++checked === 2 ? { ok: false, code: "site_permission_required" } : null);
+  () => ({ ok: false, code: "site_permission_required" }));
 assert.equal(revoked.code, "site_permission_required");
-assert.equal(requests.slice(revokeStart).filter(request => request.url.endsWith("/api/tasks")).length, 1);
+assert.equal(requests.length, revokeStart);
 hasFetch = false;
 const prior = requests.length;
 assert.equal(await transport.sendBackendHeartbeat("http://127.0.0.1:8765"), false);

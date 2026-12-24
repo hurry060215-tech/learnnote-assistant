@@ -15,6 +15,9 @@ WEB_DIR = PROJECT_ROOT / "web"
 
 DEPLOYMENT_MODE = os.getenv("LEARNNOTE_DEPLOYMENT_MODE", "local").strip().lower()
 PUBLIC_DEPLOYMENT = DEPLOYMENT_MODE in {"server", "public", "cloud"}
+# Trusted origins are deployment settings only, never inferred from request headers.
+PUBLIC_ORIGIN = os.getenv("LEARNNOTE_PUBLIC_ORIGIN", "").strip().rstrip("/")
+LOCAL_BRIDGE_ORIGIN = os.getenv("LEARNNOTE_LOCAL_BRIDGE_ORIGIN", "").strip().rstrip("/") if DEPLOYMENT_MODE == "local" else ""
 PUBLIC_USERNAME = os.getenv("LEARNNOTE_PUBLIC_USERNAME", "ln").strip() or "ln"
 PUBLIC_PASSWORD = os.getenv("LEARNNOTE_PUBLIC_PASSWORD", "")
 

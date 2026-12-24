@@ -12,6 +12,10 @@ const http = require("node:http"), assert = require("node:assert/strict"), fs = 
   let releaseFirst, releaseFinal, releaseHistory, requests = 0, aborted = false, delayHistory = true;
   const responses = new Set();
   const server = http.createServer((req, res) => {
+    const fixtureHost = "127.0.0.1:" + server.address().port;
+    if (req.headers.host !== fixtureHost || (req.headers.origin !== undefined && req.headers.origin !== "http://" + fixtureHost)) {
+      res.writeHead(403); res.end(); return;
+    }
     if (req.url === "/api/assistant/history" && delayHistory) {
       delayHistory = false;
       releaseHistory = () => { if (!res.writableEnded && !res.destroyed) { res.writeHead(200, {"Content-Type":"application/json"}); res.end('{"items":[]}'); } };
@@ -35,7 +39,12 @@ const http = require("node:http"), assert = require("node:assert/strict"), fs = 
     if (!req.url.startsWith("/") || req.url.startsWith("//")) { res.writeHead(400); res.end(); return; }
     // Only the path comes from the browser. The destination is fixed by the
     // local test runner; absolute/network-path URLs cannot change its host.
-    const proxy = http.request({ hostname: upstream.hostname, port: upstream.port, path: req.url, method: req.method, headers: { ...req.headers, host: upstream.host } }, (up) => { res.writeHead(up.statusCode, up.headers); up.pipe(res); });
+    // Only translate the origin of this exact local fixture, never a caller's
+    // arbitrary Origin. Ordinary same-origin GETs can omit it entirely.
+    const headers = { ...req.headers, host: upstream.host };
+    if (headers.origin) headers.origin = upstream.origin;
+    const proxy = http.request({ hostname: upstream.hostname, port: upstream.port, path: req.url, method: req.method, headers },
+      up => { res.writeHead(up.statusCode, up.headers); up.pipe(res); });
     proxy.on("error", () => { res.writeHead(502); res.end(); });
     req.pipe(proxy);
   });
