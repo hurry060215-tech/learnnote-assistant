@@ -708,7 +708,7 @@ async function loadEdition(epoch) {
     && claimMapVersion(state.selected) === version;
   try {
     [edition, projection] = await Promise.all([
-      api(sourcePath(selected)),
+      api(sourcePath(selected), { headers: { "X-LearnNote-View": "reading" } }),
       progressive ? api(`/api/tasks/${encodeURIComponent(selected.id)}/partial-note`).catch(() => null) : null,
     ]);
   } catch (error) {

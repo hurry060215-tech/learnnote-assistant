@@ -47,8 +47,38 @@ def member_content(content):
         return {"hex": content.hex()}
 
 
+UPLOAD_MODELS = (
+    "Body_api_knowledge_import_file_api_knowledge_import_file_post",
+    "Body_api_library_material_import_api_library_materials_import_post",
+    "Body_api_library_material_preview_api_library_materials_preview_post",
+    "Body_api_library_restore_api_library_restore_post",
+    "Body_api_preflight_local_api_media_preflight_local_post",
+    "Body_apply_api_library_catalog_recovery_apply_post",
+    "Body_create_from_local_api_tasks_from_local_post",
+    "Body_preview_api_library_catalog_recovery_preview_post",
+)
+
+
+def project_upload_formats(schema):
+    # FastAPI 0.168 adds the OpenAPI binary format to these eight existing
+    # octet-stream fields. Validate the entire set, then compare the remaining
+    # schema and all route identities with the original, unchanged fixture.
+    files = []
+    for model in UPLOAD_MODELS:
+        prop = schema["components"]["schemas"][model]["properties"]["file"]
+        files.append(prop["anyOf"][0] if model.startswith("Body_create_from_local_") else prop)
+    if not any("format" in prop for prop in files):
+        return
+    if not all(prop.get("type") == "string" and prop.get("contentMediaType") == "application/octet-stream"
+               and prop.get("format") == "binary" for prop in files):
+        raise AssertionError("Unexpected multipart upload schema")
+    for prop in files:
+        del prop["format"]
+
+
 def public_contract():
     schema = copy.deepcopy(main.app.openapi())
+    project_upload_formats(schema)
     # Release metadata changes independently of API structure. Keep the original
     # snapshot's version while freezing every route, schema and other info field.
     schema["info"]["version"] = "0.2.17"
@@ -215,6 +245,31 @@ class TaskArchiveContracts(unittest.TestCase):
         from app import APP_VERSION
         self.assertEqual(main.app.openapi()["info"]["version"], APP_VERSION)
         self.assertEqual(public_contract(), json.loads(FIXTURE.read_text(encoding="utf-8"))["api"])
+
+    def test_only_the_complete_binary_upload_annotation_is_compatible(self):
+        raw = copy.deepcopy(main.app.openapi())
+        files = []
+        for model in UPLOAD_MODELS:
+            prop = raw["components"]["schemas"][model]["properties"]["file"]
+            files.append(prop.get("anyOf", [prop])[0])
+        for item in files:
+            item.pop("format", None)
+        original = copy.deepcopy(raw)
+        project_upload_formats(raw)
+        self.assertEqual(raw, original)
+        for item in files:
+            item["format"] = "binary"
+        valid = copy.deepcopy(raw)
+        project_upload_formats(valid)
+        self.assertEqual(valid, original)
+        for invalid in ({}, {"format": "uri"}, {"format": "binary", "contentMediaType": "text/plain"}):
+            with self.subTest(invalid=invalid):
+                altered = copy.deepcopy(raw)
+                field = altered["components"]["schemas"][UPLOAD_MODELS[0]]["properties"]["file"]
+                field.pop("format")
+                field.update(invalid)
+                with self.assertRaises(AssertionError):
+                    project_upload_formats(altered)
 
     def test_model_account_choice_is_optional_and_off_for_legacy_requests(self):
         from app.routers.system import ModelConnectionSaveRequest

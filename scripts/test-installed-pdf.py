@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,10 +33,26 @@ def red_page():
     return bytes(data)
 
 
+def installed_parser_version(executable: Path) -> str:
+    # Retained installer checks may run from a newer checkout. Read the exact
+    # pin carried by the installation whose worker we are about to execute.
+    parent = executable.resolve().parent
+    if parent.name == "MacOS" and parent.parent.name == "Contents" and parent.parent.parent.suffix == ".app":
+        assets = parent.parent / "Resources"
+    else:
+        assets = parent / "_internal"
+    requirements = assets / "backend/requirements.txt"
+    pins = re.findall(r"(?m)^pypdf==([0-9]+\.[0-9]+\.[0-9]+)$", requirements.read_text(encoding="utf-8"))
+    if len(pins) != 1:
+        raise ValueError("Expected one exact pypdf pin in the packaged requirements")
+    return pins[0]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--executable', required=True)
     args = parser.parse_args()
+    parser_version = installed_parser_version(Path(args.executable))
     with tempfile.TemporaryDirectory(prefix='learnnote-installed-pdf-') as directory:
         source, result = Path(directory) / 'input.pdf', Path(directory) / 'result.json'
 
@@ -51,7 +68,7 @@ def main():
             return json.loads(result.read_bytes())
 
         response = run(red_page(), '500', '5000000')
-        assert response['parser_version'] == '7.2.0', response
+        assert response['parser_version'] == parser_version, response
         assert response['result'][2]['page_count'] == 1, response
         bad = b'%PDF-1.4\n startxref\n 28\n%%EOF\n xref\n 1 0\n aaa'
         assert run(bad, '500', '5000000') == {'error': 'pdf_file_invalid'}
@@ -61,7 +78,7 @@ def main():
         assert page['sizes'] == {'1': [160, 160]}, page
         pixels = zlib.decompress((Path(directory) / '1.rgbz').read_bytes())
         assert pixels == bytes((255, 0, 0)) * (160 * 160), 'Incorrect packaged RGB raster'
-    print('PASS installed PDF worker: pypdf 7.2.0, PDFium, valid RGB page, truncated xref, bounded process')
+    print(f'PASS installed PDF worker: pypdf {parser_version}, PDFium, valid RGB page, truncated xref, bounded process')
 
 
 if __name__ == '__main__':
