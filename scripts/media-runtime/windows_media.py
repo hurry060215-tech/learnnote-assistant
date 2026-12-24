@@ -70,6 +70,8 @@ def prepare(work: Path) -> None:
             subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error", "--retry", "3",
                             "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20",
                             "--max-time", "300", "--output", str(partial), info["url"]], check=True)
+            if partial.is_file() and not partial.is_symlink():
+                print(f"{name} received {partial.stat().st_size} bytes with SHA-256 {digest(partial)}")
             verify(partial, info["sha256"])
             partial.replace(target)
         unpack(work, name)
