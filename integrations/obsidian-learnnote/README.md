@@ -12,13 +12,15 @@
 
 ## 使用条件
 
-1. 安装并启动 LearnNote Windows 客户端。
+1. 在电脑上启动 LearnNote，确认工作台已打开。
 2. 本机服务可访问 `http://127.0.0.1:8765/api/health`。
 3. 使用 Obsidian 桌面版。移动端无法连接电脑的本机 LearnNote 服务。
 
 ## 手动安装
 
-运行插件目录中的 `npm install && npm run build`，然后把以下文件复制到 Vault：
+使用 LearnNote 0.2.26 时，请将桌面插件更新到 **0.1.1** 或更高版本。0.1.0 在部分桌面环境中读取笔记会遇到“请在当前工作台中操作”。
+
+从 [LearnNote 的发行页](https://github.com/hurry060215-tech/learnnote-assistant/releases)下载与工作台同版的 **Source code (zip)**。解压后打开 `integrations/obsidian-learnnote`，里面已有构建好的插件。退出 Obsidian 后，只复制以下三个文件到仓库的插件目录。更新时请保留原目录中的 `data.json`、笔记和个人补充。
 
 ```text
 <Vault>/.obsidian/plugins/learnnote-assistant/
@@ -47,14 +49,13 @@ LearnNote/<视频标题>--<任务 ID>/
 
 ## 本地边界
 
-插件只允许连接 `localhost`、`127.0.0.1` 或 `::1`。它不会读取浏览器 Cookie，也不自行下载视频；视频处理和模型调用均由 LearnNote 客户端负责。
+插件使用 Obsidian 桌面端的原生 HTTP 客户端，只连接本机的 `127.0.0.1`、`localhost` 或 `[::1]`。它不跟随地址跳转，不读取浏览器 Cookie，也不使用浏览器扩展的配对码。只有 Chrome 或 Edge 扩展需要在工作台中配对。插件不会自行下载视频，模型调用由本机 LearnNote 按你的设置处理。
 
 ## 开发
 
 ```powershell
-cd D:\Projects\learnnote-assistant\integrations\obsidian-learnnote
-$env:npm_config_cache = 'D:\LearnNoteBuildCache\npm-cache'
-npm install
+Set-Location integrations/obsidian-learnnote
+npm ci
 npm run verify
 ```
 

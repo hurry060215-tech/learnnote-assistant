@@ -1,3 +1,4 @@
+export const MAX_ARCHIVE_COMPRESSED_BYTES = 60 * 1024 * 1024;
 export const PERSONAL_SECTION = "## 我的补充";
 const GENERATED_START = "%% learnnote:generated:start %%";
 const GENERATED_END = "%% learnnote:generated:end %%";
@@ -11,7 +12,8 @@ export function normalizeBackendUrl(value) {
     throw new Error("LearnNote 地址必须使用 http 或 https");
   }
   const host = parsed.hostname.toLowerCase();
-  if (!["127.0.0.1", "localhost", "::1"].includes(host)) {
+  if (parsed.username || parsed.password) throw new Error("工作台地址不能包含账号或密码");
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(host)) {
     throw new Error("当前插件只连接本机 LearnNote 服务");
   }
   parsed.pathname = parsed.pathname.replace(/\/+$/, "");

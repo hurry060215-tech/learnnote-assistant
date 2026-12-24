@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - integrations/obsidian-learnnote/**
+      - backend/app/browser_access.py
+      - backend/app/extension_pairing.py
+      - scripts/personal-anchors-fixture.py
       - scripts/obsidian-native-acceptance.cjs
       - .github/workflows/obsidian-native-acceptance.yml
 

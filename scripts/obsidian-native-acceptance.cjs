@@ -103,6 +103,15 @@ async function main() {
     ], {encoding: 'utf8'}).trim();
     assert.ok(report.obsidian_installer_version, 'Official app bundle version required');
     report.checks.push('official_native_app_and_real_plugin_loaded');
+    const connection = await page.evaluate(async taskId => {
+      const plugin = app.plugins.plugins['learnnote-assistant'];
+      const health = await plugin.api.health();
+      const tasks = await plugin.api.tasks();
+      const history = await plugin.api.questionHistory(taskId);
+      return { ready: health.ok, available: tasks.some(task => task.id === taskId), history: Array.isArray(history) };
+    }, fixture.task_id);
+    assert.deepEqual(connection, { ready: true, available: true, history: true });
+    report.checks.push('desktop_loopback_health_tasks_and_history');
     const imported = await page.evaluate(async taskId => {
       const plugin = app.plugins.plugins['learnnote-assistant'];
       return plugin.importer.importTask(await plugin.api.task(taskId));

@@ -28,6 +28,10 @@ private one-to-one support channel.
 
 在扩展点 **打开配对页**，核对工作台地址。在 **设置 → 存储与连接** 点 **生成配对码**，两分钟内把 8 位数字输入扩展。每个浏览器配置分别授权，断开连接不会删除已保存的笔记。[配对与撤销](docs/BROWSER_PAIRING.md) · [视频片段与扩展安装](docs/EXTENSION_CONNECTION.md)
 
+## Obsidian 无法读取笔记
+
+使用 LearnNote 0.2.26 时，请同时更新 Obsidian 桌面插件至 0.1.1。插件使用本机连接，无需填写浏览器配对码。按[安装说明](https://github.com/hurry060215-tech/learnnote-assistant/tree/main/integrations/obsidian-learnnote)替换三个插件文件，保留设置和个人内容。
+
 ## 从粘贴的文字开始
 
 点首页的 **粘贴文字**，填入原文。标题留空时使用第一行。点 **保存并阅读** 后，这份 Markdown 资料会出现在资料库。关闭输入框会在当前窗口保留未保存的文字，退出或刷新窗口前请先保存。相同原文会打开已有资料，保留个人修订和补充。点 **来源** 可核对最初保存的内容。

@@ -2,6 +2,10 @@
 
 搜到一句话，可以回到它所在的段落或视频。翻译与改写的核对状态集中在「来源核对」里，阅读时不再反复打断正文。
 
+## 如果你在用 Obsidian
+
+请将桌面插件更新到 0.1.1。下载本页的 Source code (zip)，按[安装说明](https://github.com/hurry060215-tech/learnnote-assistant/tree/v0.2.26/integrations/obsidian-learnnote)复制三个插件文件。保留已有设置、笔记和个人补充。
+
 ## 如果你在用浏览器扩展
 
 **请同时更新客户端和扩展。** 先退出旧版并安装新客户端。把新扩展 ZIP 解压到原扩展文件夹，在 Chrome 或 Edge 的扩展管理页点「重新加载」，再刷新视频页。
