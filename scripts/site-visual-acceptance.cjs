@@ -1,4 +1,4 @@
-// Static public website only. No accounts, user content, downloads, or model calls.
+// Static public website only. No accounts, user content, remote downloads, or model calls.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -12,7 +12,7 @@ const { execFileSync } = require("node:child_process");
   const out = path.resolve(process.argv[3] || "build/redesign-site");
   fs.mkdirSync(out, { recursive: true });
   const repo = "https://github.com/hurry060215-tech/learnnote-assistant";
-  const published = "v0.2.25";
+  const published = "v0.2.26";
   const checksums = `${repo}/releases/download/${published}/SHA256SUMS.txt`;
   const installer = `${repo}/releases/download/${published}/LearnNote-Setup-x64.exe`;
   const extension = `${repo}/releases/download/${published}/LearnNote-Browser-Extension-${published}.zip`;
@@ -268,16 +268,46 @@ const { execFileSync } = require("node:child_process");
       await page.locator('#demo-source [data-view="demo-personal"]').click();
       await assertTab("#demo-personal-tab", "#demo-personal");
       if (primaryWidths.includes(width)) await capture(`site-${width}-personal`, "#workspace .wrap");
-      const reflection = "测试补充：还要在不同时间测量。<example>";
+      const noteDownload = page.locator("#download-note");
+      assert((await noteDownload.boundingBox()).height >= 44);
+      assert(await noteDownload.evaluate(button => parseFloat(getComputedStyle(button).fontSize) >= 16));
+      async function downloadNote() {
+        const [download] = await Promise.all([page.waitForEvent("download"), noteDownload.click()]);
+        assert.equal(download.suggestedFilename(), "LearnNote-街区微气候.md");
+        const note = fs.readFileSync(await download.path(), "utf8");
+        await download.delete();
+        assert(note.includes("路面相差 8°C") && note.includes("空气只相差 1°C"));
+        for (const key of ["surface", "air"]) {
+          assert(note.includes("(https://hurry060215-tech.github.io/learnnote-assistant/#cue-" + key + ")"));
+          assert(note.includes(await page.locator("#cue-" + key + " p").textContent()));
+        }
+        return note;
+      }
+      assert((await downloadNote()).includes("## 示例补充"));
+      const reflection = "还要在不同时间测量。<example>\n![测试](demo)";
       await page.locator("#edit-reflection").click();
+      assert(await page.locator("#reflection-input").evaluate(field => field === document.activeElement));
+      if ([390, 195].includes(width)) {
+        await page.locator("#reflection-form").scrollIntoViewIfNeeded();
+        await capture(`site-${width}-editor`, "#workspace .wrap");
+      }
       await page.locator("#reflection-input").fill(reflection);
       await page.locator("#reflection-form [type=submit]").click();
       assert.equal(await page.locator("#reflection-text").innerText(), reflection);
       assert.equal(await page.locator("#reflection-text example").count(), 0);
       await page.locator("#edit-reflection").click();
+      assert(!(await noteDownload.isVisible()));
       await page.locator("#reflection-input").fill("未保存的草稿");
       await page.locator("#reflection-input").press("Escape");
       assert.equal(await page.locator("#reflection-text").innerText(), reflection);
+      assert(await page.locator("#edit-reflection").evaluate(button => button === document.activeElement));
+      if ([390, 195].includes(width)) {
+        await noteDownload.scrollIntoViewIfNeeded();
+        await capture(`site-${width}-saved-note`, "#workspace .wrap");
+      }
+      const personalNote = await downloadNote();
+      assert(personalNote.includes("## 我的补充\n\n> 还要在不同时间测量。\\<example\\>\n> \\!\\[测试\\]\\(demo\\)"));
+      assert(!personalNote.includes("未保存的草稿") && !personalNote.includes("## 示例补充"));
       await page.locator("#demo-personal-tab").press("ArrowRight");
       await assertTab("#demo-note-tab", "#demo-note");
       await page.locator("#demo-note-tab").press("End");
@@ -345,6 +375,7 @@ const { execFileSync } = require("node:child_process");
         assert(await page.locator("#sun-reading").isVisible());
         assert(await page.locator("#cue-air").isVisible());
         assert(!(await page.locator("#reflection-form").isVisible()));
+        assert(!(await page.locator("#download-note").isVisible()));
         for (const id of ["demo-note", "demo-source", "demo-personal"]) assert(await page.locator("#" + id).isVisible());
       }
       if (mode === "dark") {
@@ -357,6 +388,13 @@ const { execFileSync } = require("node:child_process");
         assert(await page.locator(".product img").evaluate(img => img.currentSrc.endsWith("microclimate-source-dark.png")));
         await page.evaluate(() => scrollTo({top:0,behavior:"instant"}));
         await page.screenshot({ path: path.join(out, "site-390-dark-full.png"), fullPage: true });
+        await page.locator("#demo-personal-tab").click();
+        await page.locator("#edit-reflection").click();
+        await page.locator("#reflection-input").fill("下次还要测量风速。");
+        await page.locator("#reflection-form [type=submit]").click();
+        await page.locator("#download-note").scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(out, "site-390-dark-saved.png") });
+        await page.evaluate(() => scrollTo({top:0,behavior:"instant"}));
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${mode}: overflow`);
       if (mode === "normal-motion") {

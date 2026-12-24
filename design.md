@@ -391,7 +391,10 @@ reduced-motion and forced-colors support apply across the site.
 The two-column homepage pairs the Windows and sample links with observations
 from the bundled microclimate lesson. Visitors can compare road and air readings,
 follow 00:44 or 01:05 into the matching original video and caption, and try a
-personal reflection held only in the page. Shared cue links and browser history
+personal reflection held only in the page. The learner can explicitly download
+the note as Markdown with the saved reflection and both source links. Leave the
+action out while editing and when JavaScript is unavailable. Drafts never enter
+the download. Shared cue links and browser history
 keep the measurement choice, quotation, captions and clip in sync. Enter and
 Space both activate the selected tab. Explicit clip selections add one history
 entry, so Back and Forward move between the two excerpts without losing the note. Keep the example readable without

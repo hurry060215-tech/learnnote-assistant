@@ -20,18 +20,20 @@
     </header>
     <main id="main" class="legal-document" tabindex="-1">
       <h1>安全说明</h1>
-      <p class="legal-lead">LearnNote 的默认安全边界是由启动脚本运行的本机服务，并通过浏览器工作台访问。公开服务器部署会改变这一边界，部署者需要自行负责 HTTPS、认证、防火墙、备份和访问日志。</p>
+      <p class="legal-lead">LearnNote 默认在本机运行。需要连接浏览器时，请在工作台生成 8 位配对码，两分钟内输入 LearnNote 扩展。不要把配对码填到课程页面。</p>
 
       <h2>已经实现的保护</h2>
       <ul>
         <li>本机后端默认只监听 <code>127.0.0.1</code>。</li>
+        <li>每个浏览器配置单独配对。在「设置 → 存储与连接」可以撤销单个连接。</li>
         <li>更新器只接受官方 GitHub Release 路径，并验证 SHA-256。</li>
         <li>保存的模型密钥使用 Windows 凭据管理器或 macOS Keychain。</li>
         <li>任务快照、诊断和导出会隐藏 Cookie、Authorization、API Key 及敏感请求字段。</li>
         <li>下载任务结束后会清理临时 Cookie 文件。</li>
       </ul>
 
-      <h2>边界</h2>
+      <h2>部署与使用边界</h2>
+      <p>部署到服务器前，请配置 HTTPS、访问认证和防火墙，安排备份并限制访问日志。反向代理应清理客户端传入的转发头。不要直接将本机端口暴露到公网。</p>
       <p>同一 Windows 用户下运行的其他恶意软件仍可能访问 localhost 或本地数据目录。LearnNote 不绕过 DRM、账号权限、付费墙或学习进度系统。</p>
 
       <h2>报告漏洞</h2>

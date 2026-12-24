@@ -8,10 +8,10 @@
     <meta property="og:title" content="LearnNote — 看过的内容，变成自己的笔记。" />
     <meta property="og:description" content="把视频和资料整理成笔记，点回原话，写下自己的理解。笔记保存在你的电脑上。" />
     <link rel="icon" href="./assets/learnnote-mark-32.png" />
-    <link rel="stylesheet" href="./home.css?v=20261219" />
+    <link rel="stylesheet" href="./home.css?v=20261224" />
     <link rel="preload" href="./assets/fonts/learnnote-site-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="canonical" href="https://hurry060215-tech.github.io/learnnote-assistant/" />
-    <script src="./home.js?v=20261219" defer></script>
+    <script src="./home.js?v=20261224" defer></script>
     <title>LearnNote — 看过的内容，变成自己的笔记。</title>
   </head>
   <body>
@@ -31,7 +31,7 @@
           <p class="hero-copy">把视频和资料整理成笔记，点回原话，写下自己的理解。笔记保存在你的电脑上。</p>
           <p class="install-requirement">Windows 版请选择 D 盘等非系统盘安装。</p>
           <div class="hero-actions">
-            <a class="button primary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.25/LearnNote-Setup-x64.exe">下载 Windows 版</a>
+            <a class="button primary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.26/LearnNote-Setup-x64.exe">下载 Windows 版</a>
             <a class="button secondary" href="#workspace">看一篇示例笔记</a>
           </div>
         </div>
@@ -95,12 +95,13 @@
               <p id="reflection-text">我想在早晨和傍晚回到同一位置，再测一次路面与空气，并记下遮阴、风和云量。这样才有资料比较一天中的变化。</p>
               <div class="note-actions">
                 <button type="button" id="edit-reflection" hidden>试写一条补充</button>
+                <button type="button" id="download-note" hidden>下载示例笔记 <span>Markdown</span></button>
                 <a class="note-link" href="#demo-note" data-view="demo-note">回到笔记重点 <span aria-hidden="true">↩</span></a>
               </div>
               <form id="reflection-form" hidden>
                 <label for="reflection-input">下一次测量，你还想记录什么？</label>
                 <textarea id="reflection-input" rows="3" maxlength="400" required aria-describedby="reflection-scope"></textarea>
-                <p id="reflection-scope">只保留在当前网页，不会发送给模型。刷新后恢复示例。</p>
+                <p id="reflection-scope">补充只放在本页，刷新后恢复示例。想保留这句话，可以下载笔记。</p>
                 <button class="button primary" type="submit">放入本页示例</button>
                 <button type="button" id="cancel-reflection">取消</button>
               </form>
@@ -120,7 +121,7 @@
             </details>
             <details>
               <summary>我能对笔记做什么？</summary>
-              <p>点时间回到字幕，查找原句，选中一句写下补充。导出时可以选修订稿或原始正文，自行决定是否带上个人补充。支持 Word、PDF、HTML 和 Markdown。</p>
+              <p>点时间回到字幕，选中一句写下补充。想逐句核对时，再展开出处。导出时可以选修订稿或原始正文，自行决定是否带上个人补充。支持 Word、PDF、HTML 和 Markdown。</p>
             </details>
           </div>
         </div>
@@ -135,7 +136,7 @@
               <img src="./assets/microclimate-reader-light.png" width="2040" height="1275" alt="工作台打开内置街区测温示例的笔记，点击 00:44 回看路面测量的讲解。" loading="lazy" />
             </picture>
           </a>
-          <figcaption>v0.2.25 工作台实拍 · 使用内置教学示例。点击图片可放大。</figcaption>
+          <figcaption>v0.2.26 工作台实拍 · 使用内置教学示例。点击图片可放大。</figcaption>
         </figure>
       </section>
       <section id="download" class="download-section" aria-labelledby="download-title">
@@ -145,22 +146,22 @@
             <article id="windows">
               <h3>Windows</h3>
               <p>Windows 10 / 11 x64。选择非系统盘安装，从开始菜单打开 LearnNote。安装包未签名，系统可能显示“未知发布者”。</p>
-              <a class="button primary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.25/LearnNote-Setup-x64.exe">下载 Windows 版</a>
-              <a class="help-link" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.25/SHA256SUMS.txt">查看 SHA-256 校验值</a>
+              <a class="button primary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.26/LearnNote-Setup-x64.exe">下载 Windows 版</a>
+              <a class="help-link" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.26/SHA256SUMS.txt">查看 SHA-256 校验值</a>
             </article>
             <article id="extension">
               <h3>浏览器扩展</h3>
-              <p>使用已登录的视频页时，解压 ZIP，在 Chrome 或 Edge 加载扩展。打开 LearnNote，即可发送整段视频或片段。</p>
-              <a class="button secondary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.25/LearnNote-Browser-Extension-v0.2.25.zip">下载扩展 ZIP</a>
+              <p>需要已登录的视频时，在 Chrome 或 Edge 加载解压后的扩展。在工作台「设置 → 存储与连接」生成配对码，填到侧栏。升级时请同时更新两端并重新配对。</p>
+              <a class="button secondary" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/download/v0.2.26/LearnNote-Browser-Extension-v0.2.26.zip">下载扩展 ZIP</a>
               <a class="help-link" href="https://github.com/hurry060215-tech/learnnote-assistant/blob/main/docs/EXTENSION_CONNECTION.md">安装与连接说明</a>
             </article>
             <article id="macos">
               <h3>macOS 源码启动</h3>
               <p>建议安装 Python 3.12。解压后双击 <code>start-learnnote.command</code>，首次启动需联网。使用时请保持终端打开。</p>
-              <a class="button secondary" href="https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.25.zip">下载 macOS 源码</a>
+              <a class="button secondary" href="https://github.com/hurry060215-tech/learnnote-assistant/archive/refs/tags/v0.2.26.zip">下载 macOS 源码</a>
             </article>
           </div>
-          <a class="release-link" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/tag/v0.2.25">查看 v0.2.25 发布说明</a>
+          <a class="release-link" href="https://github.com/hurry060215-tech/learnnote-assistant/releases/tag/v0.2.26">查看 v0.2.26 发布说明</a>
         </div>
       </section>
       <section id="privacy" class="privacy wrap" aria-labelledby="privacy-title">

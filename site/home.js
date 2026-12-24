@@ -147,7 +147,43 @@ const reflectionText = document.getElementById("reflection-text");
 const reflectionInput = document.getElementById("reflection-input");
 const reflectionForm = document.getElementById("reflection-form");
 const reflectionStatus = document.getElementById("reflection-status");
+const downloadNote = document.getElementById("download-note");
 let savedReflection = "";
+
+// Only include text already shown in the note. Keep the learner's literal
+// punctuation when the Markdown is rendered, including image/link syntax.
+function noteMarkdown() {
+  const lesson = document.querySelector('link[rel="canonical"]').href;
+  const content = [
+    "# " + document.getElementById("plate-title").textContent,
+    "LearnNote 示例课 · 街区微气候。虚构教学记录，同一天下午两点，各测一次。",
+    "## " + document.querySelector("#demo-note h3").textContent,
+    document.querySelector("#demo-note p").textContent,
+  ];
+  for (const [key, row] of Object.entries(observations)) {
+    const caption = document.querySelector("#cue-" + key + " p").textContent;
+    content.push("[" + row.time + " " + row.name + "原话](" + lesson + "#cue-" + key + ")", "> " + caption);
+  }
+  const text = reflectionText.textContent.split(/\r?\n/).map(line =>
+    "> " + line.trim().replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g, "\\$&")
+  ).join("\n");
+  content.push(savedReflection ? "## 我的补充" : "## 示例补充", text);
+  return content.join("\n\n") + "\n";
+}
+
+downloadNote.hidden = false;
+downloadNote.addEventListener("click", () => {
+  const file = new Blob([noteMarkdown()], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "LearnNote-街区微气候.md";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Give browsers that defer the download time to consume the object URL.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+});
 editReflection.hidden = false;
 editReflection.addEventListener("click", () => {
   reflectionStatus.textContent = "";
@@ -155,11 +191,13 @@ editReflection.addEventListener("click", () => {
   reflectionInput.value = savedReflection;
   reflectionForm.hidden = false;
   editReflection.hidden = true;
+  downloadNote.hidden = true;
   reflectionInput.focus();
 });
 function closeReflectionEditor() {
   reflectionForm.hidden = true;
   editReflection.hidden = false;
+  downloadNote.hidden = false;
   editReflection.focus();
 }
 reflectionForm.addEventListener("submit", event => {
@@ -172,7 +210,7 @@ reflectionForm.addEventListener("submit", event => {
   }
   savedReflection = text;
   reflectionText.textContent = text;
-  reflectionStatus.textContent = "已放入本页示例。";
+  reflectionStatus.textContent = "已放入示例。下载笔记即可保留这条补充。";
   editReflection.textContent = "修改我的补充";
   closeReflectionEditor();
 });
